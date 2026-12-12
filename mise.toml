@@ -10,8 +10,12 @@ auto_install = false
 disable_tools = ["rust"]
 idiomatic_version_file_enable_tools = ["pnpm"]
 
+[tool_alias]
+cargo-nextest = "aqua:nextest-rs/nextest/cargo-nextest"
+
 [tools]
 cargo-deny = "0.20.2"
+cargo-nextest = "0.9.152"
 jactionlint = "2.7.1"
 node = "24.20.0"
 trivy = "0.77.0"
@@ -60,9 +64,17 @@ description = "Check vulnerabilities, misconfigurations, and secrets with Trivy"
 usage = 'arg "[target]" default="."'
 run = 'trivy fs --scanners vuln,misconfig,secret --exit-code 1 -- "${usage_target?}"'
 
+[tasks."rust:test"]
+description = "Run Rust tests and doctests"
+run = ["cargo nextest run --locked --workspace", "cargo test --locked --workspace --doc"]
+
+[tasks.test]
+description = "Run hermetic tests without a development server"
+depends = ["rust:test"]
+
 [tasks.check]
-depends = ["fmt-check", "lint", "lint:actions", "license-check", "security-check", "build"]
+depends = ["fmt-check", "lint", "lint:actions", "license-check", "security-check", "test", "build"]
 
 [tasks.smoke]
-description = "Check the three routes against a running local dev server"
+description = "Check routing against a running local dev server"
 run = "node --test smoke.test.mjs"
