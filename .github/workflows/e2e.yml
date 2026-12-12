@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           [[ "$BASE_URL" =~ ^https://abyss-[a-z0-9]{9}-46ki75s-projects\.vercel\.app/?$ ]]
           [[ "$SHA" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]
-          # Never check out a fork, deleted branch, or superseded commit with secrets.
+          # Only run OIDC-enabled tests for a current branch head in this repository.
           ref="refs/heads/$BRANCH"
           git check-ref-format "$ref"
           head=$(git ls-remote --heads "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref")
@@ -65,6 +65,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      id-token: write # Vercel trusts this job's identity for Preview only.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,12 +79,23 @@ jobs:
           install_args: cargo-nextest java gradle
       - run: rustup toolchain install --no-self-update
       - run: mise run qa:e2e:install
+      - name: Request a short-lived token for Vercel Trusted Sources
+        id: oidc
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          result-encoding: string
+          script: |
+            const token = await core.getIDToken('https://github.com/46ki75');
+            core.setSecret(token);
+            return token;
       - name: Test the deployed APIs and website
         env:
           BASE_URL: ${{ github.event.client_payload.url }}
+          ABYSS_PREVIEW_OIDC_TOKEN: ${{ steps.oidc.outputs.result }}
+          # Keep the existing clients working until the OIDC clients reach main.
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
-          : "${VERCEL_AUTOMATION_BYPASS_SECRET:?Configure the Preview automation secret}"
+          : "${ABYSS_PREVIEW_OIDC_TOKEN:?Missing GitHub Actions OIDC token}"
           mise run qa:e2e
 
   report:
