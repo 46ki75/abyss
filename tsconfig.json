@@ -10,5 +10,10 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/*/*.ts", "packages/*/src", "packages/*/server"]
+  "include": [
+    "packages/*/*.ts",
+    "packages/*/src",
+    "packages/*/server",
+    "packages/*/tests"
+  ]
 }

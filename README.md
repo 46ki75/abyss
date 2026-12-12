@@ -5,7 +5,7 @@ One [Vercel Services](https://vercel.com/docs/services) project with a static So
 | Path                                   | Workspace                      | Stack            |
 | -------------------------------------- | ------------------------------ | ---------------- |
 | `/`                                    | `packages/abyss-web`           | Solid 2, Vite    |
-| `/api/node/health`                     | `packages/abyss-http-api-node` | Node.js, Nitro 3 |
+| `/api/node/health`, `/api/node/readyz` | `packages/abyss-http-api-node` | Node.js, Nitro 3 |
 | `/api/rust/health`, `/api/rust/readyz` | `crates/abyss-http-api-rust`   | Rust, Axum       |
 
 ## Local development

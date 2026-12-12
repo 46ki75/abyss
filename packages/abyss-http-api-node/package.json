@@ -9,5 +9,8 @@
   },
   "dependencies": {
     "nitro": "3.0.261103-rc"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
   }
 }
