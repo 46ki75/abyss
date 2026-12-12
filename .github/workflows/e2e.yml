@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
-      statuses: write # repository_dispatch runs on main, not the deployed commit.
+      statuses: write # Attach the pending check to the deployed commit.
     outputs:
       sha: ${{ steps.verify.outputs.sha }}
     steps:
@@ -68,6 +68,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # repository_dispatch loads the workflow from main, so github.sha points to main.
+          # Pin the tests to Vercel's verified commit, even if the branch advances mid-run.
           ref: ${{ needs.preview.outputs.sha }}
           persist-credentials: false
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
