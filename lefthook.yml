@@ -30,6 +30,16 @@ pre-commit:
     - *rust-check
     - <<: *prettier
       run: pnpm exec prettier --check {staged_files}
+    - name: security
+      run: |
+        set -eu
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        # Lefthook omits staged paths that are missing from the working tree.
+        git diff --cached --name-only --diff-filter=ACMRT -z > "$tmp/files"
+        test -s "$tmp/files" || exit 0
+        git checkout-index --prefix="$tmp/staged/" --stdin -z < "$tmp/files"
+        mise run --quiet security-check "$tmp/staged"
 
 lint:
   files: *sources
