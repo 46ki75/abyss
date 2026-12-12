@@ -22,7 +22,11 @@ dependencies {
 tasks.register<JavaExec>("installChromium") {
     classpath = configurations.testRuntimeClasspath.get()
     mainClass.set("com.microsoft.playwright.CLI")
-    args("install", "--only-shell", "chromium")
+    args("install", "--only-shell")
+    if (providers.environmentVariable("GITHUB_ACTIONS").isPresent) {
+        args("--with-deps")
+    }
+    args("chromium")
 }
 
 tasks.test {

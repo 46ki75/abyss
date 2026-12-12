@@ -1,0 +1,104 @@
+name: Preview E2E
+
+on:
+  repository_dispatch:
+    types: [vercel.deployment.success]
+
+permissions: {}
+
+concurrency:
+  group: preview-e2e-${{ github.event.client_payload.git.sha }}
+
+jobs:
+  preview:
+    name: Verify Vercel Preview
+    if: >-
+      github.event.sender.login == 'vercel[bot]' &&
+      github.event.client_payload.project.name == 'abyss' &&
+      github.event.client_payload.environment == 'preview' &&
+      github.event.client_payload.git.ref != github.event.repository.default_branch &&
+      !startsWith(github.event.client_payload.git.ref, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      statuses: write # repository_dispatch runs on main, not the deployed commit.
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - name: Verify the Preview origin and branch head
+        id: verify
+        env:
+          BASE_URL: ${{ github.event.client_payload.url }}
+          BRANCH: ${{ github.event.client_payload.git.ref }}
+          SHA: ${{ github.event.client_payload.git.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_URL" =~ ^https://abyss-[a-z0-9]{9}-46ki75s-projects\.vercel\.app/?$ ]]
+          [[ "$SHA" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]
+          # Never check out a fork, deleted branch, or superseded commit with secrets.
+          ref="refs/heads/$BRANCH"
+          git check-ref-format "$ref"
+          head=$(git ls-remote --heads "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref")
+          if [[ "$head" != "$SHA"$'\t'"$ref" ]]; then
+            echo 'Skipping Preview: not a current branch head in this repository.'
+            exit 0
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - name: Mark the deployed commit pending
+        if: steps.verify.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.verify.outputs.sha }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+            -f context='Preview E2E' -f state=pending \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  e2e:
+    name: Test Preview
+    needs: preview
+    if: needs.preview.outputs.sha != ''
+    environment:
+      name: preview-e2e
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preview.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: "2026.12.5"
+          install_args: cargo-nextest java gradle
+      - run: rustup toolchain install --no-self-update
+      - run: mise run qa:e2e:install
+      - name: Test the deployed APIs and website
+        env:
+          BASE_URL: ${{ github.event.client_payload.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          : "${VERCEL_AUTOMATION_BYPASS_SECRET:?Configure the Preview automation secret}"
+          mise run qa:e2e
+
+  report:
+    name: Report Preview E2E
+    needs: [preview, e2e]
+    if: always() && needs.preview.result == 'success' && needs.preview.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      statuses: write # Keep write access out of the job running branch code.
+    steps:
+      - name: Report the result on the deployed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.preview.outputs.sha }}
+          STATE: ${{ needs.e2e.result == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+            -f context='Preview E2E' -f state="$STATE" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

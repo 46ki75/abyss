@@ -3,6 +3,7 @@ import com.microsoft.playwright.Page
 import com.microsoft.playwright.Playwright
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.AriaRole
+import com.microsoft.playwright.options.RequestOptions
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -17,6 +18,7 @@ class HealthLinksTest {
         Playwright.create().use { playwright ->
             playwright.chromium().launch().use { browser ->
                 val page = browser.newPage()
+                authenticatePreview(page, base)
                 page.navigate("$base/")
                 val heading = Page.GetByRoleOptions().setName("Abyss").setLevel(1)
                 assertThat(page.getByRole(AriaRole.HEADING, heading)).isVisible()
@@ -32,5 +34,18 @@ class HealthLinksTest {
                 )
             }
         }
+    }
+
+    private fun authenticatePreview(page: Page, base: String) {
+        val secret = System.getenv("VERCEL_AUTOMATION_BYPASS_SECRET") ?: return
+        require(base.matches(Regex("""https://abyss-[a-z0-9]{9}-46ki75s-projects\.vercel\.app"""))) {
+            "Refusing to send the bypass secret outside an Abyss deployment"
+        }
+        // Use the shared cookie jar so redirects and subresources never receive the bypass header.
+        val options = RequestOptions.create()
+            .setHeader("x-vercel-protection-bypass", secret)
+            .setHeader("x-vercel-set-bypass-cookie", "true")
+            .setMaxRedirects(0)
+        page.request().get("$base/", options).dispose()
     }
 }
