@@ -4,6 +4,9 @@ dist/
 .output/
 .vercel/
 /target/
+/jvm/*/.gradle/
+/jvm/*/.kotlin/
+/jvm/*/build/
 .env*
 !.env.example
 .vercel

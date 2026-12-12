@@ -14,6 +14,16 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
+  - package-ecosystem: gradle
+    directory: /jvm/abyss-e2e-web
+    schedule:
+      interval: weekly
+    assignees: ["46ki75"]
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
   - package-ecosystem: cargo
     directory: /
     schedule:
