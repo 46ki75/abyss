@@ -31,13 +31,13 @@ async fn check_readiness(service: &str) -> TestResult {
         .redirect(Policy::none())
         .build()?;
     let mut request = client.get(url);
-    if let Ok(secret) = env::var("VERCEL_AUTOMATION_BYPASS_SECRET") {
+    if let Ok(token) = env::var("ABYSS_PREVIEW_OIDC_TOKEN") {
         if !is_abyss_deployment(&base) {
-            return Err("Refusing to send the bypass secret outside an Abyss deployment".into());
+            return Err("Refusing to send the OIDC token outside an Abyss deployment".into());
         }
-        let mut value = HeaderValue::from_str(&secret)?;
+        let mut value = HeaderValue::from_str(&token)?;
         value.set_sensitive(true);
-        request = request.header("x-vercel-protection-bypass", value);
+        request = request.header("x-vercel-trusted-oidc-idp-token", value);
     }
     let response = request.send().await?;
     assert_eq!(response.status(), StatusCode::OK);
