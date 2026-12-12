@@ -12,8 +12,10 @@ idiomatic_version_file_enable_tools = ["pnpm"]
 
 [tools]
 cargo-deny = "0.20.2"
+jactionlint = "2.7.1"
 node = "24.20.0"
 trivy = "0.77.0"
+zizmor = "1.33.1"
 
 [tool_config]
 locked = true
@@ -39,6 +41,13 @@ run = "pnpm exec lefthook run fmt-check --no-auto-install"
 raw_args = true
 run = "pnpm exec lefthook run lint --no-auto-install"
 
+[tasks."lint:actions"]
+description = "Check GitHub Actions workflows with jactionlint and zizmor"
+run = [
+  "jactionlint --profile correctness --no-online --shellcheck= --pyflakes=",
+  "zizmor --offline .github/workflows",
+]
+
 [tasks.license-check]
 description = "Check dependency licenses with cargo-deny and Trivy"
 run = [
@@ -46,8 +55,13 @@ run = [
   "trivy fs --scanners license --exit-code 1 .",
 ]
 
+[tasks.security-check]
+description = "Check vulnerabilities, misconfigurations, and secrets with Trivy"
+usage = 'arg "[target]" default="."'
+run = 'trivy fs --scanners vuln,misconfig,secret --exit-code 1 -- "${usage_target?}"'
+
 [tasks.check]
-depends = ["fmt-check", "lint", "license-check", "build"]
+depends = ["fmt-check", "lint", "lint:actions", "license-check", "security-check", "build"]
 
 [tasks.smoke]
 description = "Check the three routes against a running local dev server"
