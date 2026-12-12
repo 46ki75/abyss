@@ -5,6 +5,10 @@ updates:
     schedule:
       interval: weekly
     assignees: ["46ki75"]
+    ignore:
+      # Upgrade Node.js types alongside the runtime pinned in mise.toml.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         patterns: ["*"]
