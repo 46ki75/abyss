@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": "packages/abyss-web",
+      "framework": "vite",
+      "outputDirectory": "dist/client"
+    },
+    "api-node": {
+      "root": "packages/abyss-http-api-node",
+      "framework": "nitro"
+    },
+    "api-rust": {
+      "root": "crates/abyss-http-api-rust",
+      "framework": "rust"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/node/:path*", "destination": { "service": "api-node" } },
+    { "source": "/api/rust/:path*", "destination": { "service": "api-rust" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

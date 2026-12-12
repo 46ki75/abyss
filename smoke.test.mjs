@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const origin = "http://127.0.0.1:3000";
+
+test("the home page contains both API links before hydration", async () => {
+  const response = await fetch(origin, { headers: { accept: "text/html" } });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.ok(html.includes('href="/api/node/health"'));
+  assert.ok(html.includes('href="/api/rust/health"'));
+});
+
+for (const service of ["node", "rust"]) {
+  test(`${service} handles its own health and missing routes`, async () => {
+    const api = `${origin}/api/${service}`;
+    const response = await fetch(`${api}/health`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { service, status: "ok" });
+    assert.equal((await fetch(`${api}/missing`)).status, 404);
+  });
+}

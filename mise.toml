@@ -1,0 +1,54 @@
+min_version = "2026.12.5"
+monorepo_root = true
+
+[monorepo]
+lockfile = true
+config_roots = ["packages/*", "crates/*"]
+
+[settings]
+auto_install = false
+disable_tools = ["rust"]
+idiomatic_version_file_enable_tools = ["pnpm"]
+
+[tools]
+cargo-deny = "0.20.2"
+node = "24.20.0"
+trivy = "0.77.0"
+
+[tool_config]
+locked = true
+
+[tasks.setup]
+run = ["pnpm install --frozen-lockfile", "cargo fetch --locked", "pnpm exec lefthook install"]
+
+[tasks.dev]
+run = "pnpm exec vercel dev --local --listen 127.0.0.1:3000"
+
+[tasks.build]
+depends = ["//...:build"]
+
+[tasks.fmt]
+raw_args = true
+run = "pnpm exec lefthook run fmt --no-auto-install"
+
+[tasks.fmt-check]
+raw_args = true
+run = "pnpm exec lefthook run fmt-check --no-auto-install"
+
+[tasks.lint]
+raw_args = true
+run = "pnpm exec lefthook run lint --no-auto-install"
+
+[tasks.license-check]
+description = "Check dependency licenses with cargo-deny and Trivy"
+run = [
+  "cargo deny --locked check licenses",
+  "trivy fs --scanners license --exit-code 1 .",
+]
+
+[tasks.check]
+depends = ["fmt-check", "lint", "license-check", "build"]
+
+[tasks.smoke]
+description = "Check the three routes against a running local dev server"
+run = "node --test smoke.test.mjs"

@@ -1,0 +1,3 @@
+[tasks.build]
+env.NITRO_PRESET = "vercel"
+run = "pnpm run build"

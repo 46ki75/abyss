@@ -1,0 +1,51 @@
+lefthook: mise exec -- pnpm exec lefthook
+output: [summary, success, failure, skips]
+
+fmt:
+  files: &sources git ls-files --cached --others --exclude-standard
+  parallel: true
+  jobs:
+    - &rust
+      name: rust
+      glob: "crates/**/*.rs"
+      run: cargo fmt --all
+    - &prettier
+      name: prettier
+      glob: ["*.{json,yaml,yml,mjs,md}", "packages/**/*.{ts,tsx,css,json}"]
+      exclude: "pnpm-lock.yaml"
+      run: pnpm exec prettier --write {files}
+
+fmt-check:
+  files: *sources
+  parallel: true
+  jobs:
+    - &rust-check
+      <<: *rust
+      run: cargo fmt --all -- --check
+    - <<: *prettier
+      run: pnpm exec prettier --check {files}
+
+pre-commit:
+  jobs:
+    - *rust-check
+    - <<: *prettier
+      run: pnpm exec prettier --check {staged_files}
+
+lint:
+  files: *sources
+  parallel: true
+  jobs:
+    - name: clippy
+      glob:
+        - "crates/**/*.rs"
+        - "crates/**/Cargo.toml"
+        - "Cargo.*"
+        - "rust-toolchain.toml"
+      run: cargo clippy --locked --workspace --all-targets -- -D warnings
+    - name: typescript
+      glob:
+        - "packages/**/*.{ts,tsx,json}"
+        - "tsconfig.json"
+        - "package.json"
+        - "pnpm-*.yaml"
+      run: pnpm exec tsc

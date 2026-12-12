@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.nitro/
+.output/
+.vercel/
+/target/
+.env*
+!.env.example
+.vercel

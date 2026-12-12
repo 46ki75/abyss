@@ -1,0 +1,13 @@
+{
+  "name": "abyss-http-api-node",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "nitro dev",
+    "build": "nitro build"
+  },
+  "dependencies": {
+    "nitro": "3.0.261103-rc"
+  }
+}
