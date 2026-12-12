@@ -64,21 +64,29 @@ description = "Check vulnerabilities, misconfigurations, and secrets with Trivy"
 usage = 'arg "[target]" default="."'
 run = 'trivy fs --scanners vuln,misconfig,secret --exit-code 1 -- "${usage_target?}"'
 
-[tasks."rust:test"]
-description = "Run Rust tests and doctests"
-run = ["cargo nextest run --locked --workspace", "cargo test --locked --workspace --doc"]
+[tasks."rust:test:integration:hermetic"]
+description = "Run hermetic Rust integration tests"
+run = "cargo nextest run --locked --workspace"
 
-[tasks."node:test"]
-description = "Run Node.js package tests"
-depends = ["//packages/...:test"]
+[tasks."rust:test:doc"]
+description = "Run Rust doctests"
+run = "cargo test --locked --workspace --doc"
+
+[tasks."node:test:integration:hermetic"]
+description = "Run hermetic Node.js integration tests"
+depends = ["//packages/...:test:integration:hermetic"]
+
+[tasks."test:integration:hermetic"]
+description = "Run hermetic integration tests across both APIs"
+depends = ["rust:test:integration:hermetic", "node:test:integration:hermetic"]
 
 [tasks.test]
-description = "Run hermetic tests without a development server"
-depends = ["rust:test", "node:test"]
+description = "Run hermetic integration tests and Rust doctests"
+depends = ["test:integration:hermetic", "rust:test:doc"]
 
 [tasks.check]
 depends = ["fmt-check", "lint", "lint:actions", "license-check", "security-check", "test", "build"]
 
-[tasks.smoke]
+[tasks."qa:smoke"]
 description = "Check routing against a running local dev server"
 run = "node --test smoke.test.mjs"

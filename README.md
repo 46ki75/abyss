@@ -20,7 +20,7 @@ mise run setup
 mise run dev
 ```
 
-Open <http://127.0.0.1:3000>. No Vercel account is required. Run `mise run smoke` in another terminal to check routing across all three services.
+Open <http://127.0.0.1:3000>. No Vercel account is required. Run `mise run --silent qa:smoke` in another terminal to check routing across all three services.
 
 For Vercel, use the repository root as the project root. Only `packages/abyss-web/dist/client` is served for the frontend. The Solid server bundle is used during prerendering, not deployed as a function.
 
