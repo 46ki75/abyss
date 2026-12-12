@@ -92,8 +92,6 @@ jobs:
         env:
           BASE_URL: ${{ github.event.client_payload.url }}
           ABYSS_PREVIEW_OIDC_TOKEN: ${{ steps.oidc.outputs.result }}
-          # Keep the existing clients working until the OIDC clients reach main.
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           : "${ABYSS_PREVIEW_OIDC_TOKEN:?Missing GitHub Actions OIDC token}"
           mise run qa:e2e

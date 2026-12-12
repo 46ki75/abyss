@@ -24,22 +24,23 @@ mise run --silent qa:e2e          # Run both suites against http://127.0.0.1:300
 - `mise run --silent qa:e2e:api` checks both public readiness endpoints with [Rust and reqwest](crates/abyss-e2e-api/tests/readiness.rs). No browser is required.
 - `mise run --silent qa:e2e:web` follows the home page's health links in Chromium with [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HealthLinksTest.kt).
 
-To test a Vercel Preview instead, set `BASE_URL` to the unique deployment URL, not a branch alias. For protected Previews, supply `VERCEL_AUTOMATION_BYPASS_SECRET` through your secret manager. Leave it unset for local or public targets.
+For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a unique Abyss deployment URL. Leave it unset for local tests. From a linked checkout, use the project's [development OIDC identity](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#default-access) to test a Preview without copying a token into your shell history:
 
 ```sh
-BASE_URL=https://abyss-abcdef123-46ki75s-projects.vercel.app mise run --silent qa:e2e
+BASE_URL=https://abyss-abcdef123-46ki75s-projects.vercel.app \
+  mise exec -- pnpm exec vercel env run -e development -- sh -c \
+  'ABYSS_PREVIEW_OIDC_TOKEN="${VERCEL_OIDC_TOKEN:?}" mise run --silent qa:e2e'
 ```
 
 After changing JVM dependencies, run `mise exec -- gradle -p jvm/abyss-e2e-web dependencies --write-locks` and commit the updated `gradle.lockfile`.
 
 ### Preview automation
 
-The [Preview E2E workflow](.github/workflows/e2e.yml) runs both suites when Vercel reports a successful Preview deployment. It checks out the deployed commit and posts a `Preview E2E` status on that commit. Only push trusted code to branches in this repository: the tests receive a project-wide automation secret. Forks, Dependabot branches, and outdated branch heads are excluded.
+The [Preview E2E workflow](.github/workflows/e2e.yml) checks out the exact commit Vercel deployed and reports `Preview E2E` on that commit. Only push trusted code to this repository: the test job can request short-lived GitHub OIDC tokens. Production deployments, forks, Dependabot branches, and outdated branch heads are excluded.
 
 One-time setup:
 
-1. In Vercel **Settings → Deployment Protection**, create a [Protection Bypass for Automation](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation) secret.
-2. In GitHub **Settings → Environments**, create `preview-e2e`, restrict it to `main`, and add the value as the environment secret `VERCEL_AUTOMATION_BYPASS_SECRET`.
-3. In Vercel **Settings → Git**, enable [`repository_dispatch` events](https://vercel.com/docs/git/vercel-for-github#repository-dispatch-events). After the workflow is on `main`, push a feature branch to trigger a new Preview.
-
-GitHub loads the workflow from `main`, so the environment restriction applies to the workflow ref, not the deployed branch. A manual rerun uses the original deployment URL.
+1. In GitHub **Settings → Environments**, restrict `preview-e2e` to `main`. No stored bypass secret is needed. GitHub loads `repository_dispatch` workflows from `main`, even when testing a feature commit.
+2. In Vercel **Settings → Deployment Protection**, enable Vercel Authentication for **All Deployments**. Add [GitHub Actions as a Trusted Source](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#add-a-github-actions-service) for `46ki75/abyss`, workflow `Preview E2E`, branch `main`, audience `https://github.com/46ki75`. Set **Applies to environments** to **Preview only**.
+3. In the same rule, use the [project API](https://vercel.com/docs/rest-api/projects/update-an-existing-project) to require `repository_id` = `1493489014`, `workflow_ref` = `46ki75/abyss/.github/workflows/e2e.yml@refs/heads/main`, `event_name` = `repository_dispatch`, and `environment` = `preview-e2e`. Preserve existing Trusted Sources when updating the rule.
+4. In Vercel **Settings → Git**, enable [`repository_dispatch` events](https://vercel.com/docs/git/vercel-for-github#repository-dispatch-events). After the workflow is on `main`, push a feature branch to trigger a new Preview. A rerun uses the original deployment URL and requests a fresh token.
