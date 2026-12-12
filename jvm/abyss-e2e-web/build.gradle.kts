@@ -1,0 +1,32 @@
+plugins {
+    kotlin("jvm") version "2.5.0"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode = LockMode.STRICT
+}
+
+dependencies {
+    testImplementation("com.microsoft.playwright:playwright:1.65.2")
+    testImplementation("com.google.code.gson:gson:2.15.0")
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.register<JavaExec>("installChromium") {
+    classpath = configurations.testRuntimeClasspath.get()
+    mainClass.set("com.microsoft.playwright.CLI")
+    args("install", "--only-shell", "chromium")
+}
+
+tasks.test {
+    useJUnitPlatform()
+    environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")
+    doNotTrackState("The deployment can change without any test source changes.")
+}

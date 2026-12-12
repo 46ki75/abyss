@@ -1,0 +1,9 @@
+[tasks.build]
+description = "Compile the web E2E tests without a browser or deployment"
+run = "gradle testClasses"
+
+[tasks."e2e:install"]
+run = "gradle installChromium"
+
+[tasks.e2e]
+run = "gradle test"

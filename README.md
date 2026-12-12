@@ -14,13 +14,13 @@ With [mise](https://mise.jdx.dev/) and [rustup](https://rustup.rs/) installed, r
 
 ```sh
 mise trust
-mise install node pnpm cargo-deny cargo-nextest trivy jactionlint zizmor
+mise install node pnpm cargo-deny cargo-nextest java gradle trivy jactionlint zizmor
 rustup toolchain install --no-self-update
 mise run setup
 mise run dev
 ```
 
-Open <http://127.0.0.1:3000>. No Vercel account is required. Run `mise run --silent qa:smoke` in another terminal to check routing across all three services.
+Open <http://127.0.0.1:3000>. No Vercel account is required. Run `mise run --silent qa:smoke` in another terminal to check routing across all three services. See [End-to-end tests](CONTRIBUTING.md#end-to-end-tests) to test the public APIs and browser journeys locally or on Vercel Preview.
 
 For Vercel, use the repository root as the project root. Only `packages/abyss-web/dist/client` is served for the frontend. The Solid server bundle is used during prerendering, not deployed as a function.
 

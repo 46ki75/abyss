@@ -48,6 +48,29 @@ checksum_source = "mise-versions"
 url = "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-universal-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/nextest-rs/nextest/releases/assets/745423352"
 
+[[tools.gradle]]
+version = "8.14.9"
+backend = "aqua:gradle/gradle-distributions"
+specifiers = ["8.14.9"]
+
+[tools.gradle."platforms.linux-arm64"]
+checksum = "sha256:a74b0d619ee5e00f660528209c00d653b176ff2bdd98f449573c5817c74cb8ff"
+checksum_source = "mise-versions"
+url = "https://github.com/gradle/gradle-distributions/releases/download/v8.14.9/gradle-8.14.9-bin.zip"
+url_api = "https://api.github.com/repos/gradle/gradle-distributions/releases/assets/860927150"
+
+[tools.gradle."platforms.linux-x64"]
+checksum = "sha256:a74b0d619ee5e00f660528209c00d653b176ff2bdd98f449573c5817c74cb8ff"
+checksum_source = "mise-versions"
+url = "https://github.com/gradle/gradle-distributions/releases/download/v8.14.9/gradle-8.14.9-bin.zip"
+url_api = "https://api.github.com/repos/gradle/gradle-distributions/releases/assets/860927150"
+
+[tools.gradle."platforms.macos-arm64"]
+checksum = "sha256:a74b0d619ee5e00f660528209c00d653b176ff2bdd98f449573c5817c74cb8ff"
+checksum_source = "mise-versions"
+url = "https://github.com/gradle/gradle-distributions/releases/download/v8.14.9/gradle-8.14.9-bin.zip"
+url_api = "https://api.github.com/repos/gradle/gradle-distributions/releases/assets/860927150"
+
 [[tools.jactionlint]]
 version = "2.7.1"
 backend = "packslip:github.com/jdx/jactionlint"
@@ -70,6 +93,23 @@ checksum = "sha256:963e891df3b04f4144ce1add18fcb3e7d54d2b56c9d8f2f4546eaadd29960
 url = "https://github.com/jdx/jactionlint/releases/download/v2.7.1/jactionlint_2.7.1_darwin_arm64.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/jactionlint/.github/workflows/release.yaml"
 repository_ids = { repository = "1404951382" }
+
+[[tools.java]]
+version = "temurin-21.0.13.1+2.0.LTS"
+backend = "core:java"
+specifiers = ["temurin-21.0.13.1+2.0.LTS"]
+
+[tools.java."platforms.linux-arm64"]
+checksum = "sha256:8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1"
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz"
+
+[tools.java."platforms.linux-x64"]
+checksum = "sha256:bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz"
+
+[tools.java."platforms.macos-arm64"]
+checksum = "sha256:48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14"
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz"
 
 [[tools.node]]
 version = "24.20.0"

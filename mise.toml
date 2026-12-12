@@ -3,7 +3,7 @@ monorepo_root = true
 
 [monorepo]
 lockfile = true
-config_roots = ["packages/*", "crates/*"]
+config_roots = ["packages/*", "crates/*", "jvm/*"]
 
 [settings]
 auto_install = false
@@ -16,7 +16,9 @@ cargo-nextest = "aqua:nextest-rs/nextest/cargo-nextest"
 [tools]
 cargo-deny = "0.20.2"
 cargo-nextest = "0.9.152"
+gradle = "8.14.9"
 jactionlint = "2.7.1"
+java = "temurin-21.0.13.1+2.0.LTS"
 node = "24.20.0"
 trivy = "0.77.0"
 zizmor = "1.33.1"
@@ -62,7 +64,16 @@ run = [
 [tasks.security-check]
 description = "Check vulnerabilities, misconfigurations, and secrets with Trivy"
 usage = 'arg "[target]" default="."'
-run = 'trivy fs --scanners vuln,misconfig,secret --exit-code 1 -- "${usage_target?}"'
+run = '''
+set -eu
+target="${usage_target?}"
+trivy fs --scanners vuln,misconfig,secret --exit-code 1 -- "$target"
+# Include test-only Playwright and JUnit dependencies without changing the pnpm scan.
+lockfile="$target/jvm/abyss-e2e-web/gradle.lockfile"
+if [ -f "$lockfile" ]; then
+  trivy fs --scanners vuln --include-dev-deps --exit-code 1 -- "$lockfile"
+fi
+'''
 
 [tasks."rust:test:integration:hermetic"]
 description = "Run hermetic Rust integration tests"
@@ -90,3 +101,19 @@ depends = ["fmt-check", "lint", "lint:actions", "license-check", "security-check
 [tasks."qa:smoke"]
 description = "Check routing against a running local dev server"
 run = "node --test smoke.test.mjs"
+
+[tasks."qa:e2e:install"]
+description = "Install headless Chromium for Playwright"
+depends = ["//jvm/abyss-e2e-web:e2e:install"]
+
+[tasks."qa:e2e:api"]
+description = "Test public API routes with Rust"
+depends = ["//crates/abyss-e2e-api:e2e"]
+
+[tasks."qa:e2e:web"]
+description = "Test browser journeys with Kotlin and Playwright"
+depends = ["//jvm/abyss-e2e-web:e2e"]
+
+[tasks."qa:e2e"]
+description = "Test the APIs and website against BASE_URL or the local dev server"
+depends = ["qa:e2e:api", "qa:e2e:web"]

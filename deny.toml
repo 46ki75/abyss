@@ -9,5 +9,6 @@ allow = [
   "CDLA-Permissive-2.0",
 ]
 exceptions = [
+  { crate = "abyss-e2e-api", allow = ["AGPL-3.0-only"] },
   { crate = "abyss-http-api-rust", allow = ["AGPL-3.0-only"] },
 ]
