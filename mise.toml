@@ -68,9 +68,13 @@ run = 'trivy fs --scanners vuln,misconfig,secret --exit-code 1 -- "${usage_targe
 description = "Run Rust tests and doctests"
 run = ["cargo nextest run --locked --workspace", "cargo test --locked --workspace --doc"]
 
+[tasks."node:test"]
+description = "Run Node.js package tests"
+depends = ["//packages/...:test"]
+
 [tasks.test]
 description = "Run hermetic tests without a development server"
-depends = ["rust:test"]
+depends = ["rust:test", "node:test"]
 
 [tasks.check]
 depends = ["fmt-check", "lint", "lint:actions", "license-check", "security-check", "test", "build"]

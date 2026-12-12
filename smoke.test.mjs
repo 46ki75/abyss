@@ -11,13 +11,13 @@ test("the home page contains both API links before hydration", async () => {
   assert.ok(html.includes('href="/api/rust/health"'));
 });
 
-test("the Rust API is ready to accept traffic", async () => {
-  const response = await fetch(`${origin}/api/rust/readyz`);
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { service: "rust", status: "ready" });
-});
-
 for (const service of ["node", "rust"]) {
+  test(`${service} is ready to accept traffic`, async () => {
+    const response = await fetch(`${origin}/api/${service}/readyz`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { service, status: "ready" });
+  });
+
   test(`${service} handles its own health and missing routes`, async () => {
     const api = `${origin}/api/${service}`;
     const response = await fetch(`${api}/health`);

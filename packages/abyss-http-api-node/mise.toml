@@ -1,3 +1,6 @@
 [tasks.build]
 env.NITRO_PRESET = "vercel"
 run = "pnpm run build"
+
+[tasks.test]
+run = "pnpm exec vitest run"
