@@ -4,3 +4,6 @@ run = "pnpm run build"
 
 [tasks."test:integration:hermetic"]
 run = "pnpm exec vitest run"
+
+[tasks.coverage]
+run = "pnpm exec vitest run --coverage"

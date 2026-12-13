@@ -2,6 +2,8 @@ name: Tests
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -24,7 +26,13 @@ jobs:
           version: "2026.12.5"
           install_args: node pnpm
       - run: pnpm install --frozen-lockfile
-      - run: mise run node:test:integration:hermetic
+      - run: mise run node:coverage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-node
+          path: coverage/node/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
   rust:
     name: Rust tests
@@ -37,13 +45,55 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: "2026.12.5"
-          install_args: cargo-nextest
+          install_args: cargo-llvm-cov cargo-nextest
       - run: rustup toolchain install --no-self-update
-      - run: mise run rust:test:integration:hermetic
+      - run: mise run rust:coverage
       - run: mise run rust:test:doc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-rust
+          path: coverage/rust/lcov.info
+          if-no-files-found: error
+          retention-days: 7
+
+  codecov:
+    name: Codecov (${{ matrix.api }})
+    needs: [node, rust]
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]' &&
+       !startsWith(github.head_ref, 'dependabot/'))
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [node, rust]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write # Only the uploader needs an OIDC token, not the test jobs.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-${{ matrix.api }}
+          path: coverage/${{ matrix.api }}
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          version: v11.3.2
+          use_oidc: true
+          files: coverage/${{ matrix.api }}/lcov.info
+          flags: api-${{ matrix.api }}
+          disable_search: true
+          plugins: noop
+          fail_ci_if_error: true
 
   web-e2e:
     name: Compile web E2E tests
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
