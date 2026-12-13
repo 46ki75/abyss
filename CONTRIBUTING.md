@@ -12,11 +12,18 @@ Follow the [local setup](README.md#local-development) first. `mise run setup` in
 
 Keep the API prefixes in handlers: [Vercel service rewrites](https://vercel.com/docs/services/routing) preserve the original request path. Place Nitro handlers under `server/routes/api/` rather than a [top-level `api/` directory](https://nitro.build/deploy/providers/vercel#api-routes).
 
-## Rust API contract
+## API contracts
 
-Run `mise run --silent rust:openapi` after setup to generate `crates/abyss-http-api-rust/openapi.json` (OpenAPI 3.1.0). Generation runs offline without a server or Notion credentials. The file is ignored by Git.
+After setup, generate either OpenAPI 3.1.0 document offline without a server or credentials. Both files are ignored by Git. The [Node.js](packages/abyss-http-api-node/tests/openapi.test.ts) and [Rust](crates/abyss-http-api-rust/tests/openapi.rs) contract tests run with their respective hermetic suites.
 
-Define each operation on its controller with `#[utoipa::path]` and register it with `routes!` so Axum and OpenAPI use the same method and path. Derive `ToSchema` on response types. For `Option` fields that always serialize, use `#[schema(required = true)]` to distinguish a required nullable field from an optional one. The [contract tests](crates/abyss-http-api-rust/tests/openapi.rs) run with the hermetic Rust suite.
+| Command                          | Output                                      |
+| -------------------------------- | ------------------------------------------- |
+| `mise run --silent node:openapi` | `packages/abyss-http-api-node/openapi.json` |
+| `mise run --silent rust:openapi` | `crates/abyss-http-api-rust/openapi.json`   |
+
+**Node.js:** Define [Zod schemas](packages/abyss-http-api-node/server/health/contract.ts) alongside the controller. Import their inferred types in handlers, validate HTTP responses in tests, and reference the schemas in the [OpenAPI generator](packages/abyss-http-api-node/scripts/openapi.ts). Generation fails if documented methods or paths differ from Nitro's file-based routes.
+
+**Rust:** Define each operation on its controller with `#[utoipa::path]` and register it with `routes!` so Axum and OpenAPI use the same method and path. Derive `ToSchema` on response types. For `Option` fields that always serialize, use `#[schema(required = true)]` to distinguish a required nullable field from an optional one.
 
 ## API request logs
 

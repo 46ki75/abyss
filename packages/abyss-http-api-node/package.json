@@ -1,5 +1,6 @@
 {
   "name": "abyss-http-api-node",
+  "version": "0.1.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -13,6 +14,8 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "5.1.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "zod": "4.6.7",
+    "zod-openapi": "6.0.3"
   }
 }

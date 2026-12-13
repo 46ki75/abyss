@@ -2,6 +2,9 @@
 env.NITRO_PRESET = "vercel"
 run = "pnpm run build"
 
+[tasks.openapi]
+run = "node scripts/openapi.ts"
+
 [tasks."test:integration:hermetic"]
 run = "pnpm exec vitest run"
 

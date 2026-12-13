@@ -1,5 +1,10 @@
 import { H3, serve } from "nitro/h3";
 import { expect, test } from "vitest";
+import {
+  healthResponse,
+  notReadyResponse,
+  readyResponse,
+} from "../server/health/contract";
 import type { HealthRepository } from "../server/health/repository";
 import { createLogger, requestLogging } from "../server/logging";
 import health from "../server/routes/api/node/health.get";
@@ -58,6 +63,7 @@ test("ready when dependencies are available", async () => {
     new StubHealthRepository(true),
     "/api/node/readyz",
   );
+  expect(readyResponse.parse(result.body)).toEqual(result.body);
   expect(result).toEqual({
     status: 200,
     body: { service: "node", status: "ready" },
@@ -69,6 +75,7 @@ test("unavailable without exposing repository errors", async () => {
     new StubHealthRepository(false),
     "/api/node/readyz",
   );
+  expect(notReadyResponse.parse(result.body)).toEqual(result.body);
   expect(result).toEqual({
     status: 503,
     body: { service: "node", status: "not_ready" },
@@ -80,6 +87,7 @@ test("health is independent of readiness", async () => {
     new StubHealthRepository(false),
     "/api/node/health",
   );
+  expect(healthResponse.parse(result.body)).toEqual(result.body);
   expect(result).toEqual({
     status: 200,
     body: { service: "node", status: "ok" },

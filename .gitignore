@@ -6,6 +6,7 @@ dist/
 /target/
 /coverage/
 /crates/abyss-http-api-rust/openapi.json
+/packages/abyss-http-api-node/openapi.json
 /jvm/*/.gradle/
 /jvm/*/.kotlin/
 /jvm/*/build/
