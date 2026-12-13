@@ -12,6 +12,12 @@ Follow the [local setup](README.md#local-development) first. `mise run setup` in
 
 Keep the API prefixes in handlers: [Vercel service rewrites](https://vercel.com/docs/services/routing) preserve the original request path. Place Nitro handlers under `server/routes/api/` rather than a [top-level `api/` directory](https://nitro.build/deploy/providers/vercel#api-routes).
 
+## Rust API contract
+
+Run `mise run --silent rust:openapi` after setup to generate `crates/abyss-http-api-rust/openapi.json` (OpenAPI 3.1.0). Generation runs offline without a server or Notion credentials. The file is ignored by Git.
+
+Define each operation on its controller with `#[utoipa::path]` and register it with `routes!` so Axum and OpenAPI use the same method and path. Derive `ToSchema` on response types. For `Option` fields that always serialize, use `#[schema(required = true)]` to distinguish a required nullable field from an optional one. The [contract tests](crates/abyss-http-api-rust/tests/openapi.rs) run with the hermetic Rust suite.
+
 ## API request logs
 
 [Axum middleware](crates/abyss-http-api-rust/src/logging.rs) and [Nitro hooks](packages/abyss-http-api-node/server/logging.ts) log once when a response is ready. `duration_ms` excludes body transmission. Both APIs use human-readable output when stdout is a terminal and JSON Lines otherwise, including on Vercel. In JSON mode, 4xx responses log at `WARN`, 5xx at `ERROR`, and other responses at `INFO`. Only errors go to stderr.

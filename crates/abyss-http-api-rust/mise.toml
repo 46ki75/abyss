@@ -1,2 +1,5 @@
 [tasks.build]
 run = "cargo build --locked"
+
+[tasks.openapi]
+run = "cargo run --locked --offline --example export_openapi"

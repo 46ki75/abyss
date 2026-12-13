@@ -5,6 +5,7 @@ dist/
 .vercel/
 /target/
 /coverage/
+/crates/abyss-http-api-rust/openapi.json
 /jvm/*/.gradle/
 /jvm/*/.kotlin/
 /jvm/*/build/

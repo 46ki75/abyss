@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use axum::{Router, routing::get};
+use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod controller;
 mod repository;
@@ -10,9 +10,9 @@ mod use_case;
 
 pub use repository::{Bookmark, BookmarkRepository, BookmarkTag, NotionBookmarkRepository};
 
-pub(crate) fn router<R: BookmarkRepository>(repository: R) -> Router {
+pub(crate) fn router<R: BookmarkRepository>(repository: R) -> OpenApiRouter {
     let list = use_case::ListBookmarksUseCase { repository };
-    Router::new()
-        .route("/bookmark", get(controller::list_bookmarks::<R>))
+    OpenApiRouter::default()
+        .routes(routes!(controller::list_bookmarks))
         .with_state(Arc::new(list))
 }

@@ -17,6 +17,8 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "fmt", "json"] }
+utoipa = "6"
+utoipa-axum = "0.3"
 
 [dev-dependencies]
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
