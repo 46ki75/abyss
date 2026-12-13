@@ -184,6 +184,9 @@ importers:
 
   packages/abyss-http-api-node:
     dependencies:
+      consola:
+        specifier: 3.4.2
+        version: 3.4.2
       nitro:
         specifier: 3.0.261103-rc
         version: 3.0.261103-rc
@@ -3899,8 +3902,7 @@ snapshots:
   concat-map@0.0.1:
     optional: true
 
-  consola@3.4.2:
-    optional: true
+  consola@3.4.2: {}
 
   content-type@1.0.4:
     optional: true

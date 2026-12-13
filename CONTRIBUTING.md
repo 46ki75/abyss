@@ -6,11 +6,17 @@ Follow the [local setup](README.md#local-development) first. `mise run setup` in
 - `mise run --silent license-check` checks dependency licenses with cargo-deny ([policy](deny.toml)) and Trivy ([policy](trivy.yaml)).
 - `mise run --silent security-check` scans the repository for dependency vulnerabilities, misconfigurations, and secrets. The [Trivy workflow](.github/workflows/trivy.yml) runs it on pull requests and on demand. Findings fail the check. A second vulnerability scan includes test dependencies only for the [web E2E lockfile](jvm/abyss-e2e-web/gradle.lockfile).
 - `mise run --silent test` runs hermetic integration tests and Rust doctests without a dev server or credentials.
-- `mise run --silent test:integration:hermetic` runs the [Node.js](packages/abyss-http-api-node/tests/readyz.test.ts) and [Rust](crates/abyss-http-api-rust/tests/readyz.rs) readiness tests. Each suite serves production handlers on a private loopback port with a stub repository. To run one suite, prefix the task name with `node:` or `rust:`.
+- `mise run --silent test:integration:hermetic` runs the [Node.js](packages/abyss-http-api-node/tests/readyz.test.ts) and [Rust](crates/abyss-http-api-rust/tests/readyz.rs) health, readiness, and request logging tests. Each suite serves production handlers on a private loopback port with a stub repository. To run one suite, prefix the task name with `node:` or `rust:`.
 - `mise run --silent check` runs hermetic tests, formatting, lint, license, and security checks, including GitHub Actions validation. It builds all three services and compiles the E2E tests without running them.
 - `mise run --silent qa:smoke` tests routing against the running local Vercel server.
 
 Keep the API prefixes in handlers: [Vercel service rewrites](https://vercel.com/docs/services/routing) preserve the original request path. Place Nitro handlers under `server/routes/api/` rather than a [top-level `api/` directory](https://nitro.build/deploy/providers/vercel#api-routes).
+
+## API request logs
+
+[Axum middleware](crates/abyss-http-api-rust/src/logging.rs) and [Nitro hooks](packages/abyss-http-api-node/server/logging.ts) log once when a response is ready. `duration_ms` excludes body transmission. Both APIs use human-readable output when stdout is a terminal and JSON Lines otherwise, including on Vercel. In JSON mode, 4xx responses log at `WARN`, 5xx at `ERROR`, and other responses at `INFO`. Only errors go to stderr.
+
+Use the matched `http.route` template, never the raw URL. Omit it when no route matches. Keep credentials, headers, bodies, and internal error details out of log fields. The JSON uses [OpenTelemetry HTTP attribute names](https://opentelemetry.io/docs/specs/semconv/registry/attributes/http/); it is not an OTLP export.
 
 ## API coverage
 
