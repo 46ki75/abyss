@@ -14,14 +14,18 @@ Keep the API prefixes in handlers: [Vercel service rewrites](https://vercel.com/
 
 ## API coverage
 
-Run `mise run --silent coverage` to measure both APIs with the hermetic tests, or run `rust:coverage` or `node:coverage` separately. Local coverage is opt-in and does not require a running deployment.
+Coverage is opt-in and uses hermetic tests, so no deployment is required. Run `mise run --silent coverage`, then open `coverage/html/index.html` for the combined [grcov](https://github.com/mozilla/grcov) report. Its totals can differ from LLVM's Rust summary because grcov counts individual LCOV line records.
+
+To generate only one API's reports, run `mise run --silent rust:coverage` or `mise run --silent node:coverage`. These tasks do not refresh the combined report.
 
 | API     | HTML report                     | LCOV report               |
 | ------- | ------------------------------- | ------------------------- |
 | Rust    | `coverage/rust/html/index.html` | `coverage/rust/lcov.info` |
 | Node.js | `coverage/node/html/index.html` | `coverage/node/lcov.info` |
 
-The [Tests workflow](.github/workflows/test.yml) collects coverage on pull requests and pushes to `main`. After both API jobs pass, separate upload jobs send only the LCOV reports to [Codecov](https://app.codecov.io/gh/46ki75/abyss) using GitHub OIDC. Fork and Dependabot pull requests still run the tests but skip the uploads to Codecov. [Project and patch coverage](codecov.yml) are informational; upload errors fail the upload job.
+The [Tests workflow](.github/workflows/test.yml) collects coverage on pull requests and pushes to `main`. The run summary shows combined line coverage and links to the `coverage-html` artifact. Extract it and open `index.html` to browse the report. GitHub keeps the HTML and both LCOV artifacts for one day.
+
+Separate jobs send only the LCOV reports to [Codecov](https://app.codecov.io/gh/46ki75/abyss) using GitHub OIDC. Fork and Dependabot pull requests still generate the HTML report but skip Codecov uploads. [Project and patch coverage](codecov.yml) are informational; upload errors fail the upload job.
 
 ## End-to-end tests
 
