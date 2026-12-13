@@ -19,7 +19,7 @@ class HomeLinksTest {
     fun followHealthLink(label: String, service: String) = withHomePage { page ->
         val target = "$base/api/$service/health"
         val response = page.waitForResponse(target) {
-            page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName(label)).click()
+            apiLinks(page).getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName(label)).click()
         }
         assertThat(page).hasURL(target)
         assertEquals(200, response.status())
@@ -30,9 +30,28 @@ class HomeLinksTest {
     }
 
     @Test
+    fun searchAndRefreshBookmarks() = withHomePage { page ->
+        val search = page.getByRole(AriaRole.SEARCHBOX)
+        search.fill("compiler")
+        val results = page.getByRole(AriaRole.GROUP, Page.GetByRoleOptions().setName("Search results"))
+        val hit = results.getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName("Open Rust"))
+        assertThat(hit).hasAttribute("href", "https://compiler.test/")
+        assertThat(results.getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName("Open SolidJS"))).hasCount(0)
+
+        page.context().route("https://compiler.test/") { route ->
+            route.fulfill(Route.FulfillOptions().setContentType("text/html").setBody("Rust"))
+        }
+        val destination = page.context().waitForPage { search.press("Enter") }
+        assertThat(destination).hasURL("https://compiler.test/")
+        assertThat(search).hasValue("")
+        page.getByRole(AriaRole.BUTTON, Page.GetByRoleOptions().setName("Refresh bookmarks")).click()
+        assertThat(page.getByRole(AriaRole.STATUS)).hasText("No bookmarks yet.")
+    }
+
+    @Test
     fun useApiReference() = withHomePage { page ->
         val spec = page.waitForResponse("$base/openapi.json") {
-            page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("API reference")).click()
+            apiLinks(page).getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName("API reference")).click()
         }
         assertEquals(200, spec.status())
         val heading = Page.GetByRoleOptions().setName("Abyss API").setLevel(1)
@@ -50,11 +69,21 @@ class HomeLinksTest {
         assertEquals(200, response.status())
     }
 
+    private fun apiLinks(page: Page) =
+        page.getByRole(AriaRole.NAVIGATION, Page.GetByRoleOptions().setName("API resources"))
+
     private fun withHomePage(test: (Page) -> Unit) {
         Playwright.create().use { playwright ->
             playwright.chromium().launch().use { browser ->
                 val page = browser.newPage()
                 authenticatePreview(page)
+                // Register last so browser journeys never fetch private records or their favicons.
+                var firstLoad = true
+                page.route("$base/api/rust/bookmark") { route ->
+                    val body = if (firstLoad) bookmarks else "[]"
+                    firstLoad = false
+                    route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(body))
+                }
                 assertEquals(200, page.navigate("$base/")?.status())
                 val heading = Page.GetByRoleOptions().setName("Abyss").setLevel(1)
                 assertThat(page.getByRole(AriaRole.HEADING, heading)).isVisible()
@@ -62,6 +91,15 @@ class HomeLinksTest {
             }
         }
     }
+
+    private val bookmarks = """
+        [
+          {"id":"1","name":"SolidJS","url":"https://solid.test/","favicon":null,"tag":null,
+           "favorite":true,"nsfw":false,"notion_url":"https://notion.test/1"},
+          {"id":"2","name":"Rust","url":"https://compiler.test/","favicon":"🦀","tag":null,
+           "favorite":false,"nsfw":false,"notion_url":"https://notion.test/2"}
+        ]
+    """.trimIndent()
 
     private fun authenticatePreview(page: Page) {
         val token = System.getenv("ABYSS_PREVIEW_OIDC_TOKEN") ?: return

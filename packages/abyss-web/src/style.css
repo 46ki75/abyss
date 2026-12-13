@@ -2,27 +2,34 @@ body {
   margin: 0;
 }
 
-body:has(.home) {
+main.home {
+  min-height: 100svh;
+}
+
+.home {
+  box-sizing: border-box;
   color-scheme: dark;
   font-family: system-ui, sans-serif;
   color: #effaff;
   background: radial-gradient(ellipse at top, #103753, #06121f 70%);
-  min-height: 100svh;
-  display: grid;
-  place-items: center;
-}
-
-.home {
-  width: min(28rem, 88vw);
+  padding: clamp(1.5rem, 5vw, 4rem) max(4%, 50% - 27rem);
 
   h1 {
-    margin: 0;
-    font-size: 4rem;
+    margin: 0 0 2rem;
+    font-size: clamp(2.5rem, 6vw, 4rem);
     letter-spacing: -0.06em;
+    line-height: 1;
   }
+}
+
+.api-links {
+  margin-top: 3rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
+  gap: 2rem;
 
   h2 {
-    margin: 2rem 0 1rem;
+    margin: 0 0 1rem;
     color: #a6bfcc;
     font-size: 0.8rem;
     text-transform: uppercase;
@@ -33,6 +40,8 @@ body:has(.home) {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.25rem;
     padding: 1rem 0;
     border-top: 1px solid #294658;
     color: inherit;

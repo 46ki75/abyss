@@ -3,14 +3,20 @@
 Follow the [local setup](README.md#local-development) first. `mise run setup` installs locked dependencies and the Lefthook pre-commit hook. Before each commit, Lefthook checks formatting and runs Trivy on staged file contents.
 
 - `mise run fmt` formats sources. Rust formatting covers the whole Cargo workspace.
-- `mise run --silent license-check` checks dependency licenses with cargo-deny ([policy](deny.toml)) and Trivy ([policy](trivy.yaml)).
+- `mise run --silent license-check` checks dependency licenses with cargo-deny and Trivy. Keep the global allowlists in [deny.toml](deny.toml) and [trivy.yaml](trivy.yaml) aligned. Scope [pnpm exceptions](trivy-licenses.rego) to the reviewed package and license expression.
 - `mise run --silent security-check` scans the repository for dependency vulnerabilities, misconfigurations, and secrets. The [Trivy workflow](.github/workflows/trivy.yml) runs it on pull requests and on demand. Findings fail the check. A second vulnerability scan includes test dependencies only for the [web E2E lockfile](jvm/abyss-e2e-web/gradle.lockfile).
 - `mise run --silent test` runs hermetic integration tests and Rust doctests without a dev server or credentials.
-- `mise run --silent test:integration:hermetic` runs the [Node.js](packages/abyss-http-api-node/tests/readyz.test.ts) and [Rust](crates/abyss-http-api-rust/tests/readyz.rs) health, readiness, and request logging tests, plus the Rust [bookmark API](crates/abyss-http-api-rust/tests/bookmark.rs) and [Notion repository](crates/abyss-http-api-rust/src/bookmark/repository/notion/tests.rs) tests. The HTTP tests use test-owned loopback servers and stub dependencies. Prefix the task name with `node:` or `rust:` to run one language's suites. The Node.js task also runs the site's OpenAPI merge tests.
+- `mise run --silent test:integration:hermetic` runs the [Node.js](packages/abyss-http-api-node/tests/readyz.test.ts) and [Rust](crates/abyss-http-api-rust/tests/readyz.rs) health, readiness, and request logging tests, plus the Rust [bookmark API](crates/abyss-http-api-rust/tests/bookmark.rs) and [Notion repository](crates/abyss-http-api-rust/src/bookmark/repository/notion/tests.rs) tests. The HTTP tests use test-owned loopback servers and stub dependencies. Prefix the task name with `node:` or `rust:` to run one language's suites. The Node.js task also runs the site's OpenAPI merge tests and [bookmark component tests](packages/abyss-web/tests/bookmark.test.tsx) with synthetic records.
 - `mise run --silent check` runs hermetic tests, formatting, lint, license, and security checks, including GitHub Actions validation. It builds all three services and compiles the E2E tests without running them.
 - `mise run --silent qa:smoke` tests routing against the running local Vercel server.
 
 Keep the API prefixes in handlers: [Vercel service rewrites](https://vercel.com/docs/services/routing) preserve the original request path. Place Nitro handlers under `server/routes/api/` rather than a [top-level `api/` directory](https://nitro.build/deploy/providers/vercel#api-routes).
+
+## Web components
+
+Run `mise run --silent storybook` and open <http://127.0.0.1:6006> to explore the [bookmark stories](packages/abyss-web/src/components/bookmark/BookmarkList.stories.ts), controls, and accessibility checks. Use synthetic records in stories, not the container that calls the protected API. Neither Storybook task needs a running API, generated contracts, or Notion credentials.
+
+`mise run --silent storybook:build` writes the standalone catalog to `packages/abyss-web/storybook-static/`, outside the Vercel deployment. Storybook and the site share [Elmethis's Vite settings](packages/abyss-web/vite.shared.ts), but only the site runs the prerenderer.
 
 ## API contracts
 
@@ -22,7 +28,7 @@ After setup, generate OpenAPI 3.1.0 offline without a server or credentials. Git
 | `mise run --silent rust:openapi` | `crates/abyss-http-api-rust/openapi.json`   |
 | `mise run --silent openapi`      | `packages/abyss-web/public/openapi.json`    |
 
-`mise run dev` and `mise run --silent build` regenerate both specs and [join them with Scalar](packages/abyss-web/scripts/openapi.ts). Keep operation IDs and component names unique across services. After changing a contract during development, run `mise run --silent openapi` and refresh `/docs`.
+`mise run dev`, `mise run --silent lint`, and `mise run --silent build` regenerate both specs, [join them with Scalar](packages/abyss-web/scripts/openapi.ts), and generate `packages/abyss-web/src/openapi/schema.d.ts` for the [typed client](packages/abyss-web/src/openapi/client.ts). Keep operation IDs and component names unique across services. After changing a contract during development, run `mise run --silent openapi` and refresh `/docs`. The web package pins TypeScript 5 for `openapi-typescript`'s compiler API; the root TypeScript 7 compiler checks the workspace.
 
 Vite prerenders `/docs` and copies `/openapi.json` into `dist/client`. Scalar loads only on the reference page. Because Vercel builds services independently, the [web build](scripts/vercel-web.sh) provisions mise and rustup in a temporary directory and runs the same web task without relying on either backend's build output.
 
@@ -63,7 +69,7 @@ mise run --silent qa:e2e          # Run both suites against http://127.0.0.1:300
 ```
 
 - `mise run --silent qa:e2e:api` checks [both readiness endpoints](crates/abyss-e2e-api/tests/readiness.rs) and the [Rust bookmark response](crates/abyss-e2e-api/tests/bookmark.rs), including its cache policy and record structure. An empty collection is valid. No browser is required.
-- `mise run --silent qa:e2e:web` follows the home page's health links and sends a Node.js health request from Scalar in Chromium with [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HomeLinksTest.kt).
+- `mise run --silent qa:e2e:web` uses [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HomeLinksTest.kt) in Chromium to search, open, and refresh bookmarks, follow the home page's health links, and send a Node.js health request from Scalar. Browser tests intercept bookmark requests with synthetic responses to keep private records out of test reports. The API suite checks the live data source separately.
 
 For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a unique Abyss deployment URL. Leave it unset for local tests. From a linked checkout, use the project's [development OIDC identity](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#default-access) to test a Preview without copying a token into your shell history:
 

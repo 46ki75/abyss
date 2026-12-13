@@ -8,6 +8,9 @@ dist/
 /crates/abyss-http-api-rust/openapi.json
 /packages/abyss-http-api-node/openapi.json
 /packages/abyss-web/public/openapi.json
+/packages/abyss-web/src/openapi/schema.d.ts
+/packages/abyss-web/storybook-static/
+/packages/abyss-web/debug-storybook.log
 /jvm/*/.gradle/
 /jvm/*/.kotlin/
 /jvm/*/build/
