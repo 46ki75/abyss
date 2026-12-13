@@ -13,12 +13,14 @@ idiomatic_version_file_enable_tools = ["pnpm"]
 [tool_alias]
 cargo-llvm-cov = "aqua:taiki-e/cargo-llvm-cov"
 cargo-nextest = "aqua:nextest-rs/nextest/cargo-nextest"
+grcov = "aqua:mozilla/grcov"
 
 [tools]
 cargo-deny = "0.20.2"
 cargo-llvm-cov = "0.9.4"
 cargo-nextest = "0.9.152"
 gradle = "8.14.9"
+grcov = "0.10.9"
 jactionlint = "2.7.1"
 java = "temurin-21.0.13.1+2.0.LTS"
 node = "24.20.0"
@@ -110,8 +112,15 @@ description = "Run hermetic Node.js tests and write LCOV and HTML reports"
 depends = ["//packages/...:coverage"]
 
 [tasks.coverage]
-description = "Generate local coverage reports for both HTTP APIs"
+description = "Run both API coverage suites and merge their LCOV reports into coverage/html"
 depends = ["rust:coverage", "node:coverage"]
+run = [
+  # grcov silently skips missing inputs and leaves stale pages in an existing output directory.
+  "test -s coverage/rust/lcov.info",
+  "test -s coverage/node/lcov.info",
+  "rm -rf coverage/html",
+  "grcov coverage/rust/lcov.info coverage/node/lcov.info --branch --source-dir . --output-types html --output-path coverage/html",
+]
 
 [tasks.check]
 depends = ["fmt-check", "lint", "lint:actions", "license-check", "security-check", "test", "build"]

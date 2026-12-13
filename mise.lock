@@ -94,6 +94,29 @@ checksum_source = "mise-versions"
 url = "https://github.com/gradle/gradle-distributions/releases/download/v8.14.9/gradle-8.14.9-bin.zip"
 url_api = "https://api.github.com/repos/gradle/gradle-distributions/releases/assets/860927150"
 
+[[tools.grcov]]
+version = "0.10.9"
+backend = "aqua:mozilla/grcov"
+specifiers = ["0.10.9"]
+
+[tools.grcov."platforms.linux-arm64"]
+checksum = "sha256:0fb57ab959c0a0505c767a2bf84bba73026cd0da76b5f196a1f1ea79437d9e85"
+checksum_source = "mise-versions"
+url = "https://github.com/mozilla/grcov/releases/download/v0.10.9/grcov-aarch64-unknown-linux-gnu.tar.bz2"
+url_api = "https://api.github.com/repos/mozilla/grcov/releases/assets/787687372"
+
+[tools.grcov."platforms.linux-x64"]
+checksum = "sha256:842d0bbf960cb2ee9188320602dd46d05bb3c78346d28be66bc141b6c60b9c93"
+checksum_source = "mise-versions"
+url = "https://github.com/mozilla/grcov/releases/download/v0.10.9/grcov-x86_64-unknown-linux-gnu.tar.bz2"
+url_api = "https://api.github.com/repos/mozilla/grcov/releases/assets/787687625"
+
+[tools.grcov."platforms.macos-arm64"]
+checksum = "sha256:16a6f27fae5273c280b5255787fb89f9a8adb03e477ecb09b5d98f30d660efaf"
+checksum_source = "mise-versions"
+url = "https://github.com/mozilla/grcov/releases/download/v0.10.9/grcov-aarch64-apple-darwin.tar.bz2"
+url_api = "https://api.github.com/repos/mozilla/grcov/releases/assets/787687259"
+
 [[tools.jactionlint]]
 version = "2.7.1"
 backend = "packslip:github.com/jdx/jactionlint"
