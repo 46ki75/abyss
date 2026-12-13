@@ -3,12 +3,37 @@ import test from "node:test";
 
 const origin = "http://127.0.0.1:3000";
 
-test("the home page contains both API links before hydration", async () => {
+test("the home page links to both APIs and their reference before hydration", async () => {
   const response = await fetch(origin, { headers: { accept: "text/html" } });
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.ok(html.includes('href="/api/node/health"'));
   assert.ok(html.includes('href="/api/rust/health"'));
+  assert.ok(html.includes('href="/docs/"'));
+  assert.ok(html.includes('href="/openapi.json"'));
+});
+
+test("the API reference serves one same-origin contract for both services", async () => {
+  const page = await fetch(`${origin}/docs`, {
+    headers: { accept: "text/html" },
+  });
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<title\b[^>]*>Abyss API<\/title>/);
+  const response = await fetch(`${origin}/openapi.json`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^application\/json\b/);
+  const document = await response.json();
+  assert.equal(document.openapi, "3.1.0");
+  assert.deepEqual(document.servers, [{ url: "/" }]);
+  for (const path of [
+    "node/health",
+    "node/readyz",
+    "rust/health",
+    "rust/readyz",
+    "rust/bookmark",
+  ]) {
+    assert.ok(document.paths[`/api/${path}`]?.get, `Missing GET /api/${path}`);
+  }
 });
 
 test("the Rust bookmark route allows reads without querying Notion during smoke tests", async () => {

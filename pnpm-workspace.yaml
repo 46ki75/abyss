@@ -5,3 +5,4 @@ verifyDepsBeforeRun: false
 allowBuilds:
   esbuild: false
   lefthook: false
+  vue-demi: false
