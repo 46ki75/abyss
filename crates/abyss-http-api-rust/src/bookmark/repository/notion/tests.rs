@@ -47,41 +47,29 @@ async fn list(stub: Router, source: Option<&str>) -> Result<Vec<Bookmark>, Notio
 }
 
 #[tokio::test]
-async fn discovers_one_source_and_follows_opaque_cursors() -> Result<(), NotionError> {
-    let stub = Router::new()
-        .route(
-            "/v1/search",
-            post(|Json(body): Json<Value>| async move {
-                assert_eq!(body["query"], "Bookmark");
-                assert_eq!(
-                    body["filter"],
-                    json!({"property":"object", "value":"data_source"})
-                );
-                Json(json!({"results":[{"id":ID}], "has_more":false}))
-            }),
-        )
-        .route(
-            QUERY,
-            post(|headers: HeaderMap, Json(body): Json<Value>| async move {
-                assert_eq!(headers[header::AUTHORIZATION], "Bearer test-token");
-                assert_eq!(headers["notion-version"], "2026-03-11");
-                let cursor = "opaque/2?+==";
-                if body.get("start_cursor").is_none() {
-                    Json(json!({"results":[page("one")], "has_more":true, "next_cursor":cursor}))
-                } else {
-                    assert_eq!(body["start_cursor"], cursor);
-                    let mut second = page("two");
-                    second["properties"]["Name"]["title"] = json!([]);
-                    second["properties"]["URL"]["url"] = Value::Null;
-                    second["properties"]["Tag"] = json!({"type":"multi_select", "multi_select":[]});
-                    second["properties"]["NSFW"] = json!({"type":"number"});
-                    second["properties"]["Favorite"] = json!({"type":"number"});
-                    second["icon"] = Value::Null;
-                    Json(json!({"results":[second], "has_more":false, "next_cursor":null}))
-                }
-            }),
-        );
-    let bookmarks = list(stub, None).await?;
+async fn queries_configured_source_and_follows_opaque_cursors() -> Result<(), NotionError> {
+    let stub = Router::new().route(
+        QUERY,
+        post(|headers: HeaderMap, Json(body): Json<Value>| async move {
+            assert_eq!(headers[header::AUTHORIZATION], "Bearer test-token");
+            assert_eq!(headers["notion-version"], "2026-03-11");
+            let cursor = "opaque/2?+==";
+            if body.get("start_cursor").is_none() {
+                Json(json!({"results":[page("one")], "has_more":true, "next_cursor":cursor}))
+            } else {
+                assert_eq!(body["start_cursor"], cursor);
+                let mut second = page("two");
+                second["properties"]["Name"]["title"] = json!([]);
+                second["properties"]["URL"]["url"] = Value::Null;
+                second["properties"]["Tag"] = json!({"type":"multi_select", "multi_select":[]});
+                second["properties"]["NSFW"] = json!({"type":"number"});
+                second["properties"]["Favorite"] = json!({"type":"number"});
+                second["icon"] = Value::Null;
+                Json(json!({"results":[second], "has_more":false, "next_cursor":null}))
+            }
+        }),
+    );
+    let bookmarks = list(stub, Some(ID)).await?;
     let [first, second] = bookmarks.as_slice() else {
         panic!("expected both pages")
     };
@@ -104,7 +92,7 @@ async fn discovers_one_source_and_follows_opaque_cursors() -> Result<(), NotionE
 }
 
 #[tokio::test]
-async fn configured_source_skips_search_and_retries_one_rate_limit() -> Result<(), NotionError> {
+async fn retries_one_rate_limit() -> Result<(), NotionError> {
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
     let stub = Router::new().route(
@@ -131,16 +119,17 @@ async fn configured_source_skips_search_and_retries_one_rate_limit() -> Result<(
 }
 
 #[tokio::test]
-async fn refuses_missing_or_ambiguous_sources() {
-    for results in [json!([]), json!([{"id":ID}, {"id":"aaaa"}])] {
-        let stub = Router::new().route(
-            "/v1/search",
-            post(async move || Json(json!({"results": results, "has_more": false}))),
-        );
-        assert!(matches!(
-            list(stub, None).await,
-            Err(NotionError::DataSource)
-        ));
+async fn rejects_missing_or_invalid_source_before_sending_a_request() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
+    let stub = Router::new().fallback(async move || {
+        counter.fetch_add(1, Ordering::Relaxed);
+        StatusCode::BAD_REQUEST
+    });
+    for source in [None, Some(""), Some("  "), Some("invalid/id")] {
+        let result = list(stub.clone(), source).await;
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        assert!(matches!(result, Err(NotionError::DataSource)));
     }
 }
 
@@ -167,7 +156,8 @@ async fn rejects_partial_pages_incomplete_queries_and_invalid_pagination() {
 #[tokio::test]
 async fn rejects_missing_credentials_before_sending_a_request() -> Result<(), NotionError> {
     for token in [None, Some("  ".into())] {
-        let repository = NotionBookmarkRepository::new("http://127.0.0.1:0".into(), token, None)?;
+        let repository =
+            NotionBookmarkRepository::new("http://127.0.0.1:0".into(), token, Some(ID.into()))?;
         assert!(matches!(
             repository.list().await,
             Err(NotionError::MissingToken)

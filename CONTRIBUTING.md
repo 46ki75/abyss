@@ -35,7 +35,7 @@ Separate jobs send only the LCOV reports to [Codecov](https://app.codecov.io/gh/
 
 ## End-to-end tests
 
-The API suite reads [Notion bookmarks](README.md#notion-bookmarks) through the Rust API. Configure `NOTION_TOKEN` on the development or Preview server, not in the test client or GitHub Actions. Without a Notion connection, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
+The API suite reads [Notion bookmarks](README.md#notion-bookmarks) through the Rust API. Configure `NOTION_TOKEN` and `NOTION_BOOKMARK_DATA_SOURCE_ID` on the development or Preview server, not in the test client or GitHub Actions. Without those settings, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
 
 With `mise run dev` running, use a second terminal at the repository root:
 

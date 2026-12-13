@@ -28,9 +28,14 @@ For Vercel, use the repository root as the project root. Only `packages/abyss-we
 
 `GET /api/rust/bookmark` returns all bookmarks in Notion's order. It reads the data source on each request and returns `id`, `name`, `url`, `favicon`, `tag`, `nsfw`, `favorite`, and `notion_url` for each page. It does not create or modify pages.
 
-Set `NOTION_TOKEN` to a read-only connection token with access to the bookmark database. Set `NOTION_BOOKMARK_DATA_SOURCE_ID` to pin a specific [data source](https://developers.notion.com/reference/query-a-data-source). Without an ID, exactly one data source must match the Notion title search `Bookmark`. The expected properties are `Name` (title), `URL` (URL), `Tag` (select), `NSFW` and `Favorite` (checkboxes).
+The bookmark endpoint requires both server environment variables:
 
-For local access, put these settings in the ignored root `.env.local` (or use `vercel env pull` from a linked checkout) and restart `mise run dev`. The token is not needed for health, readiness, or hermetic tests. Keep production data out of Preview and local development.
+- `NOTION_TOKEN`: a read-only connection token with access to the bookmark database.
+- `NOTION_BOOKMARK_DATA_SOURCE_ID`: the [data source](https://developers.notion.com/reference/query-a-data-source) ID, not the database ID. In Notion, open the database settings, select **Manage data sources**, then choose **Copy data source ID** from the source’s menu.
+
+If either value is missing or blank, the endpoint returns HTTP 500 without contacting Notion. The data source must have `Name` (title), `URL` (URL), `Tag` (select), `NSFW` and `Favorite` (checkboxes).
+
+For local access, put these settings in the ignored root `.env.local` (or use `vercel env pull` from a linked checkout) and restart `mise run dev`. Neither setting is needed for health, readiness, or hermetic tests. Keep production data out of Preview and local development.
 
 ## Contributing
 

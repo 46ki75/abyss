@@ -1,7 +1,7 @@
 use std::{collections::HashSet, env, time::Duration};
 
 use reqwest::{Client, StatusCode, header::RETRY_AFTER, redirect::Policy};
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Bookmark, BookmarkRepository, BookmarkTag};
@@ -21,7 +21,7 @@ pub struct NotionBookmarkRepository {
 pub enum NotionError {
     #[error("Notion token is missing")]
     MissingToken,
-    #[error("Expected exactly one Bookmark data source")]
+    #[error("NOTION_BOOKMARK_DATA_SOURCE_ID is missing or invalid")]
     DataSource,
     #[error("Notion request failed")]
     Request(#[from] reqwest::Error),
@@ -30,8 +30,8 @@ pub enum NotionError {
 }
 
 impl NotionBookmarkRepository {
-    /// Use `NOTION_TOKEN` and, optionally, `NOTION_BOOKMARK_DATA_SOURCE_ID`.
-    /// An unconfigured Notion connection does not prevent the API from starting.
+    /// Bookmark reads require both `NOTION_TOKEN` and `NOTION_BOOKMARK_DATA_SOURCE_ID`.
+    /// Missing configuration does not prevent the API from starting.
     pub fn from_env() -> Result<Self, reqwest::Error> {
         Self::new(
             "https://api.notion.com/v1".into(),
@@ -57,7 +57,7 @@ impl NotionBookmarkRepository {
         })
     }
 
-    async fn post<T: DeserializeOwned>(&self, path: &str, body: &Value) -> Result<T, NotionError> {
+    async fn query_page(&self, id: &str, body: &Value) -> Result<QueryResponse, NotionError> {
         let token = self
             .token
             .as_deref()
@@ -66,7 +66,7 @@ impl NotionBookmarkRepository {
             .ok_or(NotionError::MissingToken)?;
         let send = || {
             self.client
-                .post(format!("{}{path}", self.api))
+                .post(format!("{}/data_sources/{id}/query", self.api))
                 .bearer_auth(token)
                 .header("Notion-Version", "2026-03-11")
                 .json(body)
@@ -89,43 +89,24 @@ impl NotionBookmarkRepository {
         }
         Ok(response.json().await?)
     }
-
-    async fn source_id(&self) -> Result<String, NotionError> {
-        if let Some(id) = &self.data_source_id {
-            return Ok(id.clone());
-        }
-        // Search matches substrings. Never choose between multiple workspaces or stages.
-        let sources: List<DataSource> = self
-            .post(
-                "/search",
-                &json!({
-                    "query": "Bookmark",
-                    "filter": {"property": "object", "value": "data_source"},
-                    "page_size": 2
-                }),
-            )
-            .await?;
-        match sources.results.as_slice() {
-            [source] if !sources.has_more => Ok(source.id.clone()),
-            _ => Err(NotionError::DataSource),
-        }
-    }
 }
 
 impl BookmarkRepository for NotionBookmarkRepository {
     type Error = NotionError;
 
     async fn list(&self) -> Result<Vec<Bookmark>, Self::Error> {
-        let id = self.source_id().await?;
+        let id = self
+            .data_source_id
+            .as_deref()
+            .ok_or(NotionError::DataSource)?;
         if id.is_empty() || !id.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-') {
             return Err(NotionError::DataSource);
         }
-        let path = format!("/data_sources/{id}/query");
         let mut body = json!({"page_size": 100});
         let mut cursors = HashSet::new();
         let mut bookmarks = Vec::new();
         loop {
-            let page: List<Page> = self.post(&path, &body).await?;
+            let page = self.query_page(id, &body).await?;
             if page
                 .request_status
                 .is_some_and(|status| status.kind == "incomplete")
@@ -147,8 +128,8 @@ impl BookmarkRepository for NotionBookmarkRepository {
 }
 
 #[derive(Deserialize)]
-struct List<T> {
-    results: Vec<T>,
+struct QueryResponse {
+    results: Vec<Page>,
     has_more: bool,
     next_cursor: Option<String>,
     request_status: Option<RequestStatus>,
@@ -158,11 +139,6 @@ struct List<T> {
 struct RequestStatus {
     #[serde(rename = "type")]
     kind: String,
-}
-
-#[derive(Deserialize)]
-struct DataSource {
-    id: String,
 }
 
 #[derive(Deserialize)]
