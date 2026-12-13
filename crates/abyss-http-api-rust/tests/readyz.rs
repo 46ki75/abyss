@@ -1,21 +1,16 @@
 //! Exercise the production HTTP stack with a test-owned health repository.
 
+mod common;
+
 use std::{
     io,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
 use abyss_http_api_rust::{app, health::HealthRepository, logging};
-use axum::{
-    body::{Body, Bytes, to_bytes},
-    http::{Request, Response, StatusCode, header::CONTENT_TYPE},
-};
-use hyper_util::{client::legacy::Client, rt::TokioExecutor};
+use axum::http::{StatusCode, header::CONTENT_TYPE};
+use common::{StubBookmarkRepository, TestResult, request};
 use serde_json::{Value, json};
-use tokio::{net::TcpListener, time::timeout};
-
-type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 enum StubHealthRepository {
     Available,
@@ -33,42 +28,11 @@ impl HealthRepository for StubHealthRepository {
     }
 }
 
-async fn request(
-    repository: impl HealthRepository,
-    method: &str,
-    path: &str,
-) -> TestResult<Response<Bytes>> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let req = Request::builder()
-        .method(method)
-        .uri(format!("http://{}{path}", listener.local_addr()?))
-        .header("authorization", "Bearer private-auth")
-        .header("cookie", "session=private-cookie")
-        .header("x-vercel-trusted-oidc-idp-token", "private-token")
-        .body(if method == "GET" {
-            Body::empty()
-        } else {
-            Body::from("private-body")
-        })?;
-    let client = Client::builder(TokioExecutor::new()).build_http::<Body>();
-    let send = async {
-        let (parts, body) = client.request(req).await?.into_parts();
-        let bytes = to_bytes(Body::new(body), 1024).await?;
-        Ok(Response::from_parts(parts, bytes))
-    };
-
-    // Dropping the server future closes the listener as soon as the request finishes.
-    tokio::select! {
-        result = axum::serve(listener, app(repository)) => panic!("server stopped early: {result:?}"),
-        result = timeout(Duration::from_secs(5), send) => result?,
-    }
-}
-
 async fn get_json(
     repository: impl HealthRepository,
     path: &str,
 ) -> TestResult<(StatusCode, Value)> {
-    let response = request(repository, "GET", path).await?;
+    let response = request(app(repository, StubBookmarkRepository(None)), "GET", path).await?;
     assert_eq!(
         response
             .headers()
@@ -134,7 +98,10 @@ async fn logs_each_response_without_request_or_dependency_secrets() -> TestResul
             false,
         ));
         let response = request(
-            StubHealthRepository::Unavailable,
+            app(
+                StubHealthRepository::Unavailable,
+                StubBookmarkRepository(None),
+            ),
             method,
             &format!("{path}?key=private-query"),
         )

@@ -6,6 +6,9 @@ resolver = "3"
 edition = "2024"
 license = "AGPL-3.0-only"
 
+[workspace.dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
+
 [workspace.lints.rust]
 missing_docs = "deny"
 
