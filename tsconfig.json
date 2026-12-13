@@ -13,6 +13,7 @@
   },
   "include": [
     "packages/*/*.ts",
+    "packages/*/.storybook/*",
     "packages/*/scripts",
     "packages/*/src",
     "packages/*/server",

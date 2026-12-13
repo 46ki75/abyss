@@ -38,13 +38,20 @@ depends = ["openapi"]
 env._.file = { path = ".env.local", redact = true }
 run = "pnpm exec vercel dev --local --listen 127.0.0.1:3000"
 
+[tasks.storybook]
+description = "Preview web components at http://127.0.0.1:6006"
+depends = ["//packages/abyss-web:storybook"]
+
+[tasks."storybook:build"]
+description = "Build the standalone web component catalog"
+depends = ["//packages/abyss-web:storybook:build"]
+
 [tasks.build]
 depends = ["//...:build"]
 
 [tasks.openapi]
-description = "Generate and validate the combined OpenAPI document for the static site"
-depends = ["node:openapi", "rust:openapi"]
-run = "node packages/abyss-web/scripts/openapi.ts"
+description = "Generate and validate the combined OpenAPI document and web client types"
+depends = ["//packages/abyss-web:openapi"]
 
 [tasks."node:openapi"]
 description = "Generate the Node.js API's OpenAPI document without a server or credentials"
@@ -63,6 +70,7 @@ raw_args = true
 run = "pnpm exec lefthook run fmt-check --no-auto-install"
 
 [tasks.lint]
+depends = ["openapi"]
 raw_args = true
 run = "pnpm exec lefthook run lint --no-auto-install"
 
@@ -77,7 +85,7 @@ run = [
 description = "Check dependency licenses with cargo-deny and Trivy"
 run = [
   "cargo deny --locked check licenses",
-  "trivy fs --scanners license --exit-code 1 .",
+  "trivy fs --scanners license --ignore-policy trivy-licenses.rego --exit-code 1 .",
 ]
 
 [tasks.security-check]

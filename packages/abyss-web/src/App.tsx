@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 import { getRequestEvent, useHead } from "@solidjs/web";
 import { onCleanup } from "solid-js";
+import { BookmarkContainer } from "./containers/BookmarkContainer";
+import "@elmethis/core/tokens.css";
 import "./style.css";
 
 function ApiReference() {
@@ -36,20 +38,27 @@ export default function App() {
   return (
     <main class="home">
       <h1>Abyss</h1>
-      <h2>API health checks</h2>
-      <a href="/api/node/health">
-        Node.js <code>/api/node/health</code>
-      </a>
-      <a href="/api/rust/health">
-        Rust <code>/api/rust/health</code>
-      </a>
-      <h2>API documentation</h2>
-      <a href="/docs/">
-        API reference <code>Scalar</code>
-      </a>
-      <a href="/openapi.json">
-        OpenAPI specification <code>JSON</code>
-      </a>
+      <BookmarkContainer />
+      <nav class="api-links" aria-label="API resources">
+        <section>
+          <h2>API health checks</h2>
+          <a href="/api/node/health">
+            Node.js <code>/api/node/health</code>
+          </a>
+          <a href="/api/rust/health">
+            Rust <code>/api/rust/health</code>
+          </a>
+        </section>
+        <section>
+          <h2>API documentation</h2>
+          <a href="/docs/">
+            API reference <code>Scalar</code>
+          </a>
+          <a href="/openapi.json">
+            OpenAPI specification <code>JSON</code>
+          </a>
+        </section>
+      </nav>
     </main>
   );
 }

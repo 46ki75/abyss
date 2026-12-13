@@ -1,0 +1,44 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.header button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #71e4d3;
+  cursor: pointer;
+  font-size: 1.5rem;
+}
+
+.header button:hover {
+  background: #153247;
+}
+
+.header button:disabled {
+  color: #d4bf8d;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header button:disabled svg {
+    animation: spin 1s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.alert {
+  color: #ffb3aa;
+}

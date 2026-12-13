@@ -1,0 +1,77 @@
+.card {
+  position: relative;
+  box-sizing: border-box;
+  width: 4rem;
+  height: 5.5rem;
+  border: 1px solid oklch(from var(--elmethis-color-neutral) l c h / 25%);
+  border-radius: 0.25rem;
+  background: #153247;
+  transition: background-color 200ms;
+}
+
+.primary,
+.card:hover,
+.card:focus-within {
+  background: #0a2031;
+  border-color: #71e4d3;
+}
+
+.edit,
+.star {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.edit {
+  z-index: 1;
+  left: 0;
+  color: #a6bfcc;
+  border-radius: 0.25rem;
+}
+
+.edit:hover,
+.edit:focus-visible {
+  background: #294658;
+  color: #fff;
+}
+
+.star {
+  right: 0;
+  color: #d4bf8d;
+}
+
+.link {
+  display: grid;
+  grid-template-rows: 1fr 1.25rem;
+  place-items: center;
+  height: 100%;
+  padding: 1.375rem 0.25rem 0.25rem;
+  box-sizing: border-box;
+  text-decoration: none;
+  color: inherit;
+}
+
+.icon {
+  display: flex;
+  font-size: 2rem;
+  line-height: 1;
+  color: #a6bfcc;
+}
+
+.icon img {
+  object-fit: contain;
+}
+
+.name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: center;
+}

@@ -3,10 +3,12 @@ import test from "node:test";
 
 const origin = "http://127.0.0.1:3000";
 
-test("the home page links to both APIs and their reference before hydration", async () => {
+test("the static home page has a bookmark placeholder and links to both APIs and their reference", async () => {
   const response = await fetch(origin, { headers: { accept: "text/html" } });
   assert.equal(response.status, 200);
   const html = await response.text();
+  assert.ok(html.includes("Loading bookmarks"));
+  assert.ok(!html.includes('title="Edit in Notion"'));
   assert.ok(html.includes('href="/api/node/health"'));
   assert.ok(html.includes('href="/api/rust/health"'));
   assert.ok(html.includes('href="/docs/"'));

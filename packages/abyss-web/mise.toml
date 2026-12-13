@@ -1,7 +1,21 @@
+[tasks.storybook]
+run = "pnpm exec storybook dev --host 127.0.0.1 --port 6006 --exact-port --no-version-updates"
+
+[tasks."storybook:build"]
+run = ["pnpm exec storybook build", "node scripts/check-theme.ts storybook-static"]
+
+[tasks.openapi]
+depends = ["//:node:openapi", "//:rust:openapi"]
+run = [
+  "node scripts/openapi.ts",
+  "pnpm exec openapi-typescript public/openapi.json -o src/openapi/schema.d.ts",
+]
+
 [tasks.build]
-depends = ["//:openapi"]
+depends = [":openapi"]
 run = [
   "pnpm run build",
+  "node scripts/check-theme.ts dist/client",
   # Scalar vendors pbkit; Vite collects package licenses but not this notice.
   "cat node_modules/@scalar/api-reference/THIRD_PARTY_NOTICES >> dist/client/licenses.txt",
 ]
