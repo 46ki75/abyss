@@ -1,10 +1,17 @@
 //! Abyss Rust HTTP API.
 
-use abyss_http_api_rust::{app, health::DefaultHealthRepository};
+use std::io::{self, IsTerminal};
+
+use abyss_http_api_rust::{app, health::DefaultHealthRepository, logging};
 use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing::subscriber::set_global_default(logging::subscriber(
+        io::stdout,
+        io::stderr,
+        io::stdout().is_terminal(),
+    ))?;
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".into());
     let listener = TcpListener::bind(("127.0.0.1", port.parse::<u16>()?)).await?;
     axum::serve(listener, app(DefaultHealthRepository)).await?;
