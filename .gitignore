@@ -4,6 +4,7 @@ dist/
 .output/
 .vercel/
 /target/
+/coverage/
 /jvm/*/.gradle/
 /jvm/*/.kotlin/
 /jvm/*/build/

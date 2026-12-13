@@ -11,10 +11,12 @@ disable_tools = ["rust"]
 idiomatic_version_file_enable_tools = ["pnpm"]
 
 [tool_alias]
+cargo-llvm-cov = "aqua:taiki-e/cargo-llvm-cov"
 cargo-nextest = "aqua:nextest-rs/nextest/cargo-nextest"
 
 [tools]
 cargo-deny = "0.20.2"
+cargo-llvm-cov = "0.9.4"
 cargo-nextest = "0.9.152"
 gradle = "8.14.9"
 jactionlint = "2.7.1"
@@ -94,6 +96,22 @@ depends = ["rust:test:integration:hermetic", "node:test:integration:hermetic"]
 [tasks.test]
 description = "Run hermetic integration tests and Rust doctests"
 depends = ["test:integration:hermetic", "rust:test:doc"]
+
+[tasks."rust:coverage"]
+description = "Run hermetic Rust tests and write LCOV and HTML reports"
+run = [
+  "cargo llvm-cov nextest --locked --workspace --remap-path-prefix",
+  "cargo llvm-cov report --locked --remap-path-prefix --html --output-dir coverage/rust",
+  "cargo llvm-cov report --locked --remap-path-prefix --lcov --output-path coverage/rust/lcov.info",
+]
+
+[tasks."node:coverage"]
+description = "Run hermetic Node.js tests and write LCOV and HTML reports"
+depends = ["//packages/...:coverage"]
+
+[tasks.coverage]
+description = "Generate local coverage reports for both HTTP APIs"
+depends = ["rust:coverage", "node:coverage"]
 
 [tasks.check]
 depends = ["fmt-check", "lint", "lint:actions", "license-check", "security-check", "test", "build"]

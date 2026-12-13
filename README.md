@@ -14,7 +14,7 @@ With [mise](https://mise.jdx.dev/) and [rustup](https://rustup.rs/) installed, r
 
 ```sh
 mise trust
-mise install node pnpm cargo-deny cargo-nextest java gradle trivy jactionlint zizmor
+mise install node pnpm cargo-deny cargo-llvm-cov cargo-nextest java gradle trivy jactionlint zizmor
 rustup toolchain install --no-self-update
 mise run setup
 mise run dev

@@ -1,0 +1,24 @@
+codecov:
+  notify:
+    after_n_builds: 2
+
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+
+comment:
+  layout: "diff, flags, files"
+  after_n_builds: 2
+
+flags:
+  api-node:
+    paths:
+      - packages/abyss-http-api-node/server/
+  api-rust:
+    paths:
+      - crates/abyss-http-api-rust/src/

@@ -12,6 +12,17 @@ Follow the [local setup](README.md#local-development) first. `mise run setup` in
 
 Keep the API prefixes in handlers: [Vercel service rewrites](https://vercel.com/docs/services/routing) preserve the original request path. Place Nitro handlers under `server/routes/api/` rather than a [top-level `api/` directory](https://nitro.build/deploy/providers/vercel#api-routes).
 
+## API coverage
+
+Run `mise run --silent coverage` to measure both APIs with the hermetic tests, or run `rust:coverage` or `node:coverage` separately. Local coverage is opt-in and does not require a running deployment.
+
+| API     | HTML report                     | LCOV report               |
+| ------- | ------------------------------- | ------------------------- |
+| Rust    | `coverage/rust/html/index.html` | `coverage/rust/lcov.info` |
+| Node.js | `coverage/node/html/index.html` | `coverage/node/lcov.info` |
+
+The [Tests workflow](.github/workflows/test.yml) collects coverage on pull requests and pushes to `main`. After both API jobs pass, separate upload jobs send only the LCOV reports to [Codecov](https://app.codecov.io/gh/46ki75/abyss) using GitHub OIDC. Fork and Dependabot pull requests still run the tests but skip the uploads to Codecov. [Project and patch coverage](codecov.yml) are informational; upload errors fail the upload job.
+
 ## End-to-end tests
 
 With `mise run dev` running, use a second terminal at the repository root:
