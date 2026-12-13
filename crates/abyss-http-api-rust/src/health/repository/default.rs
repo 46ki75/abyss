@@ -2,7 +2,7 @@ use std::convert::Infallible;
 
 use super::HealthRepository;
 
-/// The service currently has no external dependencies to check.
+/// Readiness does not depend on optional integrations such as Notion.
 pub struct DefaultHealthRepository;
 
 impl HealthRepository for DefaultHealthRepository {

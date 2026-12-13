@@ -11,6 +11,17 @@ test("the home page contains both API links before hydration", async () => {
   assert.ok(html.includes('href="/api/rust/health"'));
 });
 
+test("the Rust bookmark route allows reads without querying Notion during smoke tests", async () => {
+  const response = await fetch(`${origin}/api/rust/bookmark`, {
+    method: "OPTIONS",
+  });
+  assert.equal(response.status, 405);
+  assert.deepEqual(response.headers.get("allow")?.split(/,\s*/).sort(), [
+    "GET",
+    "HEAD",
+  ]);
+});
+
 for (const service of ["node", "rust"]) {
   test(`${service} is ready to accept traffic`, async () => {
     const response = await fetch(`${origin}/api/${service}/readyz`);
