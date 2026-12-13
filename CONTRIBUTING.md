@@ -35,6 +35,8 @@ Separate jobs send only the LCOV reports to [Codecov](https://app.codecov.io/gh/
 
 ## End-to-end tests
 
+The API suite reads [Notion bookmarks](README.md#notion-bookmarks) through the Rust API. Configure `NOTION_TOKEN` on the development or Preview server, not in the test client or GitHub Actions. Without a Notion connection, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
+
 With `mise run dev` running, use a second terminal at the repository root:
 
 ```sh
@@ -42,7 +44,7 @@ mise run --silent qa:e2e:install  # Install headless Chromium once and after Pla
 mise run --silent qa:e2e          # Run both suites against http://127.0.0.1:3000
 ```
 
-- `mise run --silent qa:e2e:api` checks both public readiness endpoints with [Rust and reqwest](crates/abyss-e2e-api/tests/readiness.rs). No browser is required.
+- `mise run --silent qa:e2e:api` checks [both readiness endpoints](crates/abyss-e2e-api/tests/readiness.rs) and the [Rust bookmark response](crates/abyss-e2e-api/tests/bookmark.rs), including its cache policy and record structure. An empty collection is valid. No browser is required.
 - `mise run --silent qa:e2e:web` follows the home page's health links in Chromium with [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HealthLinksTest.kt).
 
 For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a unique Abyss deployment URL. Leave it unset for local tests. From a linked checkout, use the project's [development OIDC identity](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#default-access) to test a Preview without copying a token into your shell history:
@@ -50,7 +52,8 @@ For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a 
 ```sh
 BASE_URL=https://abyss-abcdef123-46ki75s-projects.vercel.app \
   mise exec -- pnpm exec vercel env run -e development -- sh -c \
-  'ABYSS_PREVIEW_OIDC_TOKEN="${VERCEL_OIDC_TOKEN:?}" mise run --silent qa:e2e'
+  'unset NOTION_TOKEN NOTION_BOOKMARK_DATA_SOURCE_ID
+   ABYSS_PREVIEW_OIDC_TOKEN="${VERCEL_OIDC_TOKEN:?}" mise run --silent qa:e2e'
 ```
 
 After changing JVM dependencies, run `mise exec -- gradle -p jvm/abyss-e2e-web dependencies --write-locks` and commit the updated `gradle.lockfile`.
