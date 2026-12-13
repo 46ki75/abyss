@@ -40,6 +40,10 @@ run = "pnpm exec vercel dev --local --listen 127.0.0.1:3000"
 [tasks.build]
 depends = ["//...:build"]
 
+[tasks."rust:openapi"]
+description = "Generate the Rust API's OpenAPI document without a server or credentials"
+depends = ["//crates/abyss-http-api-rust:openapi"]
+
 [tasks.fmt]
 raw_args = true
 run = "pnpm exec lefthook run fmt --no-auto-install"

@@ -79,6 +79,11 @@ async fn hides_dependency_errors_and_does_not_accept_writes() -> TestResult {
     let router = app(DefaultHealthRepository, StubBookmarkRepository(None));
     let response = request(router.clone(), "GET", "/api/rust/bookmark").await?;
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
     assert_eq!(
         serde_json::from_slice::<Value>(response.body())?,
         json!({"error":"Internal Server Error"})

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use axum::{Router, routing::get};
+use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod controller;
 mod repository;
@@ -10,10 +10,10 @@ mod use_case;
 
 pub use repository::{DefaultHealthRepository, HealthRepository};
 
-pub(crate) fn router<R: HealthRepository>(repository: R) -> Router {
+pub(crate) fn router<R: HealthRepository>(repository: R) -> OpenApiRouter {
     let readiness = use_case::ReadinessUseCase { repository };
-    Router::new()
-        .route("/health", get(controller::health_handler))
-        .route("/readyz", get(controller::readiness_handler::<R>))
+    OpenApiRouter::default()
+        .routes(routes!(controller::health_handler))
+        .routes(routes!(controller::readiness_handler))
         .with_state(Arc::new(readiness))
 }
