@@ -1,10 +1,6 @@
 import { defineHandler } from "nitro";
+import type { ReadinessResponse } from "./contract";
 import type { ReadinessUseCase } from "./use-case";
-
-interface ReadinessResponse {
-  service: "node";
-  status: "ready" | "not_ready";
-}
 
 export function createReadinessHandler(useCase: ReadinessUseCase) {
   return defineHandler(async (event): Promise<ReadinessResponse> => {

@@ -40,6 +40,10 @@ run = "pnpm exec vercel dev --local --listen 127.0.0.1:3000"
 [tasks.build]
 depends = ["//...:build"]
 
+[tasks."node:openapi"]
+description = "Generate the Node.js API's OpenAPI document without a server or credentials"
+depends = ["//packages/abyss-http-api-node:openapi"]
+
 [tasks."rust:openapi"]
 description = "Generate the Rust API's OpenAPI document without a server or credentials"
 depends = ["//crates/abyss-http-api-rust:openapi"]
