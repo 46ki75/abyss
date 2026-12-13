@@ -26,6 +26,7 @@ jobs:
           version: "2026.12.5"
           install_args: node pnpm
       - run: pnpm install --frozen-lockfile
+      - run: mise run //packages/abyss-web:test:integration:hermetic
       - run: mise run node:coverage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -2,11 +2,11 @@
 
 One [Vercel Services](https://vercel.com/docs/services) project with a static Solid 2 frontend and two HTTP APIs.
 
-| Path                                                         | Workspace                      | Stack            |
-| ------------------------------------------------------------ | ------------------------------ | ---------------- |
-| `/`                                                          | `packages/abyss-web`           | Solid 2, Vite    |
-| `/api/node/health`, `/api/node/readyz`                       | `packages/abyss-http-api-node` | Node.js, Nitro 3 |
-| `/api/rust/health`, `/api/rust/readyz`, `/api/rust/bookmark` | `crates/abyss-http-api-rust`   | Rust, Axum       |
+| Path                                                         | Workspace                      | Stack                 |
+| ------------------------------------------------------------ | ------------------------------ | --------------------- |
+| `/`, `/docs`, `/openapi.json`                                | `packages/abyss-web`           | Solid 2, Vite, Scalar |
+| `/api/node/health`, `/api/node/readyz`                       | `packages/abyss-http-api-node` | Node.js, Nitro 3      |
+| `/api/rust/health`, `/api/rust/readyz`, `/api/rust/bookmark` | `crates/abyss-http-api-rust`   | Rust, Axum            |
 
 ## Local development
 
@@ -20,7 +20,9 @@ mise run setup
 mise run dev
 ```
 
-Open <http://127.0.0.1:3000>. No Vercel account is required. Run `mise run --silent qa:smoke` in another terminal to check routing across all three services. See [End-to-end tests](CONTRIBUTING.md#end-to-end-tests) to test the public APIs and browser journeys locally or on Vercel Preview.
+Open <http://127.0.0.1:3000> or the [Scalar API reference](http://127.0.0.1:3000/docs). No Vercel account is required. Scalar loads the [combined OpenAPI document](http://127.0.0.1:3000/openapi.json) and sends test requests to the same deployment.
+
+Run `mise run --silent qa:smoke` in another terminal to check routing across all three services. See [End-to-end tests](CONTRIBUTING.md#end-to-end-tests) to test the public APIs and browser journeys locally or on Vercel Preview.
 
 For Vercel, use the repository root as the project root. Only `packages/abyss-web/dist/client` is served for the frontend. The Solid server bundle is used during prerendering, not deployed as a function.
 

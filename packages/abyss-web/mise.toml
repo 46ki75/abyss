@@ -1,2 +1,10 @@
 [tasks.build]
-run = "pnpm run build"
+depends = ["//:openapi"]
+run = [
+  "pnpm run build",
+  # Scalar vendors pbkit; Vite collects package licenses but not this notice.
+  "cat node_modules/@scalar/api-reference/THIRD_PARTY_NOTICES >> dist/client/licenses.txt",
+]
+
+[tasks."test:integration:hermetic"]
+run = "pnpm exec vitest run"
