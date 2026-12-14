@@ -92,6 +92,8 @@ BASE_URL=https://abyss-abcdef123-46ki75s-projects.vercel.app \
 
 After changing JVM dependencies, run `mise exec -- gradle -p jvm/abyss-e2e-web dependencies --write-locks` and commit the updated `gradle.lockfile`.
 
+Mise installs the pinned Gradle version. The [Tests workflow](.github/workflows/test.yml) compiles the Kotlin tests on pull requests and pushes to `main`. Only pushes to `main` populate the shared Gradle cache, including runtime dependencies. Pull requests and Preview E2E can restore it but do not save changes.
+
 ### Preview automation
 
 The [Preview E2E workflow](.github/workflows/e2e.yml) checks out the exact commit Vercel deployed and reports `Preview E2E` on that commit. Only push trusted code to this repository: the test job can request short-lived GitHub OIDC tokens. Production deployments, forks, Dependabot branches, and outdated branch heads are excluded.

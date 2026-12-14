@@ -150,7 +150,6 @@ jobs:
 
   web-e2e:
     name: Compile web E2E tests
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -161,4 +160,10 @@ jobs:
         with:
           version: "2026.12.5"
           install_args: java gradle
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
       - run: mise run //jvm/abyss-e2e-web:build
+      - if: github.event_name == 'push'
+        run: mise run //jvm/abyss-e2e-web:cache-runtime
