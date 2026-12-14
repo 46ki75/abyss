@@ -20,5 +20,17 @@ run = [
   "cat node_modules/@scalar/api-reference/THIRD_PARTY_NOTICES >> dist/client/licenses.txt",
 ]
 
+[tasks."test:unit"]
+run = "pnpm exec vitest run --project unit"
+
+[tasks."test:component"]
+run = "pnpm exec vitest run --project component"
+
 [tasks."test:integration:hermetic"]
-run = "pnpm exec vitest run"
+run = "pnpm exec vitest run --project integration"
+
+[tasks."test:browser:install"]
+run = "pnpm exec playwright install --only-shell ${GITHUB_ACTIONS:+--with-deps} chromium"
+
+[tasks."test:browser"]
+run = "pnpm exec vitest run --config vitest.browser.config.ts"

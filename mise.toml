@@ -114,13 +114,29 @@ run = "cargo test --locked --workspace --doc"
 description = "Run hermetic Node.js integration tests"
 depends = ["//packages/...:test:integration:hermetic"]
 
+[tasks."web:test:unit"]
+description = "Test frontend logic in Node.js"
+depends = ["//packages/abyss-web:test:unit"]
+
+[tasks."web:test:component"]
+description = "Test Solid components in happy-dom"
+depends = ["//packages/abyss-web:test:component"]
+
+[tasks."web:test:browser:install"]
+description = "Install headless Chromium for Vitest Browser Mode"
+depends = ["//packages/abyss-web:test:browser:install"]
+
+[tasks."web:test:browser"]
+description = "Test isolated Solid components in Chromium with Playwright"
+depends = ["//packages/abyss-web:test:browser"]
+
 [tasks."test:integration:hermetic"]
 description = "Run hermetic integration tests across the APIs and website"
 depends = ["rust:test:integration:hermetic", "node:test:integration:hermetic"]
 
 [tasks.test]
-description = "Run hermetic integration tests and Rust doctests"
-depends = ["test:integration:hermetic", "rust:test:doc"]
+description = "Run unit, component, hermetic integration, and Rust documentation tests"
+depends = ["web:test:unit", "web:test:component", "test:integration:hermetic", "rust:test:doc"]
 
 [tasks."rust:coverage"]
 description = "Run hermetic Rust tests and write LCOV and HTML reports"

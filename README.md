@@ -24,7 +24,7 @@ Open <http://127.0.0.1:3000> or the [Scalar API reference](http://127.0.0.1:3000
 
 Run `mise run --silent qa:smoke` in another terminal to check routing across all three services. See [End-to-end tests](CONTRIBUTING.md#end-to-end-tests) to test the public APIs and browser journeys locally or on Vercel Preview.
 
-To preview the bookmark components without starting the services, run `mise run --silent storybook` ([Storybook guide](CONTRIBUTING.md#web-components)).
+To preview components without starting the services, run `mise run --silent storybook`. See [Web components](CONTRIBUTING.md#web-components) for the Vitest and Chromium test commands.
 
 For Vercel, use the repository root as the project root. Only `packages/abyss-web/dist/client` is served for the frontend. The Solid server bundle is used during prerendering, not deployed as a function.
 

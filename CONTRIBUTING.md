@@ -5,14 +5,24 @@ Follow the [local setup](README.md#local-development) first. `mise run setup` in
 - `mise run fmt` formats sources. Rust formatting covers the whole Cargo workspace.
 - `mise run --silent license-check` checks dependency licenses with cargo-deny and Trivy. Keep the global allowlists in [deny.toml](deny.toml) and [trivy.yaml](trivy.yaml) aligned. Scope [pnpm exceptions](trivy-licenses.rego) to the reviewed package and license expression.
 - `mise run --silent security-check` scans the repository for dependency vulnerabilities, misconfigurations, and secrets. The [Trivy workflow](.github/workflows/trivy.yml) runs it on pull requests and on demand. Findings fail the check. A second vulnerability scan includes test dependencies only for the [web E2E lockfile](jvm/abyss-e2e-web/gradle.lockfile).
-- `mise run --silent test` runs hermetic integration tests and Rust doctests without a dev server or credentials.
-- `mise run --silent test:integration:hermetic` runs the [Node.js](packages/abyss-http-api-node/tests/readyz.test.ts) and [Rust](crates/abyss-http-api-rust/tests/readyz.rs) health, readiness, and request logging tests, plus the Rust [bookmark API](crates/abyss-http-api-rust/tests/bookmark.rs) and [Notion repository](crates/abyss-http-api-rust/src/bookmark/repository/notion/tests.rs) tests. The HTTP tests use test-owned loopback servers and stub dependencies. Prefix the task name with `node:` or `rust:` to run one language's suites. The Node.js task also runs the site's OpenAPI merge tests and [bookmark component tests](packages/abyss-web/tests/bookmark.test.tsx) with synthetic records.
+- `mise run --silent test` runs web unit and DOM component tests, hermetic integration tests, and Rust doctests without a browser, dev server, or credentials.
+- `mise run --silent test:integration:hermetic` runs the [Node.js](packages/abyss-http-api-node/tests/readyz.test.ts) and [Rust](crates/abyss-http-api-rust/tests/readyz.rs) health, readiness, and request logging tests, plus the Rust [bookmark API](crates/abyss-http-api-rust/tests/bookmark.rs) and [Notion repository](crates/abyss-http-api-rust/src/bookmark/repository/notion/tests.rs) tests. The HTTP tests use test-owned loopback servers and stub dependencies. Prefix the task name with `node:` or `rust:` to run one language's suites. The Node.js task also runs the site's [OpenAPI merge tests](packages/abyss-web/tests/openapi.test.ts).
 - `mise run --silent check` runs hermetic tests, formatting, lint, license, and security checks, including GitHub Actions validation. It builds all three services and compiles the E2E tests without running them.
 - `mise run --silent qa:smoke` tests routing against the running local Vercel server.
 
 Keep the API prefixes in handlers: [Vercel service rewrites](https://vercel.com/docs/services/routing) preserve the original request path. Place Nitro handlers under `server/routes/api/` rather than a [top-level `api/` directory](https://nitro.build/deploy/providers/vercel#api-routes).
 
 ## Web components
+
+Keep Vitest tests beside the code they exercise in `packages/abyss-web/src`. Both component suites use `render` from `@solidjs/testing-library` and [clean up after each test](packages/abyss-web/tests/setup.ts). Use synthetic data; no suite needs a running application, generated API files, or credentials.
+
+| Command                                | File suffix         | What to test                                                                                                                                |
+| -------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run --silent web:test:unit`      | `.test.ts`          | Pure logic in Node.js, such as [bookmark mapping](packages/abyss-web/src/containers/bookmark-model.test.ts)                                 |
+| `mise run --silent web:test:component` | `.test.tsx`         | Rendering and events in happy-dom, such as [search](packages/abyss-web/src/components/bookmark/BookmarkList.test.tsx)                       |
+| `mise run --silent web:test:browser`   | `.browser.test.tsx` | Native behavior in Chromium, such as [keyboard focus and computed colors](packages/abyss-web/src/components/header/Header.browser.test.tsx) |
+
+Run `mise run --silent web:test:browser:install` once and after Playwright updates. Vitest Browser Mode uses Playwright to mount individual components, not the deployed site. The [Tests workflow](.github/workflows/test.yml) runs it in a separate job; local `test` and `check` skip it. Use the [Kotlin E2E suite](#end-to-end-tests) for full-page journeys.
 
 Run `mise run --silent storybook` and open <http://127.0.0.1:6006> to explore the [header and theme switcher](packages/abyss-web/src/components/header/Header.stories.ts), [bookmark stories](packages/abyss-web/src/components/bookmark/BookmarkList.stories.ts), controls, and accessibility checks. Use synthetic records in stories, not the container that calls the protected API. Neither Storybook task needs a running API, generated contracts, or Notion credentials.
 
