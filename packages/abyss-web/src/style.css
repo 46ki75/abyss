@@ -2,24 +2,22 @@ body {
   margin: 0;
 }
 
-main.home {
+.home {
+  --home-gutter: max(4%, 50% - 27rem);
+  --home-accent: light-dark(
+    var(--elmethis-primitive-color-cyan-base-800),
+    var(--elmethis-primitive-color-cyan-base-200)
+  );
+  --elmethis-scoped-color: var(--elmethis-color-neutral-strong);
+  box-sizing: border-box;
   min-height: 100svh;
+  font-family: system-ui, sans-serif;
+  color: var(--elmethis-color-neutral-strong);
+  background-color: var(--elmethis-color-surface-base);
 }
 
-.home {
-  box-sizing: border-box;
-  color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  color: #effaff;
-  background: radial-gradient(ellipse at top, #103753, #06121f 70%);
-  padding: clamp(1.5rem, 5vw, 4rem) max(4%, 50% - 27rem);
-
-  h1 {
-    margin: 0 0 2rem;
-    font-size: clamp(2.5rem, 6vw, 4rem);
-    letter-spacing: -0.06em;
-    line-height: 1;
-  }
+.home-content {
+  padding: clamp(1.5rem, 5vw, 4rem) var(--home-gutter);
 }
 
 .api-links {
@@ -30,7 +28,6 @@ main.home {
 
   h2 {
     margin: 0 0 1rem;
-    color: #a6bfcc;
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.12em;
@@ -43,13 +40,13 @@ main.home {
     flex-wrap: wrap;
     gap: 0.25rem;
     padding: 1rem 0;
-    border-top: 1px solid #294658;
+    border-top: 1px solid var(--elmethis-color-divider);
     color: inherit;
     text-decoration: none;
   }
 
   code {
-    color: #71e4d3;
+    color: var(--home-accent);
   }
 
   a:hover code,

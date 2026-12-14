@@ -5,15 +5,15 @@
   height: 5.5rem;
   border: 1px solid oklch(from var(--elmethis-color-neutral) l c h / 25%);
   border-radius: 0.25rem;
-  background: #153247;
+  background-color: var(--elmethis-color-surface-raised);
   transition: background-color 200ms;
 }
 
 .primary,
 .card:hover,
 .card:focus-within {
-  background: #0a2031;
-  border-color: #71e4d3;
+  background-color: var(--elmethis-color-surface-sunken);
+  border-color: var(--home-accent);
 }
 
 .edit,
@@ -30,19 +30,22 @@
 .edit {
   z-index: 1;
   left: 0;
-  color: #a6bfcc;
+  color: inherit;
   border-radius: 0.25rem;
 }
 
 .edit:hover,
 .edit:focus-visible {
-  background: #294658;
-  color: #fff;
+  background-color: var(--elmethis-color-surface-base);
+  color: var(--home-accent);
 }
 
 .star {
   right: 0;
-  color: #d4bf8d;
+  color: light-dark(
+    var(--elmethis-primitive-color-yellow-base-700),
+    var(--elmethis-primitive-color-yellow-base-300)
+  );
 }
 
 .link {
@@ -60,7 +63,6 @@
   display: flex;
   font-size: 2rem;
   line-height: 1;
-  color: #a6bfcc;
 }
 
 .icon img {

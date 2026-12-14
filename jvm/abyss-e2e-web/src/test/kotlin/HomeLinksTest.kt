@@ -30,6 +30,25 @@ class HomeLinksTest {
     }
 
     @Test
+    fun switchHomeTheme() = withHomePage { page ->
+        val header = page.getByRole(AriaRole.BANNER)
+        val main = page.getByRole(AriaRole.MAIN)
+        val toggle = header.getByRole(AriaRole.BUTTON)
+        // Wait for hydration before activating the prerendered control.
+        assertThat(page.getByRole(AriaRole.SEARCHBOX)).isVisible()
+        assertThat(toggle).hasAccessibleName("Switch to dark theme")
+        toggle.click()
+        assertThat(header).hasCSS("color-scheme", "dark")
+        assertThat(main).hasCSS("color-scheme", "dark")
+        page.reload()
+        assertThat(toggle).hasAccessibleName("Switch to light theme")
+        toggle.press("Enter")
+        assertThat(header).hasCSS("color-scheme", "light")
+        assertThat(main).hasCSS("color-scheme", "light")
+        assertThat(toggle).isFocused()
+    }
+
+    @Test
     fun searchAndRefreshBookmarks() = withHomePage { page ->
         val search = page.getByRole(AriaRole.SEARCHBOX)
         search.fill("compiler")

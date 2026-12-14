@@ -14,7 +14,7 @@ Keep the API prefixes in handlers: [Vercel service rewrites](https://vercel.com/
 
 ## Web components
 
-Run `mise run --silent storybook` and open <http://127.0.0.1:6006> to explore the [bookmark stories](packages/abyss-web/src/components/bookmark/BookmarkList.stories.ts), controls, and accessibility checks. Use synthetic records in stories, not the container that calls the protected API. Neither Storybook task needs a running API, generated contracts, or Notion credentials.
+Run `mise run --silent storybook` and open <http://127.0.0.1:6006> to explore the [header and theme switcher](packages/abyss-web/src/components/header/Header.stories.ts), [bookmark stories](packages/abyss-web/src/components/bookmark/BookmarkList.stories.ts), controls, and accessibility checks. Use synthetic records in stories, not the container that calls the protected API. Neither Storybook task needs a running API, generated contracts, or Notion credentials.
 
 `mise run --silent storybook:build` writes the standalone catalog to `packages/abyss-web/storybook-static/`, outside the Vercel deployment. Storybook and the site share [Elmethis's Vite settings](packages/abyss-web/vite.shared.ts), but only the site runs the prerenderer.
 
@@ -69,7 +69,7 @@ mise run --silent qa:e2e          # Run both suites against http://127.0.0.1:300
 ```
 
 - `mise run --silent qa:e2e:api` checks [both readiness endpoints](crates/abyss-e2e-api/tests/readiness.rs) and the [Rust bookmark response](crates/abyss-e2e-api/tests/bookmark.rs), including its cache policy and record structure. An empty collection is valid. No browser is required.
-- `mise run --silent qa:e2e:web` uses [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HomeLinksTest.kt) in Chromium to search, open, and refresh bookmarks, follow the home page's health links, and send a Node.js health request from Scalar. Browser tests intercept bookmark requests with synthetic responses to keep private records out of test reports. The API suite checks the live data source separately.
+- `mise run --silent qa:e2e:web` uses [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HomeLinksTest.kt) in Chromium to check theme switching, bookmark search and refresh, health links, and a Node.js health request from Scalar. Browser tests intercept bookmark requests with synthetic responses to keep private records out of test reports. The API suite checks the live data source separately.
 
 For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a unique Abyss deployment URL. Leave it unset for local tests. From a linked checkout, use the project's [development OIDC identity](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#default-access) to test a Preview without copying a token into your shell history:
 

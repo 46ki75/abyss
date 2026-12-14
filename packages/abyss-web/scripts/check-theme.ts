@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 
-// Lowering light-dark() to an OS media query makes text too dim on the dark home page.
+// Lowering light-dark() to an OS media query bypasses the theme switcher.
 const output = process.argv[2];
 const styles = globSync(`${output}/assets/*.css`);
 assert(
