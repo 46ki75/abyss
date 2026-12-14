@@ -77,6 +77,11 @@ jobs:
         with:
           version: "2026.12.5"
           install_args: cargo-nextest java gradle
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          # repository_dispatch runs on main, but this job executes the Preview commit.
+          cache-read-only: true
       - run: rustup toolchain install --no-self-update
       - run: mise run qa:e2e:install
       - name: Request a short-lived token for Vercel Trusted Sources

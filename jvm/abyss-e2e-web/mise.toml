@@ -2,6 +2,10 @@
 description = "Compile the web E2E tests without a browser or deployment"
 run = "gradle testClasses"
 
+[tasks.cache-runtime]
+description = "Cache web E2E runtime dependencies without installing a browser or running tests"
+run = "gradle resolveTestRuntimeClasspath"
+
 [tasks."e2e:install"]
 run = "gradle installChromium"
 

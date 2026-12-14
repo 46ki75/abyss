@@ -19,6 +19,12 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// testClasses omits runtime-only JUnit artifacts needed by installChromium.
+tasks.register("resolveTestRuntimeClasspath") {
+    val runtime = configurations.testRuntimeClasspath.get().incoming.files
+    doLast { logger.lifecycle("Resolved ${runtime.files.size} test runtime files") }
+}
+
 tasks.register<JavaExec>("installChromium") {
     classpath = configurations.testRuntimeClasspath.get()
     mainClass.set("com.microsoft.playwright.CLI")
