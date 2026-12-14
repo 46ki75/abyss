@@ -10,15 +10,9 @@
 }
 
 .field {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.875rem;
+  --elmethis-color-neutral: var(--elmethis-color-neutral-strong);
+  --elmethis-color-primary: var(--home-accent);
   margin-bottom: 0.75rem;
-  border-radius: 0.375rem;
-  background-color: var(--elmethis-color-surface-raised);
-  border: 1px solid var(--elmethis-color-neutral);
-  font-size: 1.25rem;
 }
 
 .field:focus-within {
@@ -27,33 +21,39 @@
 }
 
 .field input {
-  flex: 1;
   min-width: 0;
+}
+
+/* Keep the counter, hint, and clear icon legible in both themes. */
+.field span,
+.field svg {
   color: inherit;
-  background: none;
-  font: inherit;
-  font-size: 1rem;
-  border: none;
-  outline: none;
+}
+
+.field span {
+  opacity: 1;
+  white-space: nowrap;
+}
+
+@media (width < 24rem), (pointer: coarse) {
+  .field input + div > span {
+    display: none;
+  }
 }
 
 .field input::placeholder {
   color: inherit;
+  opacity: 1;
 }
 
-.field kbd {
-  font:
-    0.75rem system-ui,
-    sans-serif;
-  border: 1px solid var(--elmethis-color-neutral-weak);
-  border-radius: 0.25rem;
-  padding: 0.125rem 0.375rem;
+/* ElmTextField 0.12 always renders a password toggle, even for plain text. */
+.field button[aria-label="Hide password"] {
+  display: none;
 }
 
-@media (width < 24rem), (pointer: coarse) {
-  .field kbd {
-    display: none;
-  }
+/* ElmTextField already provides a clear button. */
+.field input::-webkit-search-cancel-button {
+  display: none;
 }
 
 .row {

@@ -1,20 +1,13 @@
-import { ElmHeading, ElmMdiIcon } from "@elmethis/solid";
+import { ElmHeading, ElmMdiIcon, ElmTextField } from "@elmethis/solid";
 import autoAnimate from "@formkit/auto-animate";
 import { mdiMagnify, mdiTag } from "@mdi/js";
 import Fuse from "fuse.js";
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  onSettled,
-} from "solid-js";
+import { createMemo, createSignal, For, onSettled } from "solid-js";
 import type { BookmarkItem } from "../../containers/bookmark-model";
 import { Bookmark } from "./Bookmark";
 import styles from "./BookmarkList.module.css";
 
 export function BookmarkList(props: { bookmarks: BookmarkItem[] }) {
-  const searchId = createUniqueId();
   const [query, setQuery] = createSignal("");
   const favorites = createMemo(() =>
     props.bookmarks.filter((item) => item.favorite),
@@ -47,9 +40,12 @@ export function BookmarkList(props: { bookmarks: BookmarkItem[] }) {
     setQuery("");
   }
 
+  let search!: HTMLInputElement;
   let suggestions!: HTMLDivElement;
   let tags!: HTMLDivElement;
   onSettled(() => {
+    // ElmTextField 0.12 overrides type="search" with "text" during render.
+    search.type = "search";
     const controllers = [autoAnimate(suggestions), autoAnimate(tags)];
     return () => controllers.forEach((controller) => controller.destroy?.());
   });
@@ -57,22 +53,20 @@ export function BookmarkList(props: { bookmarks: BookmarkItem[] }) {
   return (
     <div class={styles.list}>
       <section aria-label="Search">
-        <ElmHeading level={3}>
-          <label for={searchId}>Search</label>
-        </ElmHeading>
-        <div class={styles.field}>
-          <ElmMdiIcon path={mdiMagnify} />
-          <input
-            id={searchId}
-            type="search"
-            placeholder="Search names or URLs"
-            autocomplete="off"
-            value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={openFirst}
-          />
-          <kbd>Enter ↵</kbd>
-        </div>
+        <ElmHeading level={3}>Search</ElmHeading>
+        <ElmTextField
+          class={styles.field}
+          ref={search}
+          label="Name or URL"
+          aria-label="Search by name or URL"
+          icon={<ElmMdiIcon path={mdiMagnify} size="1rem" />}
+          placeholder="Search bookmarks"
+          suffix="Enter ↵"
+          autocomplete="off"
+          value={query()}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+          onKeyDown={openFirst}
+        />
         <div
           class={styles.row}
           ref={(el) => {
