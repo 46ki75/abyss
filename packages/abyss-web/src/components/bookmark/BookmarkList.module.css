@@ -10,40 +10,20 @@
 }
 
 .field {
-  --elmethis-color-neutral: var(--elmethis-color-neutral-strong);
-  --elmethis-color-primary: var(--home-accent);
+  /* Use Elmethis defaults instead of the text styles inherited from .home. */
+  --elmethis-scoped-color: initial;
+  font-family: var(--elmethis-font-family-sans);
   margin-bottom: 0.75rem;
-}
-
-.field:focus-within {
-  outline: 2px solid var(--home-accent);
-  outline-offset: 2px;
 }
 
 .field input {
   min-width: 0;
 }
 
-/* Keep the counter, hint, and clear icon legible in both themes. */
-.field span,
-.field svg {
-  color: inherit;
-}
-
-.field span {
-  opacity: 1;
-  white-space: nowrap;
-}
-
 @media (width < 24rem), (pointer: coarse) {
   .field input + div > span {
     display: none;
   }
-}
-
-.field input::placeholder {
-  color: inherit;
-  opacity: 1;
 }
 
 /* ElmTextField 0.12 always renders a password toggle, even for plain text. */

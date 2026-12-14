@@ -59,9 +59,9 @@ export function BookmarkList(props: { bookmarks: BookmarkItem[] }) {
           ref={search}
           label="Name or URL"
           aria-label="Search by name or URL"
-          icon={<ElmMdiIcon path={mdiMagnify} size="1rem" />}
+          icon={<ElmMdiIcon path={mdiMagnify} />}
           placeholder="Search bookmarks"
-          suffix="Enter ↵"
+          suffix="Enter&nbsp;↵"
           autocomplete="off"
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}

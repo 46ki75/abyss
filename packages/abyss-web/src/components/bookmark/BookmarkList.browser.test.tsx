@@ -1,3 +1,4 @@
+import { ElmTextField } from "@elmethis/solid";
 import { render, within } from "@solidjs/testing-library";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -11,6 +12,25 @@ function renderList() {
     </div>
   ));
 }
+
+test("bookmark search uses ElmTextField's default typography and colors", () => {
+  const search = renderList().getByRole("searchbox");
+  const reference = render(() => (
+    <ElmTextField label="Reference" placeholder="Search" />
+  )).getByRole("textbox");
+
+  function appearance(input: HTMLElement) {
+    const { fontFamily, color, caretColor } = getComputedStyle(input);
+    const placeholder = getComputedStyle(input, "::placeholder");
+    return {
+      fontFamily,
+      color,
+      caretColor,
+      placeholder: [placeholder.color, placeholder.opacity],
+    };
+  }
+  expect(appearance(search)).toEqual(appearance(reference));
+});
 
 test.each(["Escape", "Clear text"])(
   "%s clears the search and restores the initial suggestions",
