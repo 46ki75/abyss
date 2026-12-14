@@ -31,10 +31,8 @@ test("each bookmark list labels its own search box", () => {
   const first = renderList(bookmark);
   const second = renderList(bookmark);
   for (const view of [first, second]) {
-    const label = view.getByText<HTMLLabelElement>("Search", {
-      selector: "label",
-    });
-    expect(label.control).toBe(view.getByRole("searchbox"));
+    const label = view.getByText("Name or URL").closest("label");
+    expect(label?.control).toBe(view.getByRole("searchbox"));
   }
 });
 
@@ -50,7 +48,7 @@ test("search shows five suggestions, matches names and URLs, and opens only the 
     ),
   );
   const search = view.getByRole<HTMLInputElement>("searchbox", {
-    name: "Search",
+    name: "Search by name or URL",
   });
   const results = view.getByRole("group", { name: "Search results" });
   const enter = (isComposing = false) =>
