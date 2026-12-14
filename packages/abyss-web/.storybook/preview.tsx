@@ -5,10 +5,10 @@ import "../src/style.css";
 export default {
   parameters: { layout: "fullscreen" },
   decorators: [
-    createJSXDecorator((Story, { viewMode }) => (
+    createJSXDecorator((Story, { parameters, viewMode }) => (
       <div
-        class="home"
-        style={{ "min-height": viewMode === "story" ? "100svh" : "auto" }}
+        class={["home", !parameters.fullWidth && "home-content"]}
+        style={{ "min-height": viewMode === "docs" ? "auto" : undefined }}
       >
         <Story />
       </div>

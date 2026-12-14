@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { getRequestEvent, useHead } from "@solidjs/web";
 import { onCleanup } from "solid-js";
+import { Header } from "./components/header/Header";
 import { BookmarkContainer } from "./containers/BookmarkContainer";
 import "@elmethis/core/tokens.css";
 import "./style.css";
@@ -36,29 +37,31 @@ export default function App() {
   useHead({ tag: "title", props: { children: "Abyss" } });
 
   return (
-    <main class="home">
-      <h1>Abyss</h1>
-      <BookmarkContainer />
-      <nav class="api-links" aria-label="API resources">
-        <section>
-          <h2>API health checks</h2>
-          <a href="/api/node/health">
-            Node.js <code>/api/node/health</code>
-          </a>
-          <a href="/api/rust/health">
-            Rust <code>/api/rust/health</code>
-          </a>
-        </section>
-        <section>
-          <h2>API documentation</h2>
-          <a href="/docs/">
-            API reference <code>Scalar</code>
-          </a>
-          <a href="/openapi.json">
-            OpenAPI specification <code>JSON</code>
-          </a>
-        </section>
-      </nav>
-    </main>
+    <div class="home">
+      <Header />
+      <main class="home-content">
+        <BookmarkContainer />
+        <nav class="api-links" aria-label="API resources">
+          <section>
+            <h2>API health checks</h2>
+            <a href="/api/node/health">
+              Node.js <code>/api/node/health</code>
+            </a>
+            <a href="/api/rust/health">
+              Rust <code>/api/rust/health</code>
+            </a>
+          </section>
+          <section>
+            <h2>API documentation</h2>
+            <a href="/docs/">
+              API reference <code>Scalar</code>
+            </a>
+            <a href="/openapi.json">
+              OpenAPI specification <code>JSON</code>
+            </a>
+          </section>
+        </nav>
+      </main>
+    </div>
   );
 }
