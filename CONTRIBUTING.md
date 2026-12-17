@@ -63,9 +63,13 @@ To generate only one API's reports, run `mise run --silent rust:coverage` or `mi
 | Rust    | `coverage/rust/html/index.html` | `coverage/rust/lcov.info` |
 | Node.js | `coverage/node/html/index.html` | `coverage/node/lcov.info` |
 
-The [Tests workflow](.github/workflows/test.yml) collects coverage on pull requests and pushes to `main`. The run summary shows combined line coverage and links to the `coverage-html` artifact. Extract it and open `index.html` to browse the report. GitHub keeps the HTML and both LCOV artifacts for one day.
+The [Tests workflow](.github/workflows/test.yml) collects coverage on pull requests and pushes to `main`. The run summary shows combined line coverage and links to the `coverage-html` artifact. Extract it and open `index.html` to browse the report.
 
-Separate jobs send only the LCOV reports to [Codecov](https://app.codecov.io/gh/46ki75/abyss) using GitHub OIDC. Fork and Dependabot pull requests still generate the HTML report but skip Codecov uploads. [Project and patch coverage](codecov.yml) are informational; upload errors fail the upload job.
+## Test reports
+
+`mise run --silent test` writes JUnit XML to `reports/<suite>.junit.xml` for `api-node`, `api-rust`, `web-unit`, `web-component`, and `web-integration`. Run `mise run --silent web:test:browser` for `web-browser`. The API coverage tasks also refresh their respective XML files without rerunning tests. Rust doctests and Preview E2E are not part of these reports.
+
+The Tests workflow saves available JUnit reports even when tests fail. GitHub keeps the JUnit, LCOV, and HTML artifacts for one day. Separate jobs use GitHub OIDC to upload LCOV coverage and JUnit results to [Codecov](https://app.codecov.io/gh/46ki75/abyss), using each suite name as its flag. Fork and Dependabot pull requests skip Codecov uploads. [Project and patch coverage](codecov.yml) are informational; upload errors fail the upload job.
 
 ## End-to-end tests
 

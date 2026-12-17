@@ -6,7 +6,7 @@ run = "pnpm run build"
 run = "node scripts/openapi.ts"
 
 [tasks."test:integration:hermetic"]
-run = "pnpm exec vitest run"
+run = "{{vars.vitest}} --outputFile.junit=../../reports/api-node.junit.xml"
 
 [tasks.coverage]
-run = "pnpm exec vitest run --coverage"
+run = "{{vars.vitest}} --coverage --outputFile.junit=../../reports/api-node.junit.xml"

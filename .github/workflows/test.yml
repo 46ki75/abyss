@@ -26,10 +26,20 @@ jobs:
           version: "2026.12.5"
           install_args: node pnpm
       - run: pnpm install --frozen-lockfile
-      - run: mise run web:test:unit
-      - run: mise run web:test:component
-      - run: mise run //packages/abyss-web:test:integration:hermetic
-      - run: mise run node:coverage
+      - name: Run Node.js and web tests without stopping at the first failure
+        run: >-
+          mise run --continue-on-error
+          web:test:unit ::: web:test:component :::
+          //packages/abyss-web:test:integration:hermetic ::: node:coverage
+      - &save-junit
+        name: Save JUnit reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-${{ github.job }}
+          path: reports/*.junit.xml
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-node
@@ -52,6 +62,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: mise run web:test:browser:install
       - run: mise run web:test:browser
+      - *save-junit
 
   rust:
     name: Rust tests
@@ -68,6 +79,7 @@ jobs:
       - run: rustup toolchain install --no-self-update
       - run: mise run rust:coverage
       - run: mise run rust:test:doc
+      - *save-junit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-rust
@@ -144,6 +156,56 @@ jobs:
           use_oidc: true
           files: coverage/${{ matrix.api }}/lcov.info
           flags: api-${{ matrix.api }}
+          disable_search: true
+          plugins: noop
+          fail_ci_if_error: true
+
+  codecov-tests:
+    name: Codecov tests (${{ matrix.suite }})
+    needs: [node, rust, web-browser]
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'push' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login != 'dependabot[bot]' &&
+        !startsWith(github.head_ref, 'dependabot/')))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { source: node, suite: api-node }
+          - { source: node, suite: web-unit }
+          - { source: node, suite: web-component }
+          - { source: node, suite: web-integration }
+          - { source: rust, suite: api-rust }
+          - { source: web-browser, suite: web-browser }
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REPORT: reports/${{ matrix.suite }}.junit.xml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A failed job may have produced some or none of its reports.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: junit-${{ matrix.source }}
+          path: reports
+      - name: Require a report for every suite in a successful job
+        if: needs[matrix.source].result == 'success'
+        run: test -s "$REPORT"
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: hashFiles(env.REPORT) != ''
+        with:
+          version: v11.3.2
+          use_oidc: true
+          report_type: test_results
+          files: ${{ env.REPORT }}
+          flags: ${{ matrix.suite }}
           disable_search: true
           plugins: noop
           fail_ci_if_error: true

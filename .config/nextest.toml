@@ -1,0 +1,4 @@
+[profile.hermetic]
+fail-fast = false
+# Nextest resolves this relative to target/nextest/hermetic/.
+junit.path = "../../../reports/api-rust.junit.xml"

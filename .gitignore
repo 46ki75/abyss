@@ -5,6 +5,7 @@ dist/
 .vercel/
 /target/
 /coverage/
+/reports/
 /crates/abyss-http-api-rust/openapi.json
 /packages/abyss-http-api-node/openapi.json
 /packages/abyss-web/public/openapi.json
