@@ -21,16 +21,16 @@ run = [
 ]
 
 [tasks."test:unit"]
-run = "pnpm exec vitest run --project unit"
+run = "{{vars.vitest}} --project unit --outputFile.junit=../../reports/web-unit.junit.xml"
 
 [tasks."test:component"]
-run = "pnpm exec vitest run --project component"
+run = "{{vars.vitest}} --project component --outputFile.junit=../../reports/web-component.junit.xml"
 
 [tasks."test:integration:hermetic"]
-run = "pnpm exec vitest run --project integration"
+run = "{{vars.vitest}} --project integration --outputFile.junit=../../reports/web-integration.junit.xml"
 
 [tasks."test:browser:install"]
 run = "pnpm exec playwright install --only-shell ${GITHUB_ACTIONS:+--with-deps} chromium"
 
 [tasks."test:browser"]
-run = "pnpm exec vitest run --config vitest.browser.config.ts"
+run = "{{vars.vitest}} --config vitest.browser.config.ts --outputFile.junit=../../reports/web-browser.junit.xml"

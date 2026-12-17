@@ -30,6 +30,9 @@ zizmor = "1.33.1"
 [tool_config]
 locked = true
 
+[vars]
+vitest = "pnpm exec vitest run --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} --reporter=junit"
+
 [tasks.setup]
 run = ["pnpm install --frozen-lockfile", "cargo fetch --locked", "pnpm exec lefthook install"]
 
@@ -104,7 +107,7 @@ fi
 
 [tasks."rust:test:integration:hermetic"]
 description = "Run hermetic Rust integration tests"
-run = "cargo nextest run --locked --workspace"
+run = "cargo nextest run --locked --workspace --profile hermetic"
 
 [tasks."rust:test:doc"]
 description = "Run Rust doctests"
@@ -139,15 +142,15 @@ description = "Run unit, component, hermetic integration, and Rust documentation
 depends = ["web:test:unit", "web:test:component", "test:integration:hermetic", "rust:test:doc"]
 
 [tasks."rust:coverage"]
-description = "Run hermetic Rust tests and write LCOV and HTML reports"
+description = "Run hermetic Rust tests and write JUnit, LCOV, and HTML reports"
 run = [
-  "cargo llvm-cov nextest --locked --workspace --remap-path-prefix",
+  "cargo llvm-cov nextest --locked --workspace --remap-path-prefix -P hermetic",
   "cargo llvm-cov report --locked --remap-path-prefix --html --output-dir coverage/rust",
   "cargo llvm-cov report --locked --remap-path-prefix --lcov --output-path coverage/rust/lcov.info",
 ]
 
 [tasks."node:coverage"]
-description = "Run hermetic Node.js tests and write LCOV and HTML reports"
+description = "Run hermetic Node.js tests and write JUnit, LCOV, and HTML reports"
 depends = ["//packages/...:coverage"]
 
 [tasks.coverage]
