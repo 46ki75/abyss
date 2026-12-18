@@ -8,6 +8,8 @@ license = "AGPL-3.0-only"
 
 [workspace.dependencies]
 reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
+serde_json = "1"
+tokio = "1"
 
 [workspace.lints.rust]
 missing_docs = "deny"
