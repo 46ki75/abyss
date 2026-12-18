@@ -585,9 +585,9 @@ dependencies = [
 
 [[package]]
 name = "nia"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3f170044b5b7a68c09bfbe772ac359eec7af732d16be703899566e70d79ce3c"
+checksum = "18dc0ab869626a615f638404307b79dbdcab9ecd74a6af47ce778845547817cc"
 dependencies = [
  "heck",
  "http",
