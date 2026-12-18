@@ -2,11 +2,11 @@
 
 One [Vercel Services](https://vercel.com/docs/services) project with a static Solid 2 frontend and two HTTP APIs.
 
-| Path                                                         | Workspace                      | Stack                           |
-| ------------------------------------------------------------ | ------------------------------ | ------------------------------- |
-| `/`, `/docs`, `/openapi.json`                                | `packages/abyss-web`           | Solid 2, Elmethis, Vite, Scalar |
-| `/api/node/health`, `/api/node/readyz`                       | `packages/abyss-http-api-node` | Node.js, Nitro 3                |
-| `/api/rust/health`, `/api/rust/readyz`, `/api/rust/bookmark` | `crates/abyss-http-api-rust`   | Rust, Axum                      |
+| Path                                                                                     | Workspace                      | Stack                           |
+| ---------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------- |
+| `/`, `/docs`, `/openapi.json`                                                            | `packages/abyss-web`           | Solid 2, Elmethis, Vite, Scalar |
+| `/api/node/health`, `/api/node/readyz`                                                   | `packages/abyss-http-api-node` | Node.js, Nitro 3                |
+| `/api/rust/health`, `/api/rust/readyz`, `/api/rust/bookmark`, `/api/rust/english-phrase` | `crates/abyss-http-api-rust`   | Rust, Axum                      |
 
 ## Local development
 
@@ -28,20 +28,27 @@ To preview components without starting the services, run `mise run --silent stor
 
 For Vercel, use the repository root as the project root. Only `packages/abyss-web/dist/client` is served for the frontend. The Solid server bundle is used during prerendering, not deployed as a function.
 
-## Notion bookmarks
+## Notion collections
+
+The Rust API reads bookmarks and English phrases from separate Notion data sources. Set `NOTION_TOKEN` to a read-only connection token with access to the databases you want to use. Each endpoint also needs its own [data source](https://developers.notion.com/reference/query-a-data-source) ID, not the database ID. In Notion, open the database settings, select **Manage data sources**, then choose **Copy data source ID** from the source’s menu.
+
+For local access, put the settings in the ignored root `.env.local` (or use `vercel env pull` from a linked checkout) and restart `mise run dev`. If the token or a source ID is missing or blank, the affected endpoint returns HTTP 500 without contacting Notion. Other routes and hermetic tests still work. Keep production data out of Preview and local development.
+
+### Bookmarks
+
+Set `NOTION_BOOKMARK_DATA_SOURCE_ID`. The source must have `Name` (title), `URL` (URL), `Tag` (select), and `NSFW` and `Favorite` (checkboxes).
 
 The home page shows favorites and groups bookmarks by tag in Notion's order. Search names or URLs to see up to five matches. Press Enter to open the first result in a new tab, or use a card's edit icon to open its page in Notion.
 
 After hydration and on manual refresh, the browser calls `GET /api/rust/bookmark`. This read-only endpoint returns `id`, `name`, `url`, `favicon`, `tag`, `nsfw`, `favorite`, and `notion_url` for each page. The site searches these records in memory without embedding them in the static build or persisting them to browser storage.
 
-The bookmark endpoint requires both server environment variables:
+### English phrases
 
-- `NOTION_TOKEN`: a read-only connection token with access to the bookmark database.
-- `NOTION_BOOKMARK_DATA_SOURCE_ID`: the [data source](https://developers.notion.com/reference/query-a-data-source) ID, not the database ID. In Notion, open the database settings, select **Manage data sources**, then choose **Copy data source ID** from the source’s menu.
+Set `NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID`. `GET /api/rust/english-phrase` returns every page in source order as `{ id, description, text, tts, surface, url }[]`. `id` and `url` identify the original Notion page.
 
-If either value is missing or blank, the endpoint returns HTTP 500 without contacting Notion. The data source must have `Name` (title), `URL` (URL), `Tag` (select), `NSFW` and `Favorite` (checkboxes).
-
-For local access, put these settings in the ignored root `.env.local` (or use `vercel env pull` from a linked checkout) and restart `mise run dev`. Without these settings, the bookmark section shows an error, but the API links, documentation, health checks, and hermetic tests still work. Keep production data out of Preview and local development.
+- `Title` (title) supplies `description`.
+- `Text` (rich text) supplies both `text`, joined without trimming, and `surface`, an A2UI v0.9 representation for formatted display.
+- `TTS` (optional URL or files) supplies `tts`: the URL, the first hosted or external file URL, or `null` when absent or empty. Fetch the list again to refresh expiring Notion file URLs.
 
 ## Contributing
 

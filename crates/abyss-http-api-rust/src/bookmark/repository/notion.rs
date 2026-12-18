@@ -1,93 +1,20 @@
-use std::{collections::HashSet, env, time::Duration};
-
-use reqwest::{Client, StatusCode, header::RETRY_AFTER, redirect::Policy};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::{Bookmark, BookmarkRepository, BookmarkTag};
+use crate::notion::{DataSource, NotionError, Page, PlainText};
 
 #[cfg(test)]
 mod tests;
 
 /// Reads bookmark pages using Notion's data source API.
-pub struct NotionBookmarkRepository {
-    client: Client,
-    api: String,
-    token: Option<String>,
-    data_source_id: Option<String>,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum NotionError {
-    #[error("Notion token is missing")]
-    MissingToken,
-    #[error("NOTION_BOOKMARK_DATA_SOURCE_ID is missing or invalid")]
-    DataSource,
-    #[error("Notion request failed")]
-    Request(#[from] reqwest::Error),
-    #[error("Unexpected Notion response")]
-    InvalidResponse,
-}
+pub struct NotionBookmarkRepository(DataSource);
 
 impl NotionBookmarkRepository {
     /// Bookmark reads require both `NOTION_TOKEN` and `NOTION_BOOKMARK_DATA_SOURCE_ID`.
     /// Missing configuration does not prevent the API from starting.
     pub fn from_env() -> Result<Self, reqwest::Error> {
-        Self::new(
-            "https://api.notion.com/v1".into(),
-            env::var("NOTION_TOKEN").ok(),
-            env::var("NOTION_BOOKMARK_DATA_SOURCE_ID").ok(),
-        )
-    }
-
-    fn new(
-        api: String,
-        token: Option<String>,
-        data_source_id: Option<String>,
-    ) -> Result<Self, reqwest::Error> {
-        let client = Client::builder()
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(8))
-            .build()?;
-        Ok(Self {
-            client,
-            api,
-            token,
-            data_source_id,
-        })
-    }
-
-    async fn query_page(&self, id: &str, body: &Value) -> Result<QueryResponse, NotionError> {
-        let token = self
-            .token
-            .as_deref()
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .ok_or(NotionError::MissingToken)?;
-        let send = || {
-            self.client
-                .post(format!("{}/data_sources/{id}/query", self.api))
-                .bearer_auth(token)
-                .header("Notion-Version", "2026-03-11")
-                .json(body)
-                .send()
-        };
-        let mut response = send().await?;
-        if response.status() == StatusCode::TOO_MANY_REQUESTS {
-            let seconds = response
-                .headers()
-                .get(RETRY_AFTER)
-                .and_then(|value| value.to_str().ok()?.parse::<u64>().ok())
-                .unwrap_or(1);
-            if seconds <= 1 {
-                tokio::time::sleep(Duration::from_secs(seconds)).await;
-                response = send().await?;
-            }
-        }
-        if !response.status().is_success() {
-            return Err(NotionError::InvalidResponse);
-        }
-        Ok(response.json().await?)
+        DataSource::from_env("NOTION_BOOKMARK_DATA_SOURCE_ID").map(Self)
     }
 }
 
@@ -95,59 +22,8 @@ impl BookmarkRepository for NotionBookmarkRepository {
     type Error = NotionError;
 
     async fn list(&self) -> Result<Vec<Bookmark>, Self::Error> {
-        let id = self
-            .data_source_id
-            .as_deref()
-            .ok_or(NotionError::DataSource)?;
-        if id.is_empty() || !id.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-') {
-            return Err(NotionError::DataSource);
-        }
-        let mut body = json!({"page_size": 100});
-        let mut cursors = HashSet::new();
-        let mut bookmarks = Vec::new();
-        loop {
-            let page = self.query_page(id, &body).await?;
-            if page
-                .request_status
-                .is_some_and(|status| status.kind == "incomplete")
-            {
-                return Err(NotionError::InvalidResponse);
-            }
-            for result in page.results {
-                bookmarks.push(result.into_bookmark()?);
-            }
-            match (page.has_more, page.next_cursor) {
-                (false, None) => return Ok(bookmarks),
-                (true, Some(cursor)) if !cursor.is_empty() && cursors.insert(cursor.clone()) => {
-                    body["start_cursor"] = Value::String(cursor);
-                }
-                _ => return Err(NotionError::InvalidResponse),
-            }
-        }
+        self.0.query_all(into_bookmark).await
     }
-}
-
-#[derive(Deserialize)]
-struct QueryResponse {
-    results: Vec<Page>,
-    has_more: bool,
-    next_cursor: Option<String>,
-    request_status: Option<RequestStatus>,
-}
-
-#[derive(Deserialize)]
-struct RequestStatus {
-    #[serde(rename = "type")]
-    kind: String,
-}
-
-#[derive(Deserialize)]
-struct Page {
-    object: String,
-    id: String,
-    url: String,
-    icon: Option<Value>,
-    properties: Properties,
 }
 
 #[derive(Deserialize)]
@@ -166,7 +42,7 @@ struct Properties {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Property {
     Title {
-        title: Vec<RichText>,
+        title: Vec<PlainText>,
     },
     Url {
         url: Option<String>,
@@ -181,33 +57,25 @@ enum Property {
     Other,
 }
 
-#[derive(Deserialize)]
-struct RichText {
-    plain_text: String,
-}
-
-impl Page {
-    fn into_bookmark(self) -> Result<Bookmark, NotionError> {
-        let properties = self.properties;
-        let ("page", Property::Title { title }, Property::Url { url }) =
-            (self.object.as_str(), properties.name, properties.url)
-        else {
-            return Err(NotionError::InvalidResponse);
-        };
-        Ok(Bookmark {
-            id: self.id,
-            name: title.into_iter().map(|text| text.plain_text).collect(),
-            url: url.unwrap_or_default(),
-            favicon: self.icon.as_ref().and_then(page_icon),
-            tag: match properties.tag {
-                Property::Select { select } => select,
-                _ => None,
-            },
-            nsfw: !matches!(properties.nsfw, Property::Checkbox { checkbox: false }),
-            favorite: matches!(properties.favorite, Property::Checkbox { checkbox: true }),
-            notion_url: self.url,
-        })
-    }
+fn into_bookmark(page: Page<Properties>) -> Result<Bookmark, NotionError> {
+    let properties = page.properties;
+    let (Property::Title { title }, Property::Url { url }) = (properties.name, properties.url)
+    else {
+        return Err(NotionError::InvalidResponse);
+    };
+    Ok(Bookmark {
+        id: page.id,
+        name: title.into_iter().map(|text| text.plain_text).collect(),
+        url: url.unwrap_or_default(),
+        favicon: page.icon.as_ref().and_then(page_icon),
+        tag: match properties.tag {
+            Property::Select { select } => select,
+            _ => None,
+        },
+        nsfw: !matches!(properties.nsfw, Property::Checkbox { checkbox: false }),
+        favorite: matches!(properties.favorite, Property::Checkbox { checkbox: true }),
+        notion_url: page.url,
+    })
 }
 
 fn page_icon(icon: &Value) -> Option<String> {

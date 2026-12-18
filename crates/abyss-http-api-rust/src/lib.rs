@@ -5,15 +5,19 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
 pub mod bookmark;
+mod collection;
+pub mod english_phrase;
 pub mod health;
 pub mod logging;
+mod notion;
 
 /// Build the production routes with the supplied repositories.
 pub fn app(
     health: impl health::HealthRepository,
     bookmarks: impl bookmark::BookmarkRepository,
+    phrases: impl english_phrase::EnglishPhraseRepository,
 ) -> Router {
-    app_with_openapi(health, bookmarks).0
+    app_with_openapi(health, bookmarks, phrases).0
 }
 
 #[derive(OpenApi)]
@@ -24,8 +28,11 @@ struct ApiDoc;
 pub fn app_with_openapi(
     health: impl health::HealthRepository,
     bookmarks: impl bookmark::BookmarkRepository,
+    phrases: impl english_phrase::EnglishPhraseRepository,
 ) -> (Router, utoipa::openapi::OpenApi) {
-    let api = health::router(health).merge(bookmark::router(bookmarks));
+    let api = health::router(health)
+        .merge(bookmark::router(bookmarks))
+        .merge(english_phrase::router(phrases));
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/rust", api)
         .layer(middleware::from_fn(logging::log_request))

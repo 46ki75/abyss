@@ -6,7 +6,7 @@ Follow the [local setup](README.md#local-development) first. `mise run setup` in
 - `mise run --silent license-check` checks dependency licenses with cargo-deny and Trivy. Keep the global allowlists in [deny.toml](deny.toml) and [trivy.yaml](trivy.yaml) aligned. Scope [pnpm exceptions](trivy-licenses.rego) to the reviewed package and license expression.
 - `mise run --silent security-check` scans the repository for dependency vulnerabilities, misconfigurations, and secrets. The [Trivy workflow](.github/workflows/trivy.yml) runs it on pull requests and on demand. Findings fail the check. A second vulnerability scan includes test dependencies only for the [web E2E lockfile](jvm/abyss-e2e-web/gradle.lockfile).
 - `mise run --silent test` runs web unit and DOM component tests, hermetic integration tests, and Rust doctests without a browser, dev server, or credentials.
-- `mise run --silent test:integration:hermetic` runs the [Node.js](packages/abyss-http-api-node/tests/readyz.test.ts) and [Rust](crates/abyss-http-api-rust/tests/readyz.rs) health, readiness, and request logging tests, plus the Rust [bookmark API](crates/abyss-http-api-rust/tests/bookmark.rs) and [Notion repository](crates/abyss-http-api-rust/src/bookmark/repository/notion/tests.rs) tests. The HTTP tests use test-owned loopback servers and stub dependencies. Prefix the task name with `node:` or `rust:` to run one language's suites. The Node.js task also runs the site's [OpenAPI merge tests](packages/abyss-web/tests/openapi.test.ts).
+- `mise run --silent test:integration:hermetic` runs the [Node.js](packages/abyss-http-api-node/tests/readyz.test.ts) and [Rust](crates/abyss-http-api-rust/tests/readyz.rs) health, readiness, and request logging tests, plus the Rust [bookmark](crates/abyss-http-api-rust/tests/bookmark.rs) and [English phrase](crates/abyss-http-api-rust/tests/english_phrase.rs) API and Notion repository tests. The HTTP tests use test-owned loopback servers and stub dependencies. Prefix the task name with `node:` or `rust:` to run one language's suites. The Node.js task also runs the site's [OpenAPI merge tests](packages/abyss-web/tests/openapi.test.ts).
 - `mise run --silent check` runs hermetic tests, formatting, lint, license, and security checks, including GitHub Actions validation. It builds all three services and compiles the E2E tests without running them.
 - `mise run --silent qa:smoke` tests routing against the running local Vercel server.
 
@@ -73,7 +73,7 @@ The Tests workflow saves available JUnit reports even when tests fail. GitHub ke
 
 ## End-to-end tests
 
-The API suite reads [Notion bookmarks](README.md#notion-bookmarks) through the Rust API. Configure `NOTION_TOKEN` and `NOTION_BOOKMARK_DATA_SOURCE_ID` on the development or Preview server, not in the test client or GitHub Actions. Without those settings, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
+The API suite reads [Notion bookmarks](README.md#bookmarks) through the Rust API. Configure `NOTION_TOKEN` and `NOTION_BOOKMARK_DATA_SOURCE_ID` on the development or Preview server, not in the test client or GitHub Actions. Without those settings, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
 
 With `mise run dev` running, use a second terminal at the repository root:
 
@@ -90,7 +90,7 @@ For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a 
 ```sh
 BASE_URL=https://abyss-abcdef123-46ki75s-projects.vercel.app \
   mise exec -- pnpm exec vercel env run -e development -- sh -c \
-  'unset NOTION_TOKEN NOTION_BOOKMARK_DATA_SOURCE_ID
+  'unset NOTION_TOKEN NOTION_BOOKMARK_DATA_SOURCE_ID NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID
    ABYSS_PREVIEW_OIDC_TOKEN="${VERCEL_OIDC_TOKEN:?}" mise run --silent qa:e2e'
 ```
 

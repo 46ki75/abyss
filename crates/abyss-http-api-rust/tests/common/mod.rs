@@ -1,6 +1,9 @@
 use std::{io, time::Duration};
 
-use abyss_http_api_rust::bookmark::{Bookmark, BookmarkRepository};
+use abyss_http_api_rust::{
+    bookmark::{Bookmark, BookmarkRepository},
+    english_phrase::{EnglishPhrase, EnglishPhraseRepository},
+};
 use axum::{
     Router,
     body::{Body, Bytes, to_bytes},
@@ -17,6 +20,18 @@ impl BookmarkRepository for StubBookmarkRepository {
     type Error = io::Error;
 
     async fn list(&self) -> Result<Vec<Bookmark>, Self::Error> {
+        self.0
+            .clone()
+            .ok_or_else(|| io::Error::other("internal dependency failure"))
+    }
+}
+
+pub struct StubEnglishPhraseRepository(pub Option<Vec<EnglishPhrase>>);
+
+impl EnglishPhraseRepository for StubEnglishPhraseRepository {
+    type Error = io::Error;
+
+    async fn list(&self) -> Result<Vec<EnglishPhrase>, Self::Error> {
         self.0
             .clone()
             .ok_or_else(|| io::Error::other("internal dependency failure"))

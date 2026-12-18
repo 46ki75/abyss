@@ -9,12 +9,11 @@ use axum::{
     response::Redirect,
     routing::post,
 };
-use tokio::{net::TcpListener, time::timeout};
+use reqwest::{StatusCode, header::RETRY_AFTER};
+use serde_json::json;
 
 use super::*;
-
-const ID: &str = "00000000-0000-0000-0000-000000000001";
-const QUERY: &str = "/v1/data_sources/00000000-0000-0000-0000-000000000001/query";
+use crate::notion::stub::{ID, QUERY, with_source};
 
 fn page(id: &str) -> Value {
     json!({
@@ -31,19 +30,10 @@ fn page(id: &str) -> Value {
 }
 
 async fn list(stub: Router, source: Option<&str>) -> Result<Vec<Bookmark>, NotionError> {
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind Notion stub");
-    let api = format!(
-        "http://{}/v1",
-        listener.local_addr().expect("bound address")
-    );
-    let repository =
-        NotionBookmarkRepository::new(api, Some("test-token".into()), source.map(str::to_owned))?;
-    tokio::select! {
-        result = axum::serve(listener, stub) => panic!("Notion stub stopped early: {result:?}"),
-        result = timeout(Duration::from_secs(5), repository.list()) => result.expect("Notion lookup timed out"),
-    }
+    with_source(stub, source, async |source| {
+        NotionBookmarkRepository(source).list().await
+    })
+    .await
 }
 
 #[tokio::test]
@@ -156,8 +146,11 @@ async fn rejects_partial_pages_incomplete_queries_and_invalid_pagination() {
 #[tokio::test]
 async fn rejects_missing_credentials_before_sending_a_request() -> Result<(), NotionError> {
     for token in [None, Some("  ".into())] {
-        let repository =
-            NotionBookmarkRepository::new("http://127.0.0.1:0".into(), token, Some(ID.into()))?;
+        let repository = NotionBookmarkRepository(DataSource::new(
+            "http://127.0.0.1:0".into(),
+            token,
+            Some(ID.into()),
+        )?);
         assert!(matches!(
             repository.list().await,
             Err(NotionError::MissingToken)
