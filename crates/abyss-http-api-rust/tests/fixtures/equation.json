@@ -21,10 +21,20 @@
       "props": {},
       "children": ["math::Text/3", "math::Text/4"]
     },
-    "math::Text/0": { "type": "RichText", "props": { "text": "Un" } },
+    "math::Text/0": {
+      "type": "RichText",
+      "props": {
+        "text": "Un",
+        "backgroundColor": "var(--elmethis-color-notion-yellow-surface)"
+      }
+    },
     "math::Text/1": {
       "type": "RichText",
-      "props": { "text": "known ", "decoration": ["bold"] }
+      "props": {
+        "text": "known ",
+        "decoration": ["bold"],
+        "color": "var(--elmethis-color-notion-blue)"
+      }
     },
     "math::Text/2": { "type": "Katex", "props": { "expression": "x^2" } },
     "math::Text/3": {

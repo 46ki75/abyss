@@ -164,8 +164,10 @@ settings:
 
 overrides:
   '@elmethis/solid@0.12.0>@a2ui/web_core': '-'
-  '@elmethis/core@0.26.0>@a2ui/web_core': '-'
-  '@elmethis/core@0.26.0>zod': '-'
+  '@elmethis/core@0.27.0>@a2ui/web_core': '-'
+  '@elmethis/core@0.27.0>zod': '-'
+  '@elmethis/solid@0.12.0>@elmethis/core': 0.27.0
+  stylelint-value-no-unknown-custom-properties@7.0.0>stylelint: ^18.0.0
 
 patchedDependencies:
   '@elmethis/solid@0.12.0': 5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619
@@ -215,8 +217,8 @@ importers:
   packages/abyss-web:
     dependencies:
       '@elmethis/core':
-        specifier: 0.26.0
-        version: 0.26.0(stylelint@18.2.0)(zod@4.6.7)
+        specifier: 0.27.0
+        version: 0.27.0(stylelint@18.2.0)(zod@4.6.7)
       '@elmethis/solid':
         specifier: 0.12.0
         version: 0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
@@ -486,8 +488,8 @@ packages:
     resolution: {integrity: sha512-0dEVyRLM/lG4gp1R/Ik5bfPl/1wX00xFwd5KcNH602tzBa09oF7pbTKETEhR1GjZ75K6OJnYFu8II2dyMhONMw==}
     engines: {node: '>=16'}
 
-  '@elmethis/core@0.26.0':
-    resolution: {integrity: sha512-ldYXUFig5rGge8qX4+DNSSQhCpx4q70vPTnbcgUtK7ofA0q3bOCvC56+779YUNt2qal/GeIlU0S7t5ff7+9V9A==}
+  '@elmethis/core@0.27.0':
+    resolution: {integrity: sha512-GfiPTbdgO0cShh373WvD9NDBB7qo6h1AtjsiuIqhm6NCUsAOBr4EwdmIIEWmaA1IIeYv9WFZLip1C6NQD1YegQ==}
     engines: {node: ^18.17.0 || ^20.3.0 || >=21.0.0}
 
   '@elmethis/json-render@0.3.0':
@@ -4350,11 +4352,11 @@ packages:
     peerDependencies:
       stylelint: ^16.8.2 || ^17.0.0 || ^18.0.0
 
-  stylelint-value-no-unknown-custom-properties@6.1.1:
-    resolution: {integrity: sha512-eQ1zidKD5t9zMEaskjGUY4W47lH76qMlmsDSmCAPEwtaGzB4Ls7ORTfysC1D6hamp2zFC+vN1vpQ+GFz3Tw3lw==}
-    engines: {node: '>=18.12.0'}
+  stylelint-value-no-unknown-custom-properties@7.0.0:
+    resolution: {integrity: sha512-NsIGc722cDcDQVEMRJECcDs01usPvOY0/maQAC/S6iymU13WK8AFfygwSTw42BYqwK6tGBBYuR2j0cCqbDskbw==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
-      stylelint: '>=16'
+      stylelint: ^18.0.0
 
   stylelint@18.2.0:
     resolution: {integrity: sha512-QTXlfi4m+jnei3ZgWOk4NqtLdCXEGNaM8MYAu9mCx+f+WrXJXL6qZiM9mA/GU8ZFZLZry/8vxFwPJTBVcy5MfQ==}
@@ -5145,21 +5147,21 @@ snapshots:
       '@edge-runtime/primitives': 4.1.0
     optional: true
 
-  '@elmethis/core@0.26.0(stylelint@18.2.0)(zod@3.25.76)':
+  '@elmethis/core@0.27.0(stylelint@18.2.0)(zod@3.25.76)':
     dependencies:
       stylelint-config-css-modules: 4.7.0(stylelint@18.2.0)
       stylelint-config-standard: 41.1.0(stylelint@18.2.0)
-      stylelint-value-no-unknown-custom-properties: 6.1.1(stylelint@18.2.0)
+      stylelint-value-no-unknown-custom-properties: 7.0.0(stylelint@18.2.0)
       zod-to-json-schema: 3.25.2(zod@3.25.76)
     transitivePeerDependencies:
       - stylelint
       - zod
 
-  '@elmethis/core@0.26.0(stylelint@18.2.0)(zod@4.6.7)':
+  '@elmethis/core@0.27.0(stylelint@18.2.0)(zod@4.6.7)':
     dependencies:
       stylelint-config-css-modules: 4.7.0(stylelint@18.2.0)
       stylelint-config-standard: 41.1.0(stylelint@18.2.0)
-      stylelint-value-no-unknown-custom-properties: 6.1.1(stylelint@18.2.0)
+      stylelint-value-no-unknown-custom-properties: 7.0.0(stylelint@18.2.0)
       zod-to-json-schema: 3.25.2(zod@4.6.7)
     transitivePeerDependencies:
       - stylelint
@@ -5185,7 +5187,7 @@ snapshots:
       '@46ki75/ikuma-theme': 0.0.10
       '@ag-ui/client': 1.0.5(zod@3.25.76)
       '@ag-ui/core': 1.0.5(zod@3.25.76)
-      '@elmethis/core': 0.26.0(stylelint@18.2.0)(zod@3.25.76)
+      '@elmethis/core': 0.27.0(stylelint@18.2.0)(zod@3.25.76)
       '@mdi/js': 7.4.47
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@3.25.76)
       '@solidjs/web': 2.0.5(solid-js@2.0.5)
@@ -9678,7 +9680,7 @@ snapshots:
       stylelint: 18.2.0
     optional: true
 
-  stylelint-value-no-unknown-custom-properties@6.1.1(stylelint@18.2.0):
+  stylelint-value-no-unknown-custom-properties@7.0.0(stylelint@18.2.0):
     dependencies:
       postcss-value-parser: 4.2.0
       resolve: 1.22.14

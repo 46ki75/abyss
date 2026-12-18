@@ -6,9 +6,13 @@ packages:
 # icon imports Core's entire catalog.
 overrides:
   "@elmethis/solid@0.12.0>@a2ui/web_core": "-"
-  "@elmethis/core@0.26.0>@a2ui/web_core": "-"
+  "@elmethis/core@0.27.0>@a2ui/web_core": "-"
   # Only the excluded Core catalog needs Zod 3. JSON Render requires Zod 4.
-  "@elmethis/core@0.26.0>zod": "-"
+  "@elmethis/core@0.27.0>zod": "-"
+  # Solid 0.12 imports tokens.css from Core ^0.26.0, which lacks Notion colors.
+  "@elmethis/solid@0.12.0>@elmethis/core": "0.27.0"
+  # The plugin declares "> 18" but tests against ^18.0.0, as required by Core's other configs.
+  "stylelint-value-no-unknown-custom-properties@7.0.0>stylelint": "^18.0.0"
 
 verifyDepsBeforeRun: false
 allowBuilds:
@@ -17,6 +21,7 @@ allowBuilds:
   vue-demi: false
 patchedDependencies:
   "@elmethis/solid@0.12.0": patches/@elmethis__solid@0.12.0.patch
-# Test-only renderer, verified against the Elmethis build. Remove after 2026-12-19 UTC.
+# Verified against the Elmethis builds. Remove after 2026-12-19 UTC.
 minimumReleaseAgeExclude:
+  - "@elmethis/core@0.27.0"
   - "@elmethis/solid-json-render@0.1.0"

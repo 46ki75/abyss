@@ -65,9 +65,10 @@ async fn preserves_plain_text_and_formats_the_same_fragments_as_json_render() ->
                         "first::a%2Fb/3", "first::a%2Fb/4", "first::a%2Fb/5", "first::a%2Fb/6"
                     ]},
                     "first::a%2Fb/0":{"type":"RichText", "props":{"text":"  It’s ",
-                        "decoration":["bold","code"], "color":"blue"}},
+                        "decoration":["bold","code"], "color":"var(--elmethis-color-notion-blue)"}},
                     "first::a%2Fb/1":{"type":"LinkText", "props":{"text":"linked", "href":"https://example.com"}},
-                    "first::a%2Fb/2":{"type":"RichText", "props":{"text":"👍.\n", "backgroundColor":"yellow"}},
+                    "first::a%2Fb/2":{"type":"RichText", "props":{"text":"👍.\n",
+                        "backgroundColor":"var(--elmethis-color-notion-yellow-surface)"}},
                     "first::a%2Fb/3":{"type":"Icon", "props":{"src":"https://example.com/smile", "alt":"smile"}},
                     "first::a%2Fb/4":{"type":"RichText", "props":{"text":" Notes"}},
                     "first::a%2Fb/5":{"type":"RichText", "props":{"text":" Email"}},
@@ -103,12 +104,15 @@ async fn math_phrase(runs: Value) -> TestResult<Value> {
 #[tokio::test]
 async fn displays_equations_between_runs_without_nesting_blocks_in_a_paragraph() -> TestResult {
     let phrase = math_phrase(json!([
-        {"type":"text", "text":{"content":"Un"}, "plain_text":"Un"},
-        {"type":"text", "text":{"content":"known "}, "plain_text":"known ", "annotations":{"bold":true}},
+        {"type":"text", "text":{"content":"Un"}, "plain_text":"Un",
+            "annotations":{"color":"yellow_background"}},
+        {"type":"text", "text":{"content":"known "}, "plain_text":"known ",
+            "annotations":{"bold":true,"color":"blue"}},
         {"type":"equation", "plain_text":"x²", "equation":{"expression":"x^2"}},
         {"type":"text", "text":{"content":" here"}, "plain_text":" here", "href":"/notes"},
         {"type":"text", "text":{"content":"."}, "plain_text":"."}
-    ])).await?;
+    ]))
+    .await?;
     assert_eq!(phrase["text"], "Unknown x² here.");
     // The browser test renders this same spec with the Elmethis block registry.
     let spec: Value = serde_json::from_str(include_str!("fixtures/equation.json"))?;
