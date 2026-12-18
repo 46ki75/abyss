@@ -76,8 +76,9 @@ class HomeLinksTest {
         val heading = Page.GetByRoleOptions().setName("Abyss API").setLevel(1)
         assertThat(page.getByRole(AriaRole.HEADING, heading)).isVisible()
         val sidebar = page.getByRole(AriaRole.COMPLEMENTARY)
-        val bookmarks = Locator.GetByRoleOptions().setName("/api/rust/bookmark")
-        assertThat(sidebar.getByRole(AriaRole.LINK, bookmarks)).isVisible()
+        for (path in listOf("/api/rust/bookmark", "/api/rust/english-phrase")) {
+            assertThat(sidebar.getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName(path))).isVisible()
+        }
 
         sidebar.getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName("/api/node/health")).click()
         val testRequest = Page.GetByRoleOptions().setName("Test Request (get /api/node/health)")

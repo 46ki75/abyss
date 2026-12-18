@@ -73,7 +73,7 @@ The Tests workflow saves available JUnit reports even when tests fail. GitHub ke
 
 ## End-to-end tests
 
-The API suite reads [Notion bookmarks](README.md#bookmarks) through the Rust API. Configure `NOTION_TOKEN` and `NOTION_BOOKMARK_DATA_SOURCE_ID` on the development or Preview server, not in the test client or GitHub Actions. Without those settings, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
+The API suite reads both [Notion collections](README.md#notion-collections) through the Rust API. Configure `NOTION_TOKEN`, `NOTION_BOOKMARK_DATA_SOURCE_ID`, and `NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID` on the development or Preview server, not in the test client or GitHub Actions. Without those settings, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
 
 With `mise run dev` running, use a second terminal at the repository root:
 
@@ -82,8 +82,8 @@ mise run --silent qa:e2e:install  # Install headless Chromium once and after Pla
 mise run --silent qa:e2e          # Run both suites against http://127.0.0.1:3000
 ```
 
-- `mise run --silent qa:e2e:api` checks [both readiness endpoints](crates/abyss-e2e-api/tests/readiness.rs) and the [Rust bookmark response](crates/abyss-e2e-api/tests/bookmark.rs), including its cache policy and record structure. An empty collection is valid. No browser is required.
-- `mise run --silent qa:e2e:web` uses [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HomeLinksTest.kt) in Chromium to check theme switching, bookmark search and refresh, health links, and a Node.js health request from Scalar. Browser tests intercept bookmark requests with synthetic responses to keep private records out of test reports. The API suite checks the live data source separately.
+- `mise run --silent qa:e2e:api` checks [both readiness endpoints](crates/abyss-e2e-api/tests/readiness.rs) and the cache policy and record structure of [bookmarks](crates/abyss-e2e-api/tests/bookmark.rs) and [English phrases](crates/abyss-e2e-api/tests/english_phrase.rs). It validates phrase surfaces and optional audio URLs without downloading audio. Empty collections are valid. No browser is required.
+- `mise run --silent qa:e2e:web` uses [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HomeLinksTest.kt) in Chromium to check theme switching, bookmark search and refresh, health links, both collection routes in Scalar, and a Node.js health request from Scalar. Browser tests intercept bookmark requests with synthetic responses to keep private records out of test reports.
 
 For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a unique Abyss deployment URL. Leave it unset for local tests. From a linked checkout, use the project's [development OIDC identity](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#default-access) to test a Preview without copying a token into your shell history:
 
