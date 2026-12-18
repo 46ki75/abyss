@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use nia::{RichText, convert_rich_texts, elmethis::Component};
+use nia::{ColorPreset, RichText, convert_rich_texts_with_preset, elmethis::Component};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -39,7 +39,9 @@ impl PhraseSpec {
         };
         let mut blocks = Vec::new();
         let mut inline = Vec::new();
-        for (index, component) in convert_rich_texts(fragments).into_iter().enumerate() {
+        // Keep phrase colors usable without an Elmethis token stylesheet.
+        let runs = convert_rich_texts_with_preset(fragments, ColorPreset::CssNames);
+        for (index, component) in runs.into_iter().enumerate() {
             let key = format!("{page}::{property}/{index}");
             // Katex renders a <div> that closes a <p>. Only blocks belong directly
             // in a Row: its flex gap would otherwise separate runs inside a word.
