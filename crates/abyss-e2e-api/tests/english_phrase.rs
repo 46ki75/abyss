@@ -34,46 +34,74 @@ async fn rust_lists_english_phrases() -> TestResult {
         if !audio.is_null() {
             assert!(audio.as_str().is_some_and(|url| Url::parse(url).is_ok()));
         }
-        check_surface(id, &phrase["surface"])?;
+        assert!(phrase.get("surface").is_none());
+        check_spec(id, &phrase["spec"])?;
     }
     Ok(())
 }
 
-fn check_surface(id: &str, surface: &Value) -> TestResult {
-    assert!(surface["root"] == "root");
-    let components = surface["components"]
+fn check_spec(id: &str, spec: &Value) -> TestResult {
+    let elements = spec["elements"]
         .as_object()
-        .ok_or("missing A2UI components")?;
-    let root = components.get("root").ok_or("missing root column")?;
-    assert!(root["id"] == "root" && root["component"] == "Column");
+        .ok_or("missing JSON Render elements")?;
+    let root_key = spec["root"].as_str().ok_or("missing root key")?;
+    let root = elements.get(root_key).ok_or("missing root column")?;
+    assert!(root["type"] == "Column" && root["props"].is_object());
     assert!(
         root["children"] == json!([id]),
-        "expected one phrase paragraph"
+        "expected one phrase container"
     );
-    let paragraph = components.get(id).ok_or("missing phrase paragraph")?;
-    assert!(paragraph["id"] == id && paragraph["component"] == "Paragraph");
-    let children = paragraph["children"]
-        .as_array()
-        .ok_or("missing paragraph children")?;
-    let mut seen = HashSet::new();
-    for child in children {
-        let key = child.as_str().ok_or("expected an inline component ID")?;
-        assert!(
-            !key.is_empty() && seen.insert(key),
-            "empty or duplicate inline ID"
-        );
-        let item = components.get(key).ok_or("missing inline component")?;
-        assert!(item["id"] == key, "mismatched inline component ID");
-        match item["component"].as_str() {
-            Some("RichText") => assert!(item["text"].is_string()),
-            Some("LinkText") => assert!(item["text"].is_string() && item["href"].is_string()),
-            Some("Icon") => assert!(item["src"].is_string() && item["alt"].is_string()),
-            _ => return Err("unexpected inline component".into()),
+    let body = elements.get(id).ok_or("missing phrase container")?;
+    let mut seen = HashSet::from([root_key, id]);
+    let mut paragraphs = Vec::new();
+    if body["type"] == "Row" {
+        let mut has_math = false;
+        for block in children(body, elements, &mut seen)? {
+            if block["type"] == "Katex" {
+                assert!(block["props"]["expression"].is_string());
+                has_math = true;
+            } else {
+                paragraphs.push(block);
+            }
+        }
+        assert!(has_math, "expected display math in a row");
+    } else {
+        paragraphs.push(body);
+    }
+    for paragraph in paragraphs {
+        assert!(paragraph["type"] == "Paragraph");
+        for item in children(paragraph, elements, &mut seen)? {
+            let props = &item["props"];
+            match item["type"].as_str() {
+                Some("RichText") => assert!(props["text"].is_string()),
+                Some("LinkText") => assert!(props["text"].is_string() && props["href"].is_string()),
+                Some("Icon") => assert!(props["src"].is_string() && props["alt"].is_string()),
+                _ => return Err("unexpected inline element".into()),
+            }
         }
     }
     assert!(
-        components.len() == children.len() + 2,
-        "unreferenced A2UI components"
+        elements.len() == seen.len(),
+        "unreferenced JSON Render elements"
     );
     Ok(())
+}
+
+fn children<'a>(
+    parent: &'a Value,
+    elements: &'a serde_json::Map<String, Value>,
+    seen: &mut HashSet<&'a str>,
+) -> TestResult<Vec<&'a Value>> {
+    assert!(parent["props"].is_object());
+    let keys = parent["children"].as_array().ok_or("missing children")?;
+    let mut items = Vec::with_capacity(keys.len());
+    for child in keys {
+        let key = child.as_str().ok_or("expected a child key")?;
+        assert!(
+            !key.is_empty() && seen.insert(key),
+            "empty or duplicate child ID"
+        );
+        items.push(elements.get(key).ok_or("missing child element")?);
+    }
+    Ok(items)
 }

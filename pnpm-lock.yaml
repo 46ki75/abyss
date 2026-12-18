@@ -162,6 +162,14 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@elmethis/solid@0.12.0>@a2ui/web_core': '-'
+  '@elmethis/core@0.26.0>@a2ui/web_core': '-'
+  '@elmethis/core@0.26.0>zod': '-'
+
+patchedDependencies:
+  '@elmethis/solid@0.12.0': 5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619
+
 importers:
 
   .:
@@ -193,10 +201,10 @@ importers:
     devDependencies:
       '@vitest/coverage-v8':
         specifier: 5.1.2
-        version: 5.1.2(vitest@5.1.2)
+        version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@edge-runtime/vm@3.2.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@3.2.0)(@types/node@24.19.5)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -208,10 +216,10 @@ importers:
     dependencies:
       '@elmethis/core':
         specifier: 0.26.0
-        version: 0.26.0(@a2ui/web_core@0.14.0)(stylelint@18.2.0)(zod@3.25.76)
+        version: 0.26.0(stylelint@18.2.0)(zod@4.6.7)
       '@elmethis/solid':
         specifier: 0.12.0
-        version: 0.12.0(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
+        version: 0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
       '@formkit/auto-animate':
         specifier: 0.11.0
         version: 0.11.0
@@ -220,7 +228,7 @@ importers:
         version: 7.4.47
       '@scalar/api-reference':
         specifier: 1.88.0
-        version: 1.88.0(@oxc-project/types@0.161.0)(esbuild@0.27.0)(lightningcss@1.33.0)(oxc-parser@0.121.0(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0))(rolldown@1.4.0)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))(zod@3.25.76)
+        version: 1.88.0(@oxc-project/types@0.161.0)(esbuild@0.27.0)(lightningcss@1.33.0)(oxc-parser@0.121.0(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0))(rolldown@1.4.0)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))(zod@4.6.7)
       '@solidjs/web':
         specifier: 2.0.5
         version: 2.0.5(solid-js@2.0.5)
@@ -234,6 +242,9 @@ importers:
         specifier: 2.0.5
         version: 2.0.5
     devDependencies:
+      '@elmethis/solid-json-render':
+        specifier: 0.1.0
+        version: 0.1.0(@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)
       '@scalar/openapi-parser':
         specifier: 0.29.35
         version: 0.29.35
@@ -284,9 +295,6 @@ packages:
 
   '@46ki75/ikuma-theme@0.0.10':
     resolution: {integrity: sha512-3r6ZpQutfFo4vXPXpmrNSQ0JnfA1RUwKKvasJiYwSp168zlSFOWmj/PNzspWxDDlrPHaxX+Duh9ZSM+53WvzPA==}
-
-  '@a2ui/web_core@0.14.0':
-    resolution: {integrity: sha512-OEJOgcfRMW0lwActVl1NKToxE2Ff5G3mIBHDB6gKm0elGZSwAhB7bj+Ef2a/h2nrL+57VPnSR67YSNz9JVV4yw==}
 
   '@ag-ui/client@1.0.5':
     resolution: {integrity: sha512-p+j69TEs9vN8JHlBEQYVNgHuTnWYCWRGWpSxk6cuamQ3POdhp3Nf0pf6cTit1P827rOf22ypdbR+M5pbvqlD9A==}
@@ -481,9 +489,24 @@ packages:
   '@elmethis/core@0.26.0':
     resolution: {integrity: sha512-ldYXUFig5rGge8qX4+DNSSQhCpx4q70vPTnbcgUtK7ofA0q3bOCvC56+779YUNt2qal/GeIlU0S7t5ff7+9V9A==}
     engines: {node: ^18.17.0 || ^20.3.0 || >=21.0.0}
+
+  '@elmethis/json-render@0.3.0':
+    resolution: {integrity: sha512-ZFQa30lAFltBTVQKb4F4MoLhoqqyp5cWr5Yvz59nefi3Sm8YX6GiJdvUdV35wkG5qxQ5J/DWNKhWCkw/+b3fng==}
+    engines: {node: '>=22.12.0'}
     peerDependencies:
-      '@a2ui/web_core': '>=0.10.0'
-      zod: ^3.25.76
+      zod: ^4.0.0
+
+  '@elmethis/solid-json-render@0.1.0':
+    resolution: {integrity: sha512-HYkbAOde1qWwEx/AOig/fxgXWE0nmm245tTLbbwY4UwOWPDE77JUe5vxdqY6BrufGfcEAxavrJCmbpTkkgSICQ==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      '@elmethis/solid': ^0.12.0
+      '@solidjs/web': ^2.0.3
+      solid-js: ^2.0.3
+      zod: ^4.0.0
+    peerDependenciesMeta:
+      '@elmethis/solid':
+        optional: true
 
   '@elmethis/solid@0.12.0':
     resolution: {integrity: sha512-Ylpl19hdxBr3iJ6Xahmuh+PbIvAB/GKpx/g4EEnRptSiAQbmsin8CAwHhaKHrVKJgW3tiEpE0W7LaSRZJi126w==}
@@ -742,6 +765,11 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
+  '@json-render/core@0.24.0':
+    resolution: {integrity: sha512-RoKG8fNTXJ2ovwT1tvb3f6xyjDrzqZo9LTelZZoYnssuMA50oxTlWyBgjWJNy4TP+C/iFNNaI/Qcv/JPS7Te1w==}
+    peerDependencies:
+      zod: ^4.0.0
+
   '@lezer/common@1.5.7':
     resolution: {integrity: sha512-3+3PN+M/3xSjrlQz8/wBPOl+JYGJ+G37ZszHfnhphFwj41qPUPxsz4WEic3ZyVpL23rX1qefaGqz0lA7jGUqwg==}
 
@@ -768,15 +796,6 @@ packages:
 
   '@lezer/yaml@1.0.4':
     resolution: {integrity: sha512-2lrrHqxalACEbxIbsjhqGpSW8kWpUKuY6RHgnSAFZa6qK62wvnPxA8hGOwOoDbwHcOFs5M4o27mjGu+P7TvBmw==}
-
-  '@lit-labs/ssr-dom-shim@1.6.0':
-    resolution: {integrity: sha512-VHb0ALPMTlgKjM6yIxxoQNnpKyUKLD04VzeQdsiXkMqkvYlAHxq9glGLmgbb889/1GsohSOAjvQYoiBppXFqrQ==}
-
-  '@lit/context@1.1.6':
-    resolution: {integrity: sha512-M26qDE6UkQbZA2mQ3RjJ3Gzd8TxP+/0obMgE5HfkfLhEEyYE3Bui4A5XHiGPjy0MUGAyxB3QgVuw2ciS0kHn6A==}
-
-  '@lit/reactive-element@2.1.2':
-    resolution: {integrity: sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==}
 
   '@mapbox/node-pre-gyp@2.0.3':
     resolution: {integrity: sha512-uwPAhccfFJlsfCxMYTwOdVfOz3xqyj8xYL3zJj8f0pb30tLohnnFPhLuqp4/qoEz8sNxe4SESZedcBojRefIzg==}
@@ -1399,9 +1418,6 @@ packages:
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
 
-  '@preact/signals-core@1.15.0':
-    resolution: {integrity: sha512-iYhZ8rLdxFjzrBhQol4fKeSgYUJzjVEqeYeIJdT6EbcFSOpbMtA6org/SdJ2mBxVqvRJVdRD67SH+kKGpNTlMg==}
-
   '@protobuf-ts/protoc@2.11.1':
     resolution: {integrity: sha512-mUZJaV0daGO6HUX90o/atzQ6A7bbN2RSuHtdwo8SSF2Qoe3zHwa4IHyCN1evftTeHfLmdz+45qo47sL+5P8nyg==}
     hasBin: true
@@ -1936,9 +1952,6 @@ packages:
 
   '@types/react@19.3.3':
     resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
-
-  '@types/trusted-types@2.0.7':
-    resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
 
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
@@ -3276,11 +3289,6 @@ packages:
     resolution: {integrity: sha512-fF1WnlbTX3gxmLf3gjj8qXnXFVMA1E7UcYQeUhI+FwyvAVE5kxaGqJWBIqBVyyxItIGfo3wU3xRzBJxR6iSG1g==}
     hasBin: true
 
-  jsesc@3.1.0:
-    resolution: {integrity: sha512-/sM3dO2FOzXjKQhJuo0Q173wf2KOo8t4I8vHy6lF9poUp7bKT0/NHE8fPX23PwfhnykfqnC2xRxOnVw5XuGIaA==}
-    engines: {node: '>=6'}
-    hasBin: true
-
   json-schema-to-ts@1.6.4:
     resolution: {integrity: sha512-pR4yQ9DHz6itqswtHCm26mw45FSNfQ9rEQjosaZErhn5J3J2sIViQiz8rDaezjKAhFGpmsoczYVBgGHzFw/stA==}
 
@@ -3438,15 +3446,6 @@ packages:
   lightningcss@1.33.0:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
-
-  lit-element@4.2.2:
-    resolution: {integrity: sha512-aFKhNToWxoyhkNDmWZwEva2SlQia+jfG0fjIWV//YeTaWrVnOxD89dPKfigCUspXFmjzOEUQpOkejH5Ly6sG0w==}
-
-  lit-html@3.3.3:
-    resolution: {integrity: sha512-el8M6jK2o3RXBnrSHX3ZKrsN8zEV63pSExTO1wYJz7QndGYZ8353e2a5PPX+qHe2aGayfnchQmkAojaWAREOIA==}
-
-  lit@3.3.3:
-    resolution: {integrity: sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==}
 
   longest-streak@3.1.0:
     resolution: {integrity: sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g==}
@@ -4055,11 +4054,6 @@ packages:
     resolution: {integrity: sha512-GDhwkLfywWL2s6vEjyhri+eXmfH6j1L7JE27WhqLeYzoh/A3DBaYGEj2H/HFZCn/kMfim73FXxEJTw06WtxQwg==}
     engines: {node: '>= 14.18.0'}
 
-  redos-detector@6.1.4:
-    resolution: {integrity: sha512-lPlka1rEH6kK42gtgokvvxMmpAvyc28DcRjQbGxeP5RJsJWgAduBOdGedVCDPdSyCr4ay/JDxq3nGYsJZyt8tA==}
-    engines: {node: '>=16.0.0'}
-    hasBin: true
-
   regex-recursion@6.0.2:
     resolution: {integrity: sha512-0YCaSCq2VRIebiaUviZNs0cBz1kg5kVS2UKUfNIx8YVs1cN3AV7NTctO5FOKBA+UT2BPJIWZauYHPqJODG50cg==}
 
@@ -4068,10 +4062,6 @@ packages:
 
   regex@6.1.0:
     resolution: {integrity: sha512-6VwtthbV4o/7+OaAF9I5L5V3llLEsoPyq9P1JVXkedTP33c7MfCG0/5NOPcSJn0TzXcG9YUrR0gQSWioew3LDg==}
-
-  regjsparser@0.13.0:
-    resolution: {integrity: sha512-NZQZdC5wOE/H3UT28fVGL+ikOZcEzfMGk/c3iN9UGxzWHMa1op7274oyiUVrAG4B2EuFhus8SvkaYnhvW92p9Q==}
-    hasBin: true
 
   rehype-external-links@3.0.0:
     resolution: {integrity: sha512-yp+e5N9V3C6bwBeAC4n796kc86M4gJCdlVhiMTxIrJG5UHDMh+PJANf9heqORJbt1nrCbDwIlAZKjANIaVBbvw==}
@@ -4637,9 +4627,6 @@ packages:
     resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
     hasBin: true
 
-  validate-color@2.2.4:
-    resolution: {integrity: sha512-Znolz+b6CwW6eBXYld7MFM3O7funcdyRfjKC/X9hqYV/0VcC5LB/L45mff7m3dIn9wdGdNOAQ/fybNuD5P/HDw==}
-
   vary@1.1.2:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
@@ -4922,16 +4909,6 @@ snapshots:
 
   '@46ki75/ikuma-theme@0.0.10': {}
 
-  '@a2ui/web_core@0.14.0':
-    dependencies:
-      '@lit/context': 1.1.6
-      '@preact/signals-core': 1.15.0
-      lit: 3.3.3
-      redos-detector: 6.1.4
-      validate-color: 2.2.4
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
-
   '@ag-ui/client@1.0.5(zod@3.25.76)':
     dependencies:
       '@ag-ui/core': 1.0.5(zod@3.25.76)
@@ -4962,29 +4939,29 @@ snapshots:
       '@protobuf-ts/protoc': 2.11.1
       zod: 3.25.76
 
-  '@ai-sdk/gateway@4.0.163(zod@3.25.76)':
+  '@ai-sdk/gateway@4.0.163(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@3.25.76)
+      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
       '@vercel/oidc': 3.2.0
-      zod: 3.25.76
+      zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.88(zod@3.25.76)':
+  '@ai-sdk/provider-utils@5.0.88(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
       '@standard-schema/spec': 1.1.0
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
-      zod: 3.25.76
+      zod: 4.6.7
 
   '@ai-sdk/provider@4.0.40':
     dependencies:
       json-schema: 0.4.0
 
-  '@ai-sdk/vue@4.0.191(vue@3.5.47(typescript@5.9.3))(zod@3.25.76)':
+  '@ai-sdk/vue@4.0.191(vue@3.5.47(typescript@5.9.3))(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider-utils': 5.0.88(zod@3.25.76)
-      ai: 7.1.1(zod@3.25.76)
+      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
+      ai: 7.1.1(zod@4.6.7)
       swrv: 1.3.0(vue@3.5.47(typescript@5.9.3))
       vue: 3.5.47(typescript@5.9.3)
     transitivePeerDependencies:
@@ -5168,24 +5145,47 @@ snapshots:
       '@edge-runtime/primitives': 4.1.0
     optional: true
 
-  '@elmethis/core@0.26.0(@a2ui/web_core@0.14.0)(stylelint@18.2.0)(zod@3.25.76)':
+  '@elmethis/core@0.26.0(stylelint@18.2.0)(zod@3.25.76)':
     dependencies:
-      '@a2ui/web_core': 0.14.0
       stylelint-config-css-modules: 4.7.0(stylelint@18.2.0)
       stylelint-config-standard: 41.1.0(stylelint@18.2.0)
       stylelint-value-no-unknown-custom-properties: 6.1.1(stylelint@18.2.0)
-      zod: 3.25.76
       zod-to-json-schema: 3.25.2(zod@3.25.76)
     transitivePeerDependencies:
       - stylelint
+      - zod
 
-  '@elmethis/solid@0.12.0(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)':
+  '@elmethis/core@0.26.0(stylelint@18.2.0)(zod@4.6.7)':
+    dependencies:
+      stylelint-config-css-modules: 4.7.0(stylelint@18.2.0)
+      stylelint-config-standard: 41.1.0(stylelint@18.2.0)
+      stylelint-value-no-unknown-custom-properties: 6.1.1(stylelint@18.2.0)
+      zod-to-json-schema: 3.25.2(zod@4.6.7)
+    transitivePeerDependencies:
+      - stylelint
+      - zod
+
+  '@elmethis/json-render@0.3.0(zod@4.6.7)':
+    dependencies:
+      '@json-render/core': 0.24.0(zod@4.6.7)
+      zod: 4.6.7
+
+  '@elmethis/solid-json-render@0.1.0(@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)':
+    dependencies:
+      '@elmethis/json-render': 0.3.0(zod@4.6.7)
+      '@json-render/core': 0.24.0(zod@4.6.7)
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      solid-js: 2.0.5
+      zod: 4.6.7
+    optionalDependencies:
+      '@elmethis/solid': 0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
+
+  '@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)':
     dependencies:
       '@46ki75/ikuma-theme': 0.0.10
-      '@a2ui/web_core': 0.14.0
       '@ag-ui/client': 1.0.5(zod@3.25.76)
       '@ag-ui/core': 1.0.5(zod@3.25.76)
-      '@elmethis/core': 0.26.0(@a2ui/web_core@0.14.0)(stylelint@18.2.0)(zod@3.25.76)
+      '@elmethis/core': 0.26.0(stylelint@18.2.0)(zod@3.25.76)
       '@mdi/js': 7.4.47
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@3.25.76)
       '@solidjs/web': 2.0.5(solid-js@2.0.5)
@@ -5396,6 +5396,10 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  '@json-render/core@0.24.0(zod@4.6.7)':
+    dependencies:
+      zod: 4.6.7
+
   '@lezer/common@1.5.7': {}
 
   '@lezer/css@1.3.9':
@@ -5441,16 +5445,6 @@ snapshots:
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.13
-
-  '@lit-labs/ssr-dom-shim@1.6.0': {}
-
-  '@lit/context@1.1.6':
-    dependencies:
-      '@lit/reactive-element': 2.1.2
-
-  '@lit/reactive-element@2.1.2':
-    dependencies:
-      '@lit-labs/ssr-dom-shim': 1.6.0
 
   '@mapbox/node-pre-gyp@2.0.3(supports-color@10.2.2)':
     dependencies:
@@ -5847,8 +5841,6 @@ snapshots:
 
   '@polka/url@1.0.0-next.29': {}
 
-  '@preact/signals-core@1.15.0': {}
-
   '@protobuf-ts/protoc@2.11.1': {}
 
   '@redocly/ajv@8.11.2':
@@ -5980,9 +5972,9 @@ snapshots:
       picomatch: 4.0.7
     optional: true
 
-  '@scalar/agent-chat@0.12.66(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)(zod@3.25.76)':
+  '@scalar/agent-chat@0.12.66(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/vue': 4.0.191(vue@3.5.47(typescript@5.9.3))(zod@3.25.76)
+      '@ai-sdk/vue': 4.0.191(vue@3.5.47(typescript@5.9.3))(zod@4.6.7)
       '@scalar/api-client': 3.32.0(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)
       '@scalar/components': 0.38.2(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)
       '@scalar/helpers': 0.21.2
@@ -5996,7 +5988,7 @@ snapshots:
       '@scalar/validation': 0.6.9
       '@scalar/workspace-store': 0.80.0(typescript@5.9.3)
       '@vueuse/core': 15.1.0(vue@3.5.47(typescript@5.9.3))
-      ai: 7.1.1(zod@3.25.76)
+      ai: 7.1.1(zod@4.6.7)
       js-base64: 3.9.10
       neverpanic: 0.0.8
       truncate-json: 3.0.1
@@ -6052,10 +6044,10 @@ snapshots:
       - tailwindcss
       - typescript
 
-  '@scalar/api-reference@1.88.0(@oxc-project/types@0.161.0)(esbuild@0.27.0)(lightningcss@1.33.0)(oxc-parser@0.121.0(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0))(rolldown@1.4.0)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))(zod@3.25.76)':
+  '@scalar/api-reference@1.88.0(@oxc-project/types@0.161.0)(esbuild@0.27.0)(lightningcss@1.33.0)(oxc-parser@0.121.0(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0))(rolldown@1.4.0)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))(zod@4.6.7)':
     dependencies:
       '@headlessui/vue': 1.7.23(vue@3.5.47(typescript@5.9.3))
-      '@scalar/agent-chat': 0.12.66(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)(zod@3.25.76)
+      '@scalar/agent-chat': 0.12.66(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)(zod@4.6.7)
       '@scalar/api-client': 3.32.0(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)
       '@scalar/asyncapi-to-markdown': 0.2.22(supports-color@10.2.2)(typescript@5.9.3)
       '@scalar/blocks': 0.13.0(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@5.9.3)
@@ -6599,8 +6591,6 @@ snapshots:
   '@types/react@19.3.3':
     dependencies:
       csstype: 3.2.4
-
-  '@types/trusted-types@2.0.7': {}
 
   '@types/unist@3.0.3': {}
 
@@ -7245,18 +7235,6 @@ snapshots:
     optionalDependencies:
       '@vitest/browser': 5.1.2(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.1.2)
 
-  '@vitest/coverage-v8@5.1.2(vitest@5.1.2)':
-    dependencies:
-      '@bcoe/v8-coverage': 1.0.2
-      '@vitest/istanbul-lib-coverage': 2.1.2
-      '@vitest/istanbul-lib-report': 2.1.2
-      ast-v8-to-istanbul: 1.1.1
-      magicast: 0.5.5
-      obug: 3.0.0
-      std-env: 4.3.0
-      tinyrainbow: 3.2.1
-      vitest: 5.1.2(@edge-runtime/vm@3.2.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))
-
   '@vitest/istanbul-lib-coverage@2.1.2': {}
 
   '@vitest/istanbul-lib-report@2.1.2':
@@ -7423,12 +7401,12 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  ai@7.1.1(zod@3.25.76):
+  ai@7.1.1(zod@4.6.7):
     dependencies:
-      '@ai-sdk/gateway': 4.0.163(zod@3.25.76)
+      '@ai-sdk/gateway': 4.0.163(zod@4.6.7)
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@3.25.76)
-      zod: 3.25.76
+      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
+      zod: 4.6.7
 
   ajv-draft-04@1.0.0(ajv@8.20.0):
     optionalDependencies:
@@ -8318,8 +8296,6 @@ snapshots:
     dependencies:
       argparse: 3.0.4
 
-  jsesc@3.1.0: {}
-
   json-schema-to-ts@1.6.4:
     dependencies:
       '@types/json-schema': 7.0.15
@@ -8443,22 +8419,6 @@ snapshots:
       lightningcss-linux-x64-musl: 1.33.0
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
-
-  lit-element@4.2.2:
-    dependencies:
-      '@lit-labs/ssr-dom-shim': 1.6.0
-      '@lit/reactive-element': 2.1.2
-      lit-html: 3.3.3
-
-  lit-html@3.3.3:
-    dependencies:
-      '@types/trusted-types': 2.0.7
-
-  lit@3.3.3:
-    dependencies:
-      '@lit/reactive-element': 2.1.2
-      lit-element: 4.2.2
-      lit-html: 3.3.3
 
   longest-streak@3.1.0: {}
 
@@ -9324,10 +9284,6 @@ snapshots:
   readdirp@4.1.2:
     optional: true
 
-  redos-detector@6.1.4:
-    dependencies:
-      regjsparser: 0.13.0
-
   regex-recursion@6.0.2:
     dependencies:
       regex-utilities: 2.3.0
@@ -9337,10 +9293,6 @@ snapshots:
   regex@6.1.0:
     dependencies:
       regex-utilities: 2.3.0
-
-  regjsparser@0.13.0:
-    dependencies:
-      jsesc: 3.1.0
 
   rehype-external-links@3.0.0:
     dependencies:
@@ -10019,8 +9971,6 @@ snapshots:
 
   uuid@14.0.3: {}
 
-  validate-color@2.2.4: {}
-
   vary@1.1.2: {}
 
   vercel@68.9.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(supports-color@10.2.2):
@@ -10098,30 +10048,6 @@ snapshots:
       '@vitest/browser-playwright': 5.1.2(playwright@1.65.2)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.1.2)
       '@vitest/coverage-v8': 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       '@vitest/ui': 5.1.2(vitest@5.1.2)
-      happy-dom: 21.0.4
-    transitivePeerDependencies:
-      - msw
-
-  vitest@5.1.2(@edge-runtime/vm@3.2.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1)):
-    dependencies:
-      '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1))
-      chai: 6.3.0
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 1.4.5
-      obug: 3.0.0
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 6.2.5
-      tinyexec: 1.5.1
-      tinyglobby: 0.2.17
-      vite: 8.4.2(@types/node@24.19.5)(esbuild@0.27.0)(tsx@4.21.0)(yaml@2.9.1)
-      why-is-node-running: 3.2.1
-    optionalDependencies:
-      '@edge-runtime/vm': 3.2.0
-      '@types/node': 24.19.5
-      '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
       happy-dom: 21.0.4
     transitivePeerDependencies:
       - msw
@@ -10243,6 +10169,10 @@ snapshots:
   zod-to-json-schema@3.25.2(zod@3.25.76):
     dependencies:
       zod: 3.25.76
+
+  zod-to-json-schema@3.25.2(zod@4.6.7):
+    dependencies:
+      zod: 4.6.7
 
   zod@3.25.76: {}
 

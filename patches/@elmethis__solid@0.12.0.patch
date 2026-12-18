@@ -1,0 +1,68 @@
+diff --git a/lib-solid/components/code/elm-code-block.jsx b/lib-solid/components/code/elm-code-block.jsx
+index a55689e0b9ad84daf5c1b1e85cbfe7df55e22519e9a3cfee4e64ca1b4f36ea92..1864e6f4846d610e8522e03653f2b32b48947b9486074c58bb1d182a778c58b4 100644
+--- a/lib-solid/components/code/elm-code-block.jsx
++++ b/lib-solid/components/code/elm-code-block.jsx
+@@ -2,7 +2,8 @@ import {} from "@solidjs/web";
+ import { omit } from "solid-js";
+ import { clsx } from "clsx";
+ import { ElmCopyIcon } from "../icon/elm-copy-icon";
+-import { ElmLanguageIcon } from "../icon/elm-language-icon";
++import { mdiCodeTags } from "@mdi/js";
++import { ElmMdiIcon } from "../icon/elm-mdi-icon";
+ import { ElmInlineText } from "../typography/elm-inline-text";
+ import { ElmShikiHighlighter } from "./elm-shiki-highlighter";
+ import styles from "./elm-code-block.module.css";
+@@ -10,5 +11,5 @@ export const ElmCodeBlock = (props) => {
+     const rest = omit(props, "class", "children", "code", "language", "caption");
+     return (<figure {...rest} class={clsx(styles["elm-code-block"], props.class)}>
+       <span class={styles["language-icon"]}>
+-        <ElmLanguageIcon language={props.language ?? "txt"}/>
++        <ElmMdiIcon path={mdiCodeTags}/>
+       </span>
+diff --git a/lib-solid/exports.js b/lib-solid/exports.js
+index fc4eb1aec860bc1a095af06273e2337af678397974ad4fced6ccf95d16cad7b4..0190ed3f66db127867a5eb18793c708ab206d94a1b0c4f07295f430bb61cde90 100644
+--- a/lib-solid/exports.js
++++ b/lib-solid/exports.js
+@@ -9,7 +9,6 @@ export { ElmValidation, } from "./components/form/elm-validation.jsx";
+ export { ElmCopyIcon, } from "./components/icon/elm-copy-icon.jsx";
+ export { ElmDotLoadingIcon, } from "./components/icon/elm-dot-loading-icon.jsx";
+ export { ElmInlineIcon, } from "./components/icon/elm-inline-icon.jsx";
+-export { ElmLanguageIcon, } from "./components/icon/elm-language-icon.jsx";
+ export { ElmMdiIcon, } from "./components/icon/elm-mdi-icon.jsx";
+ export { ElmSquareLoadingIcon, } from "./components/icon/elm-square-loading-icon.jsx";
+ export { ElmToggleTheme, } from "./components/icon/elm-toggle-theme.jsx";
+@@ -59,10 +58,4 @@ export { ElmTextArea, } from "./components/form/elm-text-area.jsx";
+ export { ElmTextField, } from "./components/form/elm-text-field.jsx";
+ export { ElmAudioPlayer, } from "./components/media/elm-audio-player.jsx";
+ export { useWordle, } from "./components/others/use-wordle.jsx";
+-export { A2uiSurface, ElmA2ui, } from "./components/a2ui/elm-a2ui.jsx";
+-export { A2uiCatalogContext, A2uiSurfaceContext, ComponentHost, ROOT_COMPONENT_ID, } from "./components/a2ui/component-host.jsx";
+-export { CatalogRenderer, defineRenderer, } from "./components/a2ui/catalog/catalog.js";
+-export { basicCatalog } from "./components/a2ui/catalog/basic-catalog.jsx";
+-export { notionBlockCatalog, notionBlockComponents, notionBlockFunctions, } from "./components/a2ui/catalog/notion-block-catalog.jsx";
+-export { ElmAgUiAgent, ElmAgUiInput, ElmAgUiPromptPicker, ElmAgUiMessageRenderer, ElmAgUiToolExecution, ElmAgUiStatus, ElmAgUiInputContent, useAgent, useMcpTools, useMcpPrompts, defineTool, defineJsonSchemaTool, } from "./components/ag-ui-client/index.js";
+ //# sourceMappingURL=exports.js.map
+\ No newline at end of file
+diff --git a/lib-types/exports.d.ts b/lib-types/exports.d.ts
+index ce18d7b4397cbfb8647923f96dd628a930668ba949c1bd8e50dea159960c465e..21b45407335f25ca35b263d4b2ad88494593a2ac546c38e8ea1b683175d465be 100644
+--- a/lib-types/exports.d.ts
++++ b/lib-types/exports.d.ts
+@@ -9,7 +9,6 @@ export { ElmValidation, type ElmValidationProps, } from "./components/form/elm-v
+ export { ElmCopyIcon, type ElmCopyIconProps, } from "./components/icon/elm-copy-icon.jsx";
+ export { ElmDotLoadingIcon, type ElmDotLoadingIconProps, } from "./components/icon/elm-dot-loading-icon.jsx";
+ export { ElmInlineIcon, type ElmInlineIconProps, } from "./components/icon/elm-inline-icon.jsx";
+-export { ElmLanguageIcon, type ElmLanguageIconProps, } from "./components/icon/elm-language-icon.jsx";
+ export { ElmMdiIcon, type ElmMdiIconProps, } from "./components/icon/elm-mdi-icon.jsx";
+ export { ElmSquareLoadingIcon, type ElmSquareLoadingIconProps, } from "./components/icon/elm-square-loading-icon.jsx";
+ export { ElmToggleTheme, type ElmToggleThemeProps, } from "./components/icon/elm-toggle-theme.jsx";
+@@ -59,10 +58,4 @@ export { ElmTextArea, type ElmTextAreaProps, } from "./components/form/elm-text-
+ export { ElmTextField, type ElmTextFieldProps, } from "./components/form/elm-text-field.jsx";
+ export { ElmAudioPlayer, type ElmAudioPlayerProps, } from "./components/media/elm-audio-player.jsx";
+ export { useWordle, type GameStatus, type LetterResult, type LetterStatus, type UseWordleOptions, } from "./components/others/use-wordle.jsx";
+-export { A2uiSurface, ElmA2ui, type A2uiSurfaceProps, type ElmA2uiProps, } from "./components/a2ui/elm-a2ui.jsx";
+-export { A2uiCatalogContext, A2uiSurfaceContext, ComponentHost, ROOT_COMPONENT_ID, type ComponentHostProps, } from "./components/a2ui/component-host.jsx";
+-export { CatalogRenderer, defineRenderer, type ChildRef, type RenderArgs, type RenderFn, type RendererEntry, type SolidRendererEntry, } from "./components/a2ui/catalog/catalog.js";
+-export { basicCatalog } from "./components/a2ui/catalog/basic-catalog.jsx";
+-export { notionBlockCatalog, notionBlockComponents, notionBlockFunctions, } from "./components/a2ui/catalog/notion-block-catalog.jsx";
+-export { ElmAgUiAgent, type ElmAgUiAgentProps, ElmAgUiInput, type ElmAgUiInputProps, ElmAgUiPromptPicker, type ElmAgUiPromptPickerProps, type ElmAgUiPromptDescriptor, type ElmAgUiPromptArgument, ElmAgUiMessageRenderer, type ElmAgUiMessageRendererProps, ElmAgUiToolExecution, type ElmAgUiToolExecutionProps, ElmAgUiStatus, type ElmAgUiStatusProps, ElmAgUiInputContent, type ElmAgUiInputContentImageProps, useAgent, type AgentContext, type AgentState, type UseAgentOptions, useMcpTools, type UseMcpToolsOptions, type UseMcpToolsReturn, useMcpPrompts, type UseMcpPromptsOptions, type UseMcpPromptsReturn, type AnnotatedMcpPromptDescriptor, type McpClientHandle, type McpPromptArgument, type McpPromptContent, type McpPromptDescriptor, type McpPromptMessage, type McpPromptResult, type McpServerConfig, type McpServerStatus, type McpToolDescriptor, defineTool, defineJsonSchemaTool, type AnyToolDef, type JsonSchemaToolDef, type ToolDef, type ToolParameters, type ToolRegistry, } from "./components/ag-ui-client/index.js";
+ //# sourceMappingURL=exports.d.ts.map

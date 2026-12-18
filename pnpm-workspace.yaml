@@ -1,8 +1,22 @@
 packages:
   - packages/*
 
+# Remove these exclusions and the patch when Elmethis splits out its legacy
+# catalog. The Solid patch also uses the generic code icon because the language
+# icon imports Core's entire catalog.
+overrides:
+  "@elmethis/solid@0.12.0>@a2ui/web_core": "-"
+  "@elmethis/core@0.26.0>@a2ui/web_core": "-"
+  # Only the excluded Core catalog needs Zod 3. JSON Render requires Zod 4.
+  "@elmethis/core@0.26.0>zod": "-"
+
 verifyDepsBeforeRun: false
 allowBuilds:
   esbuild: false
   lefthook: false
   vue-demi: false
+patchedDependencies:
+  "@elmethis/solid@0.12.0": patches/@elmethis__solid@0.12.0.patch
+# Test-only renderer, verified against the Elmethis build. Remove after 2026-12-19 UTC.
+minimumReleaseAgeExclude:
+  - "@elmethis/solid-json-render@0.1.0"

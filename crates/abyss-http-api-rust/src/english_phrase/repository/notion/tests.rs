@@ -10,7 +10,8 @@ fn page(id: &str) -> Value {
         "properties": {
             "Title": {"type": "title", "title": [{"plain_text":"  My "}, {"plain_text":"phrase "}]},
             "Text": {"type":"rich_text", "id":"a%2Fb", "rich_text":[
-                {"type":"text", "plain_text":"  It’s "}, {"type":"text", "plain_text":"here.\n"}
+                {"type":"text", "text":{"content":"  It’s "}, "plain_text":"  It’s "},
+                {"type":"text", "text":{"content":"here.\n"}, "plain_text":"here.\n"}
             ]}
         }
     })

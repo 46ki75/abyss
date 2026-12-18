@@ -1,0 +1,36 @@
+{
+  "root": "root",
+  "elements": {
+    "root": { "type": "Column", "props": {}, "children": ["math"] },
+    "math": {
+      "type": "Row",
+      "props": {},
+      "children": [
+        "math::Text/0/paragraph",
+        "math::Text/2",
+        "math::Text/3/paragraph"
+      ]
+    },
+    "math::Text/0/paragraph": {
+      "type": "Paragraph",
+      "props": {},
+      "children": ["math::Text/0", "math::Text/1"]
+    },
+    "math::Text/3/paragraph": {
+      "type": "Paragraph",
+      "props": {},
+      "children": ["math::Text/3", "math::Text/4"]
+    },
+    "math::Text/0": { "type": "RichText", "props": { "text": "Un" } },
+    "math::Text/1": {
+      "type": "RichText",
+      "props": { "text": "known ", "decoration": ["bold"] }
+    },
+    "math::Text/2": { "type": "Katex", "props": { "expression": "x^2" } },
+    "math::Text/3": {
+      "type": "LinkText",
+      "props": { "text": " here", "href": "/notes" }
+    },
+    "math::Text/4": { "type": "RichText", "props": { "text": "." } }
+  }
+}
