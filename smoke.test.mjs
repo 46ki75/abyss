@@ -33,21 +33,24 @@ test("the API reference serves one same-origin contract for both services", asyn
     "rust/health",
     "rust/readyz",
     "rust/bookmark",
+    "rust/english-phrase",
   ]) {
     assert.ok(document.paths[`/api/${path}`]?.get, `Missing GET /api/${path}`);
   }
 });
 
-test("the Rust bookmark route allows reads without querying Notion during smoke tests", async () => {
-  const response = await fetch(`${origin}/api/rust/bookmark`, {
-    method: "OPTIONS",
+for (const collection of ["bookmark", "english-phrase"]) {
+  test(`the Rust ${collection} route allows reads without querying Notion during smoke tests`, async () => {
+    const response = await fetch(`${origin}/api/rust/${collection}`, {
+      method: "OPTIONS",
+    });
+    assert.equal(response.status, 405);
+    assert.deepEqual(response.headers.get("allow")?.split(/,\s*/).sort(), [
+      "GET",
+      "HEAD",
+    ]);
   });
-  assert.equal(response.status, 405);
-  assert.deepEqual(response.headers.get("allow")?.split(/,\s*/).sort(), [
-    "GET",
-    "HEAD",
-  ]);
-});
+}
 
 for (const service of ["node", "rust"]) {
   test(`${service} is ready to accept traffic`, async () => {

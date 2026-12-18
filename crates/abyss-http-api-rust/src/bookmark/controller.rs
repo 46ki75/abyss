@@ -1,18 +1,14 @@
 use std::sync::Arc;
 
-use axum::{
-    Json,
-    extract::State,
-    http::{StatusCode, header},
-    response::IntoResponse,
-};
+use axum::{extract::State, response::IntoResponse};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
     repository::{Bookmark, BookmarkRepository},
-    use_case::{ListBookmarksUseCase, ListBookmarksUseCaseOutput},
+    use_case::ListBookmarksUseCase,
 };
+use crate::collection::{ErrorResponse, INTERNAL_ERROR, private_list};
 
 #[derive(Serialize, ToSchema)]
 struct BookmarkResponse {
@@ -37,15 +33,6 @@ struct TagResponse {
     #[schema(pattern = "^#[0-9a-fA-F]{6}$")]
     color: &'static str,
 }
-
-#[derive(Serialize, ToSchema)]
-struct ErrorResponse {
-    error: &'static str,
-}
-
-const INTERNAL_ERROR: ErrorResponse = ErrorResponse {
-    error: "Internal Server Error",
-};
 
 impl From<Bookmark> for BookmarkResponse {
     fn from(bookmark: Bookmark) -> Self {
@@ -91,17 +78,5 @@ impl From<Bookmark> for BookmarkResponse {
 pub(super) async fn list_bookmarks<R: BookmarkRepository>(
     State(use_case): State<Arc<ListBookmarksUseCase<R>>>,
 ) -> impl IntoResponse {
-    let response = match use_case.execute().await {
-        ListBookmarksUseCaseOutput::Available(bookmarks) => Json(
-            bookmarks
-                .into_iter()
-                .map(BookmarkResponse::from)
-                .collect::<Vec<_>>(),
-        )
-        .into_response(),
-        ListBookmarksUseCaseOutput::Unavailable => {
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(INTERNAL_ERROR)).into_response()
-        }
-    };
-    ([(header::CACHE_CONTROL, "private, no-store")], response)
+    private_list(use_case.execute().await, BookmarkResponse::from)
 }

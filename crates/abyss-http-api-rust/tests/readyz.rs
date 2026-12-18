@@ -9,7 +9,7 @@ use std::{
 
 use abyss_http_api_rust::{app, health::HealthRepository, logging};
 use axum::http::{StatusCode, header::CONTENT_TYPE};
-use common::{StubBookmarkRepository, TestResult, request};
+use common::{StubBookmarkRepository, StubEnglishPhraseRepository, TestResult, request};
 use serde_json::{Value, json};
 
 enum StubHealthRepository {
@@ -32,7 +32,16 @@ async fn get_json(
     repository: impl HealthRepository,
     path: &str,
 ) -> TestResult<(StatusCode, Value)> {
-    let response = request(app(repository, StubBookmarkRepository(None)), "GET", path).await?;
+    let response = request(
+        app(
+            repository,
+            StubBookmarkRepository(None),
+            StubEnglishPhraseRepository(None),
+        ),
+        "GET",
+        path,
+    )
+    .await?;
     assert_eq!(
         response
             .headers()
@@ -101,6 +110,7 @@ async fn logs_each_response_without_request_or_dependency_secrets() -> TestResul
             app(
                 StubHealthRepository::Unavailable,
                 StubBookmarkRepository(None),
+                StubEnglishPhraseRepository(None),
             ),
             method,
             &format!("{path}?key=private-query"),
