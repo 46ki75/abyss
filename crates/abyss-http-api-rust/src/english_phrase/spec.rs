@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
-use nia::{ColorPreset, RichText, convert_rich_texts_with_preset, elmethis::Component};
+use nia::{RichText, convert_rich_texts, elmethis::Component};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use schema::PhraseElement;
 
 /// Flat JSON Render spec for the Elmethis block catalog.
+/// Import `@elmethis/core/tokens.css` from version 0.27.0 or later for Notion text and highlight colors.
 #[derive(Serialize, ToSchema)]
 pub(super) struct PhraseSpec {
     root: &'static str,
@@ -39,9 +40,7 @@ impl PhraseSpec {
         };
         let mut blocks = Vec::new();
         let mut inline = Vec::new();
-        // Keep phrase colors usable without an Elmethis token stylesheet.
-        let runs = convert_rich_texts_with_preset(fragments, ColorPreset::CssNames);
-        for (index, component) in runs.into_iter().enumerate() {
+        for (index, component) in convert_rich_texts(fragments).into_iter().enumerate() {
             let key = format!("{page}::{property}/{index}");
             // Katex renders a <div> that closes a <p>. Only blocks belong directly
             // in a Row: its flex gap would otherwise separate runs inside a word.
