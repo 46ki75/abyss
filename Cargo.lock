@@ -17,6 +17,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "hyper-util",
+ "nia",
  "reqwest",
  "serde",
  "serde_json",
@@ -254,6 +255,12 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+
+[[package]]
+name = "heck"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "http"
@@ -577,6 +584,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "nia"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3f170044b5b7a68c09bfbe772ac359eec7af732d16be703899566e70d79ce3c"
+dependencies = [
+ "heck",
+ "http",
+ "parsec-url",
+ "percent-encoding",
+ "proc-macro2",
+ "quote",
+ "regex-lite",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -635,6 +660,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "parsec-url"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "446a1ec662e72ccf125e87fb3e941b53362086faf54baa7ded05e2cc800864a5"
+
+[[package]]
 name = "pastey"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -690,6 +721,12 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "regex-lite"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
 
 [[package]]
 name = "reqwest"

@@ -5,8 +5,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
-    EnglishPhrase, EnglishPhraseRepository, rich_text::PhraseSurface,
-    use_case::ListEnglishPhrasesUseCase,
+    EnglishPhrase, EnglishPhraseRepository, spec::PhraseSpec, use_case::ListEnglishPhrasesUseCase,
 };
 use crate::collection::{ErrorResponse, INTERNAL_ERROR, private_list};
 
@@ -19,8 +18,7 @@ struct EnglishPhraseResponse {
     /// Audio URL, if present. Fetch the list again to refresh expiring Notion file URLs.
     #[schema(required = true, format = "uri")]
     tts: Option<String>,
-    /// A2UI v0.9 representation of the same phrase.
-    surface: PhraseSurface,
+    spec: PhraseSpec,
     /// Original Notion page URL.
     #[schema(format = "uri")]
     url: String,
@@ -33,13 +31,13 @@ impl From<EnglishPhrase> for EnglishPhraseResponse {
             .iter()
             .map(|item| item.plain_text.as_str())
             .collect();
-        let surface = PhraseSurface::new(&phrase.id, &phrase.text_property_id, phrase.text);
+        let spec = PhraseSpec::new(&phrase.id, &phrase.text_property_id, &phrase.text);
         Self {
             id: phrase.id,
             description: phrase.description,
             text,
             tts: phrase.tts,
-            surface,
+            spec,
             url: phrase.url,
         }
     }

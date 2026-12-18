@@ -20,7 +20,7 @@ pub struct EnglishPhrase {
     pub id: String,
     /// Plain text of the page title.
     pub description: String,
-    /// Stable property ID used to address individual fragments in the surface.
+    /// Stable property ID used in the JSON Render element keys.
     pub text_property_id: String,
     /// Ordered fragments of the phrase, including formatting.
     pub text: Vec<RichText>,

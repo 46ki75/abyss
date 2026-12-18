@@ -19,6 +19,7 @@
     "solid-js": "2.0.5"
   },
   "devDependencies": {
+    "@elmethis/solid-json-render": "0.1.0",
     "@scalar/openapi-parser": "0.29.35",
     "@solidjs/testing-library": "1.0.0-rc.2",
     "@solidjs/vite-plugin": "3.0.1",

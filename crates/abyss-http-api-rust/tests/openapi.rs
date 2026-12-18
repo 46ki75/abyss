@@ -84,7 +84,7 @@ fn english_phrases_include_formatted_text_and_nullable_audio() -> TestResult {
     let required = phrase["required"]
         .as_array()
         .ok_or("missing required fields")?;
-    for field in ["id", "description", "text", "tts", "surface", "url"] {
+    for field in ["id", "description", "text", "tts", "spec", "url"] {
         assert!(
             required.contains(&json!(field)),
             "{field} should be required"
@@ -95,14 +95,57 @@ fn english_phrases_include_formatted_text_and_nullable_audio() -> TestResult {
         json!(["string", "null"])
     );
     assert_eq!(
-        phrase["properties"]["surface"]["$ref"],
-        "#/components/schemas/PhraseSurface"
+        phrase["properties"]["spec"]["$ref"],
+        "#/components/schemas/PhraseSpec"
     );
-    let components = &schemas["PhraseSurface"]["properties"]["components"];
+    assert!(phrase["properties"].get("surface").is_none());
+    let properties = &schemas["PhraseSpec"]["properties"];
+    assert_eq!(properties["root"]["type"], "string");
     assert_eq!(
-        components["additionalProperties"]["$ref"],
-        "#/components/schemas/PhraseComponent"
+        properties["elements"]["additionalProperties"]["$ref"],
+        "#/components/schemas/PhraseElement"
     );
+    Ok(())
+}
+
+#[test]
+fn phrase_elements_require_their_own_props_or_children() -> TestResult {
+    let (_, api) = offline_app();
+    let spec = serde_json::to_value(api)?;
+    let variants = spec["components"]["schemas"]["PhraseElement"]["oneOf"]
+        .as_array()
+        .ok_or("expected a discriminated element union")?;
+    assert_eq!(variants.len(), 7);
+    for (name, fields) in [
+        ("Column", &[][..]),
+        ("Paragraph", &[]),
+        ("Row", &[]),
+        ("RichText", &["text"]),
+        ("LinkText", &["text", "href"]),
+        ("Icon", &["src", "alt"]),
+        ("Katex", &["expression"]),
+    ] {
+        let variant = variants
+            .iter()
+            .find(|variant| variant["properties"]["type"]["enum"] == json!([name]))
+            .ok_or_else(|| format!("missing {name} schema"))?;
+        let properties = &variant["properties"];
+        let required = variant["required"]
+            .as_array()
+            .ok_or("missing required fields")?;
+        assert!(required.contains(&json!("type")) && required.contains(&json!("props")));
+        if fields.is_empty() {
+            assert!(required.contains(&json!("children")));
+            assert_eq!(properties["children"]["items"]["type"], "string");
+        } else {
+            assert!(properties.get("children").is_none());
+            let props = &properties["props"];
+            assert_eq!(props["required"], json!(fields));
+            for field in fields {
+                assert_eq!(props["properties"][field]["type"], "string");
+            }
+        }
+    }
     Ok(())
 }
 
