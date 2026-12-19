@@ -32,13 +32,4 @@ pub struct Bookmark {
     pub notion_url: String,
 }
 
-/// A bookmark category in the source collection.
-#[derive(Clone, serde::Deserialize)]
-pub struct BookmarkTag {
-    /// Select option ID.
-    pub id: String,
-    /// Category label.
-    pub name: String,
-    /// Notion color name.
-    pub color: String,
-}
+pub use crate::collection::Tag as BookmarkTag;

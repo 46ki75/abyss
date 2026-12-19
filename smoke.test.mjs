@@ -47,8 +47,30 @@ test("the API reference serves one same-origin contract for both services", asyn
     "rust/readyz",
     "rust/bookmark",
     "rust/english-phrase",
+    "rust/anki",
+    "rust/anki/{page_id}",
+    "rust/anki/{page_id}/blocks",
   ]) {
     assert.ok(document.paths[`/api/${path}`]?.get, `Missing GET /api/${path}`);
+  }
+});
+
+test("Anki routes expose the expected methods without accessing Notion", async () => {
+  const card = "/00000000-0000-0000-0000-000000000001";
+  for (const [suffix, methods] of [
+    ["", ["GET", "HEAD", "POST"]],
+    [card, ["GET", "HEAD", "PATCH"]],
+    [`${card}/blocks`, ["GET", "HEAD"]],
+    [`${card}/reviews`, ["POST"]],
+  ]) {
+    const response = await fetch(`${origin}/api/rust/anki${suffix}`, {
+      method: "OPTIONS",
+    });
+    assert.equal(response.status, 405);
+    assert.deepEqual(
+      response.headers.get("allow")?.split(/,\s*/).sort(),
+      methods,
+    );
   }
 });
 

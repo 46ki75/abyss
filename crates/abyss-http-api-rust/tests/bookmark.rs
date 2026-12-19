@@ -38,6 +38,7 @@ async fn returns_bookmarks_in_order_with_the_original_palette() -> TestResult {
         DefaultHealthRepository,
         StubBookmarkRepository(Some(vec![bookmark, second])),
         StubEnglishPhraseRepository(None),
+        common::offline_anki(),
     );
     let response = request(router, "GET", "/api/rust/bookmark").await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -69,6 +70,7 @@ async fn empty_source_returns_an_empty_list() -> TestResult {
         DefaultHealthRepository,
         StubBookmarkRepository(Some(vec![])),
         StubEnglishPhraseRepository(None),
+        common::offline_anki(),
     );
     let response = request(router, "GET", "/api/rust/bookmark").await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -82,6 +84,7 @@ async fn hides_dependency_errors_and_does_not_accept_writes() -> TestResult {
         DefaultHealthRepository,
         StubBookmarkRepository(None),
         StubEnglishPhraseRepository(None),
+        common::offline_anki(),
     );
     let response = request(router.clone(), "GET", "/api/rust/bookmark").await?;
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);

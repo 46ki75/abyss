@@ -1,0 +1,139 @@
+{
+  "front": {
+    "root": "root",
+    "elements": {
+      "root": {
+        "type": "Column",
+        "props": {},
+        "children": ["question", "hint"]
+      },
+      "question": {
+        "type": "Row",
+        "props": {},
+        "children": [":2", ":3", ":5"]
+      },
+      ":2": { "type": "Paragraph", "props": {}, "children": [":0", ":1"] },
+      ":0": { "type": "RichText", "props": { "text": "Find " } },
+      ":1": {
+        "type": "RichText",
+        "props": { "text": "x", "decoration": ["bold"] }
+      },
+      ":3": { "type": "Katex", "props": { "expression": "x^2=4" } },
+      ":5": { "type": "Paragraph", "props": {}, "children": [":4"] },
+      ":4": {
+        "type": "LinkText",
+        "props": { "text": " Details", "href": "/notes" }
+      },
+      "hint": {
+        "type": "Toggle",
+        "props": {},
+        "children": ["clue"],
+        "slots": { "summary": [":10"] }
+      },
+      ":10": { "type": "Heading", "props": { "level": 3 }, "children": [":9"] },
+      ":9": { "type": "RichText", "props": { "text": "Hint" } },
+      "clue": { "type": "Paragraph", "props": {}, "children": [":7"] },
+      ":7": { "type": "RichText", "props": { "text": "Take the square root." } }
+    }
+  },
+  "back": {
+    "root": "root",
+    "elements": {
+      "root": {
+        "type": "Column",
+        "props": {},
+        "children": ["solutions", "reveal"]
+      },
+      "solutions": {
+        "type": "Heading",
+        "props": { "level": 2 },
+        "children": [":0"]
+      },
+      ":0": { "type": "RichText", "props": { "text": "Solutions" } },
+      "reveal": {
+        "type": "Toggle",
+        "props": {},
+        "children": [":6"],
+        "slots": { "summary": [":7"] }
+      },
+      ":7": { "type": "RichText", "props": { "text": "Show roots" } },
+      ":6": {
+        "type": "List",
+        "props": { "style": "ordered" },
+        "children": ["positive", "negative"]
+      },
+      "positive": { "type": "ListItem", "props": {}, "children": [":2"] },
+      ":2": { "type": "RichText", "props": { "text": "x = 2" } },
+      "negative": { "type": "ListItem", "props": {}, "children": [":4"] },
+      ":4": { "type": "RichText", "props": { "text": "x = -2" } }
+    }
+  },
+  "explanation": {
+    "root": "root",
+    "elements": {
+      "root": {
+        "type": "Column",
+        "props": {},
+        "children": ["reason", "check", "values", "tabs"]
+      },
+      "reason": { "type": "BlockQuote", "props": {}, "children": [":0"] },
+      ":0": { "type": "RichText", "props": { "text": "Square each value." } },
+      "check": {
+        "type": "CodeBlock",
+        "props": { "caption": "Check", "code": "2 * 2 = 4", "language": "text" }
+      },
+      "values": {
+        "type": "Table",
+        "props": { "hasColumnHeader": true },
+        "children": ["values-row"],
+        "slots": { "header": ["labels"] }
+      },
+      "labels": { "type": "TableRow", "props": {}, "children": [":4", ":6"] },
+      ":4": { "type": "TableCell", "props": {}, "children": [":3"] },
+      ":3": { "type": "RichText", "props": { "text": "Root" } },
+      ":6": { "type": "TableCell", "props": {}, "children": [":5"] },
+      ":5": { "type": "RichText", "props": { "text": "Square" } },
+      "values-row": {
+        "type": "TableRow",
+        "props": {},
+        "children": [":9", ":11"]
+      },
+      ":9": { "type": "TableCell", "props": {}, "children": [":8"] },
+      ":8": { "type": "RichText", "props": { "text": "2" } },
+      ":11": { "type": "TableCell", "props": {}, "children": [":10"] },
+      ":10": { "type": "RichText", "props": { "text": "4" } },
+      "tabs": {
+        "type": "ContentTabs",
+        "props": {},
+        "children": ["one", "two"],
+        "slots": { "labels": [":15", ":20"] }
+      },
+      ":14": { "type": "RichText", "props": { "text": "Question" } },
+      ":15": {
+        "type": "ContentTabLabel",
+        "props": { "value": "0" },
+        "children": [":14"]
+      },
+      ":16": { "type": "RichText", "props": { "text": "Check the sign." } },
+      "prompt": { "type": "Paragraph", "props": {}, "children": [":16"] },
+      "one": {
+        "type": "ContentTab",
+        "props": { "value": "0" },
+        "children": ["prompt"]
+      },
+      ":19": { "type": "RichText", "props": { "text": "Answer" } },
+      ":20": {
+        "type": "ContentTabLabel",
+        "props": { "value": "1" },
+        "children": [":19"]
+      },
+      ":21": { "type": "RichText", "props": { "text": "Both are positive." } },
+      "answer": { "type": "Paragraph", "props": {}, "children": [":21"] },
+      "two": {
+        "type": "ContentTab",
+        "props": { "value": "1" },
+        "children": ["answer"]
+      }
+    }
+  }
+}

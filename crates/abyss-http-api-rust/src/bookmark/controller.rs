@@ -8,7 +8,7 @@ use super::{
     repository::{Bookmark, BookmarkRepository},
     use_case::ListBookmarksUseCase,
 };
-use crate::collection::{ErrorResponse, INTERNAL_ERROR, private_list};
+use crate::collection::{ErrorResponse, INTERNAL_ERROR, TagResponse, private_list};
 
 #[derive(Serialize, ToSchema)]
 struct BookmarkResponse {
@@ -26,14 +26,6 @@ struct BookmarkResponse {
     notion_url: String,
 }
 
-#[derive(Serialize, ToSchema)]
-struct TagResponse {
-    id: String,
-    name: String,
-    #[schema(pattern = "^#[0-9a-fA-F]{6}$")]
-    color: &'static str,
-}
-
 impl From<Bookmark> for BookmarkResponse {
     fn from(bookmark: Bookmark) -> Self {
         Self {
@@ -41,22 +33,7 @@ impl From<Bookmark> for BookmarkResponse {
             name: bookmark.name,
             url: bookmark.url,
             favicon: bookmark.favicon,
-            tag: bookmark.tag.map(|tag| TagResponse {
-                id: tag.id,
-                name: tag.name,
-                // Preserve the original bookmark palette, including the shared gray/green value.
-                color: match tag.color.as_str() {
-                    "blue" => "#6987b8",
-                    "brown" => "#a17c5b",
-                    "gray" | "green" => "#59b57c",
-                    "orange" => "#d48b70",
-                    "pink" => "#c9699e",
-                    "purple" => "#9771bd",
-                    "red" => "#c56565",
-                    "yellow" => "#cdb57b",
-                    _ => "#868e9c",
-                },
-            }),
+            tag: bookmark.tag.map(Into::into),
             nsfw: bookmark.nsfw,
             favorite: bookmark.favorite,
             notion_url: bookmark.notion_url,

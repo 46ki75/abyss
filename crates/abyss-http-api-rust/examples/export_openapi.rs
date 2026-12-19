@@ -3,6 +3,7 @@
 use std::{convert::Infallible, fs, path::Path};
 
 use abyss_http_api_rust::{
+    anki::NotionAnkiRepository,
     app_with_openapi,
     bookmark::{Bookmark, BookmarkRepository},
     english_phrase::{EnglishPhrase, EnglishPhraseRepository},
@@ -28,7 +29,12 @@ impl EnglishPhraseRepository for Offline {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let (_, spec) = app_with_openapi(DefaultHealthRepository, Offline, Offline);
+    let (_, spec) = app_with_openapi(
+        DefaultHealthRepository,
+        Offline,
+        Offline,
+        NotionAnkiRepository::new(None, None)?,
+    );
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("openapi.json");
     fs::write(path, format!("{}\n", spec.to_pretty_json()?))?;
     Ok(())
