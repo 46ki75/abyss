@@ -457,6 +457,29 @@ test("a wide tab equation can be panned by keyboard without overlapping the next
   await expect.poll(() => bar.tabIndex).toBe(-1);
 });
 
+test("the last number of a long sum cannot spill onto the next tab", async () => {
+  await page.viewport(320, 568);
+  const expression = Array.from({ length: 25 }, (_, i) => i + 1).join("+");
+  const view = renderBlocks({
+    ...tabs,
+    elements: {
+      ...tabs.elements,
+      prompt: { type: "Katex", props: { expression } },
+    },
+  });
+  const [first, second] = view.getAllByRole("tab");
+  first.focus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(document.activeElement === second).toBe(true);
+  // MathML glyphs can extend past the math element's own layout box.
+  const numbers = view.container.querySelectorAll("math mn");
+  const number = numbers[numbers.length - 1];
+  expect(number.textContent).toBe("25");
+  expect(number.getBoundingClientRect().right).toBeLessThanOrEqual(
+    second.getBoundingClientRect().left,
+  );
+});
+
 test.each([320, 1024])(
   "keyboard navigation exposes the whole rich tab label at %i px",
   async (width) => {

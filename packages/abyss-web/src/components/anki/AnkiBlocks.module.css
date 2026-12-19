@@ -239,6 +239,11 @@
       min-width: min-content;
     }
 
+    /* MathML can paint operator spacing beyond its min-content width. */
+    math {
+      width: max-content;
+    }
+
     &,
     > span {
       white-space: pre-wrap;
