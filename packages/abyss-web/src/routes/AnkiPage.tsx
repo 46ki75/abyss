@@ -203,7 +203,14 @@ export function AnkiPage() {
   createEffect(
     () => view().uncertain,
     (failed, previous) => {
-      if (failed && failed !== previous) showResult(warning, "nearest");
+      if (!failed || failed === previous) return;
+      // The page is inert behind the image dialog. Let it restore focus
+      // before moving to the warning, without scrolling behind the modal.
+      const dialog = page.querySelector("dialog[open]");
+      const reveal = () => showResult(warning, "nearest");
+      if (!dialog) return reveal();
+      dialog.addEventListener("close", reveal, { once: true });
+      return () => dialog.removeEventListener("close", reveal);
     },
   );
 

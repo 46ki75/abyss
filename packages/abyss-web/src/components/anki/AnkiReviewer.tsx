@@ -79,6 +79,7 @@ export function AnkiReviewer(props: {
         'dialog[open], [aria-modal="true"]:not([hidden]):not([aria-hidden="true"])',
       ) ||
       (event.target instanceof Element &&
+        !(revealed() && dock.contains(event.target)) &&
         event.target.closest(
           'a, button, input, textarea, select, summary, audio, video, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="textbox"], [role="slider"]',
         ))

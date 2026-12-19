@@ -854,6 +854,47 @@ test.each(["Refresh card", "Toggle review required", "New"])(
   },
 );
 
+test("grading letters remain active when Tab moves focus onto a grade", async () => {
+  using view = review(
+    Response.json(blocks()),
+    graded(),
+    Response.json(blocks("Second")),
+  );
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}{Tab}{Tab}{Tab}{Tab}{Tab}");
+  expect(document.activeElement === view.button("Correct")).toBe(true);
+  await userEvent.keyboard("s");
+  await view.findByText("Second");
+  expect(view.requests).toHaveLength(4);
+  expect(await view.requests[2].json()).toEqual({ rating: 4 });
+});
+
+test("a failed grade focuses its warning after dismissing a zoomed image", async () => {
+  await page.viewport(390, 740);
+  const sample = blocks("Question", "Long answer.\n".repeat(80));
+  const { elements } = sample.back;
+  elements.root.children = ["line", "image"];
+  elements.image = {
+    type: "BlockImage",
+    props: { src: "/tests/anki.svg", alt: "Diagram", width: 64, height: 64 },
+  };
+  const saved = Promise.withResolvers<Response>();
+  using view = review(Response.json(sample), saved.promise);
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}s{Tab}{Enter}");
+  const dialog = await view.findByRole<HTMLDialogElement>("dialog");
+  saved.resolve(new Response(null, { status: 500 }));
+  const warning = await view.findByText(/Could not confirm the grade/);
+  expect(dialog.open).toBe(true);
+  expect(warning.getBoundingClientRect().bottom).toBeLessThan(0);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => document.activeElement === warning).toBe(true);
+  expect(isCenterVisible(warning)).toBe(true);
+  await userEvent.keyboard("{Enter}");
+  expect(dialog.open).toBe(false);
+  expect(view.requests).toHaveLength(3);
+});
+
 test("a pending grade on a subsequent card does not scroll the answer away", async () => {
   await page.viewport(390, 740);
   const saved = Promise.withResolvers<Response>();
