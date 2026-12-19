@@ -1,34 +1,14 @@
-import { fireEvent, render, waitFor } from "@solidjs/testing-library";
+import { fireEvent, waitFor } from "@solidjs/testing-library";
 import { onlineManager } from "@tanstack/solid-query";
 import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
-import { phrase } from "../../tests/english-phrase";
-import { api } from "../openapi/client";
-import { EnglishPhrasePage } from "./EnglishPhrasePage";
+import { phrase, renderPage } from "../../tests/english-phrase";
 
 const first = {
   ...phrase("a", "Hello!"),
   tts: "https://example.test/hello.mp3",
 };
 const second = phrase("b", "Goodbye!");
-
-function renderPage(...responses: (Response | Promise<Response>)[]) {
-  const requests: Request[] = [];
-  const stub = {
-    onRequest({ request }: { request: Request }) {
-      requests.push(request);
-      const response = responses.shift();
-      if (!response) throw new Error("Unexpected English phrase request");
-      return response;
-    },
-  };
-  api.use(stub);
-  return {
-    ...render(() => <EnglishPhrasePage />),
-    requests,
-    [Symbol.dispose]: () => api.eject(stub),
-  };
-}
 
 test("loads once and cycles through rich phrases, audio and links without resetting preferences", async () => {
   using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
@@ -226,6 +206,24 @@ test("an empty refresh keeps the recorder mounted while removing phrase controls
   refresh.click();
   await view.findByText(second.text);
   expect(view.getByRole("region", { name: "Voice recorder" })).toBe(recorder);
+});
+
+test("loads and refreshes without AbortSignal.any", async () => {
+  const any = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+  try {
+    Object.defineProperty(AbortSignal, "any", {
+      value: undefined,
+      configurable: true,
+    });
+    expect(AbortSignal.any).toBeUndefined();
+    using view = renderPage(Response.json([first]), Response.json([second]));
+    await view.findByText(first.text);
+    view.getByRole("button", { name: "Refresh English phrases" }).click();
+    await view.findByText(second.text);
+  } finally {
+    if (any) Object.defineProperty(AbortSignal, "any", any);
+    else Reflect.deleteProperty(AbortSignal, "any");
+  }
 });
 
 test("cancels an in-flight request on unmount", async () => {

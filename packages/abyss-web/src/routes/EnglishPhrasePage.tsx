@@ -12,7 +12,7 @@ import {
 } from "solid-js";
 import { Collection } from "../components/collection/Collection";
 import { EnglishPhraseContainer } from "../containers/EnglishPhraseContainer";
-import { api } from "../openapi/client";
+import { api, loadCollection } from "../openapi/client";
 import type { components } from "../openapi/schema";
 import { webUrl } from "../web-url";
 import styles from "./EnglishPhrasePage.module.css";
@@ -32,10 +32,9 @@ function EnglishPhrases() {
   const query = useQuery(() => ({
     queryKey: ["english-phrase"],
     queryFn: async ({ signal }) => {
-      const { data } = await api.GET("/api/rust/english-phrase", {
-        cache: "no-store",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-      });
+      const { data } = await loadCollection(signal, (options) =>
+        api.GET("/api/rust/english-phrase", options),
+      );
       if (!Array.isArray(data)) throw new Error("English phrases unavailable");
       return data;
     },
