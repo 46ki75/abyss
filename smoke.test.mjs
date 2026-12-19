@@ -37,6 +37,11 @@ test("Anki prerenders only a loading placeholder without cards or review control
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.ok(/<title\b[^>]*>Anki \| Abyss<\/title>/.test(html));
+  assert.ok(
+    /<meta\b(?=[^>]*\bname="referrer")(?=[^>]*\bcontent="no-referrer")[^>]*>/.test(
+      html,
+    ),
+  );
   assert.ok(!html.includes("next_review_at"));
   const main = html.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1];
   assert.ok(main);

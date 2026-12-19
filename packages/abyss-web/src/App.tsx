@@ -59,6 +59,12 @@ export default function App() {
   const practice = path === "/english-phrase";
   const anki = path === "/anki";
   const title = practice ? "English phrases" : anki ? "Anki" : undefined;
+  // Embedded audio and video have no per-element referrer policy.
+  if (anki)
+    useHead({
+      tag: "meta",
+      props: { name: "referrer", content: "no-referrer" },
+    });
   useHead({
     tag: "title",
     props: { children: title ? `${title} | Abyss` : "Abyss" },
