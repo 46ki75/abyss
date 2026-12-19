@@ -24,6 +24,16 @@ test("front keeps formatted text, display math and the link in reading order", (
   expect(end.querySelector("a")?.getAttribute("href")).toBe("/notes");
 });
 
+test("a toggle heading keeps its hint hidden until opened", async () => {
+  const view = renderSection(card.front);
+  const heading = view.getByRole("heading", { level: 3, name: "Hint" });
+  const clue = view.getByText("Take the square root.");
+  heading.scrollIntoView({ block: "center" });
+  expect(isCenterVisible(clue)).toBe(false);
+  await userEvent.click(heading);
+  await expect.poll(() => isCenterVisible(clue)).toBe(true);
+});
+
 test("back renders the toggle summary and its ordered list", async () => {
   const view = renderSection(card.back);
   expect(view.getByRole("heading", { level: 2 }).textContent).toBe("Solutions");

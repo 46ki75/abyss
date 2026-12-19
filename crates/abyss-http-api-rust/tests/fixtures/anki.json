@@ -2,7 +2,11 @@
   "front": {
     "root": "root",
     "elements": {
-      "root": { "type": "Column", "props": {}, "children": ["question"] },
+      "root": {
+        "type": "Column",
+        "props": {},
+        "children": ["question", "hint"]
+      },
       "question": {
         "type": "Row",
         "props": {},
@@ -19,7 +23,17 @@
       ":4": {
         "type": "LinkText",
         "props": { "text": " Details", "href": "/notes" }
-      }
+      },
+      "hint": {
+        "type": "Toggle",
+        "props": {},
+        "children": ["clue"],
+        "slots": { "summary": [":10"] }
+      },
+      ":10": { "type": "Heading", "props": { "level": 3 }, "children": [":9"] },
+      ":9": { "type": "RichText", "props": { "text": "Hint" } },
+      "clue": { "type": "Paragraph", "props": {}, "children": [":7"] },
+      ":7": { "type": "RichText", "props": { "text": "Take the square root." } }
     }
   },
   "back": {

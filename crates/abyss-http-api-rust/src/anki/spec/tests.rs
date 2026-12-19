@@ -225,6 +225,7 @@ fn matches_the_chromium_renderer_fixture() {
                 text("Find "), variable,
                 {"type":"equation", "equation":{"expression":"x^2=4"}, "plain_text":"x^2=4"}, link
             ]})),
+            block("hint", "heading_3", json!({"is_toggleable":true, "rich_text":[text("Hint")]})),
             label("back", "heading_1", "Back"),
             label("solutions", "heading_2", "Solutions"),
             label("reveal", "toggle", "Show roots"),
@@ -234,6 +235,7 @@ fn matches_the_chromium_renderer_fixture() {
             block("values", "table", json!({"table_width":2, "has_column_header":true, "has_row_header":true})),
             block("tabs", "tab", json!({}))
         ],
+        "hint":[label("clue", "paragraph", "Take the square root.")],
         "tabs":[label("one", "paragraph", "Question"), label("two", "paragraph", "Answer")],
         "one":[label("prompt", "paragraph", "Check the sign.")],
         "two":[label("answer", "paragraph", "Both are positive.")],
@@ -243,6 +245,7 @@ fn matches_the_chromium_renderer_fixture() {
             block("values-row", "table_row", json!({"cells":[[text("2")], [text("4")]]}))
         ]
     }));
+    assert_eq!(result["front"]["elements"]["hint"]["type"], "Toggle");
     assert_eq!(
         result["explanation"]["elements"]["tabs"]["type"],
         "ContentTabs"

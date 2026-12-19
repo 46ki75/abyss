@@ -230,10 +230,10 @@ impl AnkiSpec {
                 Component::Paragraph(paragraph_props(paragraph.color)),
                 &paragraph.rich_text,
             ),
-            Heading1 { heading_1 } => self.heading(HeadingLevel::Level1, heading_1),
-            Heading2 { heading_2 } => self.heading(HeadingLevel::Level2, heading_2),
-            Heading3 { heading_3 } => self.heading(HeadingLevel::Level3, heading_3),
-            Heading4 { heading_4 } => self.heading(HeadingLevel::Level4, heading_4),
+            Heading1 { heading_1 } => return self.heading(HeadingLevel::Level1, heading_1, nested),
+            Heading2 { heading_2 } => return self.heading(HeadingLevel::Level2, heading_2, nested),
+            Heading3 { heading_3 } => return self.heading(HeadingLevel::Level3, heading_3, nested),
+            Heading4 { heading_4 } => return self.heading(HeadingLevel::Level4, heading_4, nested),
             BulletedListItem { bulleted_list_item } => {
                 return self.with_text(
                     Component::ListItem(Default::default()),
@@ -262,13 +262,7 @@ impl AnkiSpec {
                     nested,
                 );
             }
-            Toggle { toggle } => {
-                let mut element = Element::parent(Component::Toggle(Default::default()), nested);
-                element
-                    .slots
-                    .insert("summary", self.inline(&toggle.rich_text));
-                return element;
-            }
+            Toggle { toggle } => return disclosure(self.inline(&toggle.rich_text), nested),
             ToDo { to_do } => {
                 // Elmethis ToDo accepts only a plain label. Keep the original
                 // read-only marker and list structure so links remain usable.
@@ -340,20 +334,32 @@ impl AnkiSpec {
                 leaf(kind).unwrap_or_else(|| Component::Unsupported(Default::default())),
             ),
         };
-        if nested.is_empty() {
-            body
-        } else {
-            // A paragraph, heading or leaf cannot contain block children in HTML.
-            nested.insert(0, self.generated(body));
-            Element::parent(Component::Column(Default::default()), nested)
-        }
+        self.with_nested(body, nested)
     }
 
-    fn heading(&mut self, level: HeadingLevel, heading: &nia::Heading) -> Element {
-        self.text_block(
+    fn with_nested(&mut self, body: Element, mut nested: Vec<String>) -> Element {
+        if nested.is_empty() {
+            return body;
+        }
+        // A paragraph, heading or leaf cannot contain block children in HTML.
+        nested.insert(0, self.generated(body));
+        Element::parent(Component::Column(Default::default()), nested)
+    }
+
+    fn heading(
+        &mut self,
+        level: HeadingLevel,
+        heading: &nia::Heading,
+        nested: Vec<String>,
+    ) -> Element {
+        let body = self.text_block(
             Component::Heading(elmethis::HeadingProps { level, text: None }),
             &heading.rich_text,
-        )
+        );
+        if heading.is_toggleable && !nested.is_empty() {
+            return disclosure(vec![self.generated(body)], nested);
+        }
+        self.with_nested(body, nested)
     }
 
     fn with_text(
@@ -366,6 +372,12 @@ impl AnkiSpec {
         children.extend(nested);
         Element::parent(component, children)
     }
+}
+
+fn disclosure(summary: Vec<String>, nested: Vec<String>) -> Element {
+    let mut element = Element::parent(Component::Toggle(Default::default()), nested);
+    element.slots.insert("summary", summary);
+    element
 }
 
 fn list_style(child: &ChildBlock) -> Option<ListStyle> {
