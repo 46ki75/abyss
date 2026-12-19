@@ -49,7 +49,7 @@ export function AnkiReviewer(props: {
   disabled?: boolean;
   summary?: HTMLElement;
   /** Share across keyed reviewers so a second tap cannot reveal the next card. */
-  isRepeatClick?: (event: MouseEvent) => boolean;
+  isRepeatClick?: ReturnType<typeof createRepeatClickGuard>;
   onRate: (rating: Rating) => void;
 }) {
   const [revealed, setRevealed] = createSignal(false);
@@ -100,6 +100,19 @@ export function AnkiReviewer(props: {
     props.onRate(grade.rating);
   }
 
+  // Capture before registry actions such as Copy to clipboard run on a
+  // new card under a double tap. Always allow closing an open dialog.
+  function guardReplacement(event: MouseEvent) {
+    if (!(event.target instanceof Element) || dock.contains(event.target))
+      return;
+    const button = event.target.closest("button");
+    if (!button || button.closest("dialog") || !repeated(event, button)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (button === document.activeElement)
+      props.summary?.focus({ preventScroll: true });
+  }
+
   function measure() {
     const { top, height } = dock.getBoundingClientRect();
     document.documentElement.style.setProperty(
@@ -120,11 +133,15 @@ export function AnkiReviewer(props: {
     // On short screens the dock can cover the entire first question. Don't
     // move a keyboard user away from navigation while the card loads.
     const front = review.firstElementChild;
-    if (front && !hasKeyboardFocus(document.activeElement)) {
+    const summary = props.summary;
+    if (
+      front &&
+      (document.activeElement === summary ||
+        !hasKeyboardFocus(document.activeElement))
+    ) {
       front.scrollIntoView({ block: "nearest" });
       // A tall question aligns with the top of the viewport. Keep the due
       // warning above it when the dock leaves room for the first line too.
-      const summary = props.summary;
       const top = summary?.getBoundingClientRect().top;
       if (
         summary &&
@@ -138,11 +155,13 @@ export function AnkiReviewer(props: {
     }
     const observer = new ResizeObserver(measure);
     observer.observe(dock, { box: "border-box" });
+    review.addEventListener("click", guardReplacement, true);
     document.addEventListener("keydown", shortcut);
     window.addEventListener("resize", measure);
     return () => {
       window.removeEventListener("resize", measure);
       document.removeEventListener("keydown", shortcut);
+      review.removeEventListener("click", guardReplacement, true);
       observer.disconnect();
       document.documentElement.style.removeProperty("--abyss-grade-height");
     };

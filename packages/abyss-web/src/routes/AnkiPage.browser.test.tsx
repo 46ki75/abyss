@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import fixture from "../../../../crates/abyss-http-api-rust/tests/fixtures/anki.json";
 import { blocks, card } from "../../tests/anki";
 import { queue, renderAnki } from "../../tests/anki-page";
+import { contrast } from "../../tests/contrast";
 import { holdActivationKey } from "../../tests/keyboard";
 import { clickThroughUpdate, tap, tapAt } from "../../tests/pointer";
 import { isCenterVisible } from "../focus";
@@ -38,6 +39,69 @@ async function repeatTap(target: HTMLElement, update: () => Promise<void>) {
     document.removeEventListener("click", click, true);
   }
 }
+
+test("a quick tap far from the reveal point can intentionally grade Confident", async () => {
+  await page.viewport(390, 740);
+  using view = review(
+    Response.json(blocks()),
+    graded(),
+    Response.json(blocks("Second")),
+  );
+  const show = await view.findByRole("button", { name: "Show answer" });
+  const rect = show.getBoundingClientRect();
+  const y = rect.top + rect.height / 2;
+  const start = Date.now() / 1000;
+  await tapAt(rect.left + 24, y, undefined, start);
+  const x = rect.right - 24;
+  expect(
+    view.button("Confident").contains(document.elementFromPoint(x, y)),
+  ).toBe(true);
+  await tapAt(x, y, undefined, start + 0.41);
+  expect(view.requests).toHaveLength(4);
+  expect(await view.requests[2].json()).toEqual({ rating: 5 });
+  await view.findByText("Second");
+});
+
+test("a second tap on the original disclosure still closes it", async () => {
+  using view = review(Response.json(fixture));
+  const hint = await view.findByRole("button", { name: "Hint" });
+  await tap(hint);
+  expect(hint.getAttribute("aria-expanded")).toBe("true");
+  await tap(hint);
+  expect(hint.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("a second tap on a grade cannot copy code from the next card", async () => {
+  await page.viewport(390, 778);
+  using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const sample = blocks();
+  sample.front.elements.root.children = Array.from({ length: 12 }, (_, i) => {
+    const id = `code${i}`;
+    sample.front.elements[id] = {
+      type: "CodeBlock",
+      props: { language: "text", code: `Example ${i}` },
+    };
+    return id;
+  });
+  using view = review(Response.json(blocks()), graded(), Response.json(sample));
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  const grade = view.button("Almost").getBoundingClientRect();
+  const x = grade.right - 31;
+  const y = grade.top + grade.height / 2;
+  const start = Date.now() / 1000;
+  await tapAt(x, y, undefined, start);
+  const buttons = await view.findAllByRole("button", {
+    name: "Copy to clipboard",
+  });
+  const copy = document.elementFromPoint(x, y)!.closest("button")!;
+  expect(buttons.includes(copy)).toBe(true);
+  await tapAt(x, y, undefined, start + 0.16);
+  expect(write).not.toHaveBeenCalled();
+  copy.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(write).toHaveBeenCalledOnce();
+});
 
 test.each(["New", "Show answer"])(
   "a displaced double tap within %s cannot create twice or submit a grade",
@@ -313,46 +377,12 @@ test.each(["light", "dark"])(
     using view = review(Response.json(sample));
     view.container.style.colorScheme = scheme;
     const show = await view.findByRole("button", { name: "Show answer" });
-    const canvas = document
-      .createElement("canvas")
-      .getContext("2d", { willReadFrequently: true })!;
-    function contrast(button: HTMLElement, surface?: HTMLElement) {
-      const style = getComputedStyle(button);
-      function luminance(color: string) {
-        // Paint over the previous pixel to include translucent text colors.
-        canvas.fillStyle = color;
-        canvas.fillRect(0, 0, 1, 1);
-        const [r, g, b] = Array.from(
-          canvas.getImageData(0, 0, 1, 1).data,
-          (byte) => {
-            const value = byte / 255;
-            return value <= 0.04045
-              ? value / 12.92
-              : ((value + 0.055) / 1.055) ** 2.4;
-          },
-        );
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      }
-      // Audio feedback paints a translucent surface over the card.
-      const background = surface ?? button;
-      const layers: string[] = [];
-      for (
-        let node = background.parentElement;
-        node;
-        node = node.parentElement
-      ) {
-        layers.unshift(getComputedStyle(node).backgroundColor);
-      }
-      canvas.clearRect(0, 0, 1, 1);
-      for (const color of layers) {
-        canvas.fillStyle = color;
-        canvas.fillRect(0, 0, 1, 1);
-      }
-      const bg = luminance(getComputedStyle(background).backgroundColor);
-      const fg = luminance(surface ? style.outlineColor : style.color);
-      return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+    // New fades in from its disabled state when the first card arrives.
+    const create = view.button("New");
+    for (const transition of create.getAnimations()) {
+      if (transition instanceof CSSTransition) transition.finish();
     }
-    const ratios = [contrast(view.button("New")), contrast(show)];
+    const ratios = [contrast(create), contrast(show)];
     const indicators: number[] = [];
     function focus(button: HTMLElement, surface: HTMLElement) {
       button.focus();
@@ -361,7 +391,7 @@ test.each(["light", "dark"])(
       indicators.push(contrast(button, surface));
     }
     await userEvent.tab();
-    focus(view.button("New"), view.container);
+    focus(create, view.container);
     focus(view.button("Hint"), view.getByRole("region", { name: "Front" }));
     const dock = view.getByRole("group", { name: "Review actions" });
     focus(show, dock);
@@ -439,6 +469,80 @@ test("single-letter grades only apply while the reviewer has focus", async () =>
   await view.findByText("Next");
   expect(await view.requests[2].json()).toEqual({ rating: 4 });
 });
+
+test.each(["Refresh card", "Toggle review required", "New"])(
+  "keyboard %s on the second card keeps focus and feedback visible",
+  async (name) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const long = "Long question.\n".repeat(60);
+    using view = review(
+      Response.json(blocks()),
+      graded(),
+      Response.json(blocks(`Second\n${long}`)),
+      name === "Refresh card"
+        ? Response.json(blocks(`Refreshed\n${long}`))
+        : name === "New"
+          ? Response.json(card(3), { status: 201 })
+          : Response.json({ ...second, is_review_required: true }),
+    );
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}s");
+    await view.findByText(/Second/);
+    const button = view.button(name);
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    if (name === "Refresh card") await view.findByText(/Refreshed/);
+    else if (name === "New") {
+      const link = await view.findByRole("link", {
+        name: "Open new card in Notion",
+      });
+      expect(open).toHaveBeenCalledOnce();
+      expect(isCenterVisible(link)).toBe(true);
+    } else
+      await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement === button).toBe(true);
+    expect(isCenterVisible(button)).toBe(true);
+  },
+);
+
+test("a pending grade on a subsequent card does not scroll the answer away", async () => {
+  await page.viewport(390, 740);
+  const saved = Promise.withResolvers<Response>();
+  using view = review(
+    Response.json(blocks()),
+    graded(),
+    Response.json(blocks("Second\n".repeat(50), "Answer\n".repeat(55))),
+    saved.promise,
+  );
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}s");
+  await view.findByText(/Second/);
+  await userEvent.keyboard("{Enter}");
+  const answer = view.getByRole("group", { name: "Answer" });
+  const y = window.scrollY;
+  await userEvent.keyboard("d");
+  expect(view.requests).toHaveLength(5);
+  expect(window.scrollY).toBe(y);
+  expect(document.activeElement === answer).toBe(true);
+  saved.resolve(Response.json({ ...second, is_due: false }));
+  await view.findByText("Review complete.");
+});
+
+test.each(["Refresh card", "Refresh Anki queue"])(
+  "a failed pointer refresh keeps %s focused for retry",
+  async (name) => {
+    const failed = Promise.withResolvers<Response>();
+    using view = review(Response.json(blocks()), failed.promise);
+    await view.findByText("Question");
+    const button = view.button(name);
+    await userEvent.click(button);
+    await expect.poll(() => view.requests.length).toBe(3);
+    failed.resolve(new Response(null, { status: 500 }));
+    await view.findByRole("alert");
+    expect(document.activeElement === button).toBe(true);
+  },
+);
 
 test.each(["Refresh card", "Refresh Anki queue"])(
   "pointer activation of %s leaves Enter available for reveal, while keyboard activation retains focus",

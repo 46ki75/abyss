@@ -73,9 +73,10 @@ export function AnkiPage() {
   // pointer refresh can scroll the button out of sight behind a long card.
   createEffect(
     () => view().blocks,
-    (blocks) => {
+    (blocks, previous) => {
       if (
         blocks &&
+        blocks !== previous &&
         pointerRefresh &&
         pointerRefresh === document.activeElement
       ) {
@@ -127,14 +128,14 @@ export function AnkiPage() {
 
   createEffect(
     () => view().index,
-    (index) => {
-      if (index) showResult(position, "start");
+    (index, previous) => {
+      if (index && index !== previous) showResult(position, "start");
     },
   );
   createEffect(
     () => view().uncertain,
-    (failed) => {
-      if (failed) showResult(warning, "nearest");
+    (failed, previous) => {
+      if (failed && failed !== previous) showResult(warning, "nearest");
     },
   );
 
