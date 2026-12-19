@@ -1,4 +1,4 @@
-import { onSettled } from "solid-js";
+import { onSettled, Show } from "solid-js";
 import {
   EnglishPhrase,
   type EnglishPhraseProps,
@@ -6,7 +6,7 @@ import {
 import { VoiceRecorder } from "../components/voice-recorder/VoiceRecorder";
 import styles from "./EnglishPhraseContainer.module.css";
 
-export function EnglishPhraseContainer(props: EnglishPhraseProps) {
+export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
   let practice!: HTMLDivElement;
   let dock!: HTMLDivElement;
 
@@ -24,7 +24,9 @@ export function EnglishPhraseContainer(props: EnglishPhraseProps) {
 
   return (
     <div class={styles.practice} ref={practice}>
-      <EnglishPhrase {...props} />
+      <Show when={props.phrase}>
+        {(phrase) => <EnglishPhrase {...phrase()} />}
+      </Show>
       <div class={styles.dock} ref={dock}>
         <VoiceRecorder />
       </div>

@@ -13,8 +13,7 @@ test.each([320, 1024])(
     const view = render(() => (
       <div class="home home-content">
         <EnglishPhraseContainer
-          text={"A long phrase. ".repeat(300)}
-          onNext={vi.fn()}
+          phrase={{ text: "A long phrase. ".repeat(300), onNext: vi.fn() }}
         />
       </div>
     ));

@@ -6,7 +6,7 @@ const meta = {
   title: "English phrases/EnglishPhraseContainer",
   component: EnglishPhraseContainer,
   tags: ["autodocs"],
-  args: { text: "Could you say that again?", onNext: fn() },
+  args: { phrase: { text: "Could you say that again?", onNext: fn() } },
 } satisfies Meta<typeof EnglishPhraseContainer>;
 
 export default meta;

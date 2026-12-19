@@ -3,13 +3,21 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/solid-query";
-import { createMemo, createSignal, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  markRaw,
+  Show,
+} from "solid-js";
 import { Collection } from "../components/collection/Collection";
 import { EnglishPhraseContainer } from "../containers/EnglishPhraseContainer";
 import { api } from "../openapi/client";
 import type { components } from "../openapi/schema";
 import { webUrl } from "../web-url";
 import styles from "./EnglishPhrasePage.module.css";
+
+type Phrase = components["schemas"]["EnglishPhraseResponse"];
 
 export function EnglishPhrasePage() {
   const client = new QueryClient();
@@ -31,10 +39,22 @@ function EnglishPhrases() {
       if (!Array.isArray(data)) throw new Error("English phrases unavailable");
       return data;
     },
+    select: (data) => markRaw(data),
     retry: false,
+    networkMode: "always",
     staleTime: Infinity,
     gcTime: 0,
   }));
+
+  // Publish only settled arrays. Reading the pending query store from Practice
+  // would hold local navigation until the refresh finishes.
+  const [items, setItems] = createSignal<Phrase[]>();
+  createEffect(
+    () => (query.isSuccess ? query.data : undefined),
+    (data) => {
+      if (data) setItems(data);
+    },
+  );
 
   return (
     <Collection
@@ -51,16 +71,12 @@ function EnglishPhrases() {
       <Show when={query.isPending}>
         <p role="status">Loading English phrases…</p>
       </Show>
-      <Show when={query.isSuccess || query.isRefetchError}>
-        <Practice items={query.data} />
-      </Show>
+      <Show when={items()}>{(data) => <Practice items={data()} />}</Show>
     </Collection>
   );
 }
 
-function Practice(props: {
-  items: components["schemas"]["EnglishPhraseResponse"][];
-}) {
+function Practice(props: { items: Phrase[] }) {
   const positions = createMemo(
     () => new Map(props.items.map(({ id }, index) => [id, index])),
   );
@@ -77,13 +93,25 @@ function Practice(props: {
     if (position.getBoundingClientRect().top < 0) position.scrollIntoView();
   }
 
+  const current = () => props.items[index()];
+  const phraseProps = createMemo(() => {
+    const phrase = current();
+    if (!phrase) return;
+    return {
+      text: phrase.text,
+      spec: phrase.spec,
+      tts: webUrl(phrase.tts ?? "", true),
+      onNext: props.items.length > 1 ? next : undefined,
+    };
+  });
+
   return (
-    <Show
-      when={props.items[index()]}
-      fallback={<p role="status">No English phrases yet.</p>}
-    >
-      {(phrase) => (
-        <>
+    <>
+      <Show
+        when={current()}
+        fallback={<p role="status">No English phrases yet.</p>}
+      >
+        {(phrase) => (
           <div ref={position} class={styles.position}>
             <span>
               Phrase {index() + 1} of {props.items.length}
@@ -96,14 +124,9 @@ function Practice(props: {
               )}
             </Show>
           </div>
-          <EnglishPhraseContainer
-            text={phrase().text}
-            spec={phrase().spec}
-            tts={webUrl(phrase().tts ?? "", true)}
-            onNext={props.items.length > 1 ? next : undefined}
-          />
-        </>
-      )}
-    </Show>
+        )}
+      </Show>
+      <EnglishPhraseContainer phrase={phraseProps()} />
+    </>
   );
 }

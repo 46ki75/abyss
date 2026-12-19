@@ -1,4 +1,5 @@
 import { fireEvent, render, waitFor } from "@solidjs/testing-library";
+import { onlineManager } from "@tanstack/solid-query";
 import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 import { phrase } from "../../tests/english-phrase";
@@ -132,6 +133,63 @@ test("restoring a removed phrase does not override the new selection", async () 
   refresh.click();
   await view.findByText(/of 3/);
   expect(view.getByText(first.text)).toBeTruthy();
+});
+
+test("navigation stays responsive during refresh and follows the new selection when it settles", async () => {
+  const third = phrase("c", "Welcome!");
+  const pending = Promise.withResolvers<Response>();
+  using view = renderPage(
+    Response.json([first, second, third]),
+    pending.promise,
+  );
+  const next = await view.findByRole("button", { name: "Next phrase" });
+  const refresh = view.getByRole<HTMLButtonElement>("button", {
+    name: "Refresh English phrases",
+  });
+  refresh.click();
+  await waitFor(() => expect(refresh.disabled).toBe(true));
+  try {
+    flush(() => next.click());
+    expect(view.getByText(second.text)).toBeTruthy();
+    flush(() => fireEvent.keyDown(document.body, { key: "d" }));
+    expect(view.getByText(third.text)).toBeTruthy();
+  } finally {
+    pending.resolve(Response.json([third, second, first]));
+  }
+  await view.findByText("Phrase 1 of 3");
+  expect(view.getByText(third.text)).toBeTruthy();
+});
+
+test("an offline refresh can fail without waiting for a reconnect", async () => {
+  using view = renderPage(Response.json([first, second]), Response.error());
+  await view.findByText(first.text);
+  onlineManager.setOnline(false);
+  try {
+    view.getByRole("button", { name: "Refresh English phrases" }).click();
+    await view.findByRole("alert");
+    flush(() => fireEvent.keyDown(document.body, { key: "d" }));
+    expect(view.getByText(second.text)).toBeTruthy();
+  } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
+test("an empty refresh keeps the recorder mounted while removing phrase controls", async () => {
+  using view = renderPage(
+    Response.json([first, second]),
+    Response.json([]),
+    Response.json([second]),
+  );
+  const recorder = await view.findByRole("region", { name: "Voice recorder" });
+  const refresh = view.getByRole("button", { name: "Refresh English phrases" });
+  refresh.click();
+  await view.findByText("No English phrases yet.");
+  expect(view.queryByRole("region", { name: "Voice recorder" })).toBe(recorder);
+  expect(view.queryByRole("region", { name: "English phrase" })).toBeNull();
+  expect(fireEvent.keyDown(document.body, { key: "d" })).toBe(true);
+  refresh.click();
+  await view.findByText(second.text);
+  expect(view.getByRole("region", { name: "Voice recorder" })).toBe(recorder);
 });
 
 test("cancels an in-flight request on unmount", async () => {
