@@ -99,7 +99,15 @@ test.each(["reference", "link"])(
     expect(id()).toBe("a");
     await expect.poll(() => reference.scrollLeft).toBeGreaterThan(0);
     reference.scrollLeft = reference.scrollWidth;
-    await userEvent.keyboard("d");
+    if (focus === "link") {
+      // At 2× scale Chromium reports a one-pixel gap at the physical limit.
+      Object.defineProperty(reference, "scrollWidth", {
+        value: reference.clientWidth + reference.scrollLeft + 1,
+      });
+      await userEvent.keyboard("{ArrowRight}");
+    } else {
+      await userEvent.keyboard("d");
+    }
     expect(id()).toBe("b");
     const next = view.getByRole("region", { name: "Reference text" });
     expect(next.scrollLeft).toBe(0);

@@ -144,12 +144,13 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     }
     if (!action) return;
 
-    // Let the focused reference pan across wide equations. D/L still advance.
+    // Widths round to whole CSS pixels; at high DPI the gap can be 1 at the end.
+    // Let the reference pan while more remains. D/L still advance.
     if (
       key === "ArrowRight" &&
       event.target instanceof Node &&
       reference.contains(event.target) &&
-      reference.scrollLeft + reference.clientWidth < reference.scrollWidth
+      reference.scrollWidth - reference.clientWidth - reference.scrollLeft > 1
     ) {
       return;
     }
