@@ -222,6 +222,9 @@ importers:
       '@elmethis/solid':
         specifier: 0.12.0
         version: 0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
+      '@elmethis/solid-json-render':
+        specifier: 0.1.0
+        version: 0.1.0(@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)
       '@formkit/auto-animate':
         specifier: 0.11.0
         version: 0.11.0
@@ -234,6 +237,9 @@ importers:
       '@solidjs/web':
         specifier: 2.0.5
         version: 2.0.5(solid-js@2.0.5)
+      '@tanstack/solid-query':
+        specifier: 6.0.0-rc.6
+        version: 6.0.0-rc.6(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
       fuse.js:
         specifier: 7.5.0
         version: 7.5.0
@@ -244,9 +250,6 @@ importers:
         specifier: 2.0.5
         version: 2.0.5
     devDependencies:
-      '@elmethis/solid-json-render':
-        specifier: 0.1.0
-        version: 0.1.0(@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)
       '@scalar/openapi-parser':
         specifier: 0.29.35
         version: 0.29.35
@@ -1893,6 +1896,15 @@ packages:
 
   '@swc/helpers@0.5.24':
     resolution: {integrity: sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==}
+
+  '@tanstack/query-core@5.107.1':
+    resolution: {integrity: sha512-PSyAik11oQBEVOiVy5hjZWHmoUqOXqK1WYy4v55mcxozEfKaQgpUMsgnXhWjuESzSht8JfzqMS1m6M/9CpNgvg==}
+
+  '@tanstack/solid-query@6.0.0-rc.6':
+    resolution: {integrity: sha512-fz0LCD4douutprI6ASNR6BftNw1+yrrISSC4teDUpS7ZmsPi3BJ9sDJSNrikljPrikH0fvAUcxUWEKGM5925bA==}
+    peerDependencies:
+      '@solidjs/web': ^2.0.0
+      solid-js: ^2.0.0
 
   '@tanstack/virtual-core@3.20.0':
     resolution: {integrity: sha512-rCoZM0eKlBOwhpZu9Ai/RRyGV4E8z4IrPRYB4wikodOAm70Ty322FEILocX/ZFC8x4AwUBbD7nC4DSDO0gZ93A==}
@@ -6516,6 +6528,14 @@ snapshots:
       react: 19.3.1
 
   '@swc/helpers@0.5.24': {}
+
+  '@tanstack/query-core@5.107.1': {}
+
+  '@tanstack/solid-query@6.0.0-rc.6(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)':
+    dependencies:
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      '@tanstack/query-core': 5.107.1
+      solid-js: 2.0.5
 
   '@tanstack/virtual-core@3.20.0': {}
 

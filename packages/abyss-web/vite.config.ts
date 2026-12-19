@@ -10,6 +10,10 @@ export default defineConfig({
   },
   plugins: [
     solid({ start: true, ssr: true }),
-    prerender({ mode: "static", crawlLinks: false, pages: ["/", "/docs"] }),
+    prerender({
+      mode: "static",
+      crawlLinks: false,
+      pages: ["/", "/english-phrase", "/docs"],
+    }),
   ],
 });

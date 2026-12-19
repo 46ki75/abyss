@@ -1,10 +1,8 @@
-import { ElmHeading, ElmMdiIcon } from "@elmethis/solid";
-import { mdiRefresh } from "@mdi/js";
 import { createSignal, onSettled, Show } from "solid-js";
 import { BookmarkList } from "../components/bookmark/BookmarkList";
+import { Collection } from "../components/collection/Collection";
 import { api } from "../openapi/client";
 import { mapBookmark, type BookmarkItem } from "./bookmark-model";
-import styles from "./BookmarkContainer.module.css";
 
 export function BookmarkContainer() {
   const [bookmarks, setBookmarks] = createSignal<BookmarkItem[]>([]);
@@ -41,27 +39,18 @@ export function BookmarkContainer() {
   });
 
   return (
-    <section
-      aria-label="Bookmarks"
-      aria-busy={status() === "loading" ? "true" : "false"}
+    <Collection
+      label="Bookmarks"
+      heading="Bookmark"
+      refreshLabel="Refresh bookmarks"
+      busy={status() === "loading"}
+      onRefresh={refresh}
+      error={
+        status() === "error"
+          ? "Could not load bookmarks. Refresh to try again."
+          : undefined
+      }
     >
-      <div class={styles.header}>
-        <ElmHeading level={2}>Bookmark</ElmHeading>
-        <button
-          type="button"
-          aria-label="Refresh bookmarks"
-          title="Refresh bookmarks"
-          disabled={status() === "loading"}
-          onClick={() => void refresh()}
-        >
-          <ElmMdiIcon path={mdiRefresh} />
-        </button>
-      </div>
-      <Show when={status() === "error"}>
-        <p role="alert" class={styles.alert}>
-          Could not load bookmarks. Refresh to try again.
-        </p>
-      </Show>
       <Show
         when={bookmarks().length > 0}
         fallback={
@@ -76,6 +65,6 @@ export function BookmarkContainer() {
       >
         <BookmarkList bookmarks={bookmarks()} />
       </Show>
-    </section>
+    </Collection>
   );
 }

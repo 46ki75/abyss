@@ -1,0 +1,27 @@
+.practice,
+.dock {
+  box-sizing: border-box;
+  max-width: 50rem;
+  margin-inline: auto;
+  padding: 0.5rem;
+}
+
+.practice {
+  --recorder-height: 5rem;
+  padding-bottom: calc(var(--recorder-height) + 1rem);
+}
+
+.practice > :not(.dock) :focus-visible {
+  scroll-margin-bottom: var(--recorder-height);
+}
+
+.dock {
+  position: fixed;
+  z-index: 1;
+  inset-inline: var(--home-gutter, 0px);
+  bottom: 0;
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  max-height: 50dvh;
+  overflow-y: auto;
+  background-color: var(--elmethis-color-surface-base);
+}

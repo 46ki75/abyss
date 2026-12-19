@@ -1,16 +1,7 @@
 import type { components } from "../openapi/schema";
+import { webUrl } from "../web-url";
 
 const untagged = { id: "__untagged__", name: "Untagged", color: "#868e9c" };
-
-function webUrl(value: string, allowHttp = false) {
-  const url = URL.parse(value);
-  if (
-    url &&
-    (url.protocol === "https:" || (allowHttp && url.protocol === "http:"))
-  ) {
-    return url.href;
-  }
-}
 
 export function mapBookmark(
   bookmark: components["schemas"]["BookmarkResponse"],

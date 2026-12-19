@@ -1,0 +1,83 @@
+.phrase {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  color: var(--elmethis-color-neutral);
+  font-family: var(--elmethis-font-family-sans);
+
+  :focus-visible {
+    outline: 2px solid var(--elmethis-color-primary);
+    outline-offset: 0.25rem;
+  }
+}
+
+.reference {
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  background-color: var(--elmethis-color-surface-raised);
+  box-shadow: var(--elmethis-box-shadow-medium);
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+
+  > p {
+    margin: 0;
+    line-height: 1.75;
+    white-space: pre-wrap;
+  }
+}
+
+.preference {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+
+  input {
+    appearance: none;
+    width: 2.5rem;
+    height: 1.5rem;
+    margin: 0;
+    border: 0;
+    border-radius: 0.75rem;
+    background-color: var(--elmethis-color-surface-sunken);
+    box-shadow: var(--elmethis-box-shadow-medium);
+    cursor: inherit;
+  }
+
+  input::before {
+    content: "";
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    margin: 0.25rem;
+    border-radius: 50%;
+    background-color: var(--elmethis-color-surface-raised);
+  }
+
+  input:checked {
+    background-color: var(--elmethis-color-primary);
+  }
+
+  input:checked::before {
+    transform: translateX(1rem);
+  }
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.controls:empty {
+  display: none;
+}
+
+@media (width <= 36rem) {
+  .controls button {
+    flex: 1;
+    padding-inline: 0.5rem;
+  }
+}
