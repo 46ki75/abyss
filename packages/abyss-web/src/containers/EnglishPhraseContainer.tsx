@@ -27,8 +27,7 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
         return focused;
     }
 
-    // Reflow can move a link above the viewport. Don't pull it back if the
-    // user had already scrolled past it before the layout changed.
+    // Only restore controls displaced by reflow, not by deliberate scrolling.
     function rememberFocus() {
       const focused = keyboardControl();
       const bounds = focused?.getBoundingClientRect();
@@ -52,12 +51,9 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
       previous = rect && { edge, referenceY: rect.top + window.scrollY };
       let available = rect?.top ?? 0;
       const focused = keyboardControl();
-      if (focused) {
+      if (focused && focused === visibleFocus) {
         const bounds = focused.getBoundingClientRect();
-        if (
-          bounds.bottom > edge ||
-          (focused === visibleFocus && bounds.top < 0)
-        ) {
+        if (bounds.bottom > edge || bounds.top < 0) {
           focused.scrollIntoView({ block: "nearest" });
           return;
         }
@@ -72,6 +68,7 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
       if (covered > 0)
         window.scrollBy(0, Math.min(available, Math.ceil(covered)));
     }
+    rememberFocus();
     updateLayout();
     // Recorder clearance also changes the document's height. Apply it outside
     // ResizeObserver delivery so the root can be measured again next frame.

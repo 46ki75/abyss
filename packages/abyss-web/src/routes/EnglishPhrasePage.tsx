@@ -116,7 +116,6 @@ function Practice(props: { items: Phrase[] }) {
     const advanced = id !== undefined && id === requestedId;
     requestedId = undefined;
     const focused = document.activeElement;
-    const before = window.scrollY;
     (id ? position : empty)?.scrollIntoView({ block: "nearest" });
     // Only an explicit shortcut should interrupt navigation outside practice.
     if (
@@ -127,7 +126,7 @@ function Practice(props: { items: Phrase[] }) {
       focused.getBoundingClientRect().top < 0
     ) {
       if (advanced) focusContent();
-      else window.scrollTo(window.scrollX, before);
+      else focused.scrollIntoView({ block: "nearest" });
     }
   });
 

@@ -59,10 +59,14 @@ test.each(["initial load", "refresh", "empty refresh"])(
   },
 );
 
-test.each(["phrase", "empty"])(
-  "a keyboard retry keeps focus, ignores duplicate requests, and reveals the %s result",
-  async (result) => {
-    await page.viewport(568, 260);
+test.each([
+  ["phrase", 260],
+  ["empty", 260],
+  ["phrase", 230],
+] as const)(
+  "a keyboard retry keeps focus, ignores duplicate requests, and reveals the %s result at %i px",
+  async (result, height) => {
+    await page.viewport(568, height);
     const pending = Promise.withResolvers<Response>();
     const failure = () => new Response(null, { status: 500 });
     const nav = render(() => <a href="/">Bookmarks</a>);
@@ -300,6 +304,37 @@ test("an autoplay failure keeps keyboard focus and the start of the new phrase v
   expect(reference.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 });
 
+async function pendingAutoplay(
+  view: ReturnType<typeof renderPractice>,
+  name: string,
+) {
+  // Hold the native error until the user has navigated.
+  const holdError = (event: Event) => event.stopPropagation();
+  view.container.addEventListener("error", holdError, true);
+  (await view.findByRole("switch")).click();
+  await userEvent.keyboard("{ArrowRight}");
+  await view.findByText("Phrase 2 of 2");
+  const audio = view.container.querySelector("audio")!;
+  expect(audio.autoplay).toBe(true);
+  view.getByRole("link", { name: "Open in Notion" }).focus();
+  await userEvent.tab();
+  if (name === "Replay audio" || name === "Next phrase") await userEvent.tab();
+  if (name === "Next phrase") await userEvent.tab();
+  const role =
+    name === "Link" ? "link" : name === "Autoplay TTS" ? "switch" : "button";
+  const control = view.getByRole(role, { name });
+  expect(document.activeElement).toBe(control);
+  return {
+    control,
+    async fail() {
+      view.container.removeEventListener("error", holdError, true);
+      audio.dispatchEvent(new Event("error"));
+      await view.findByRole("alert");
+      expect(document.activeElement).toBe(control);
+    },
+  };
+}
+
 test.each(["Autoplay TTS", "Replay audio", "Next phrase"])(
   "a late autoplay failure respects focus moved to %s",
   async (name) => {
@@ -310,30 +345,52 @@ test.each(["Autoplay TTS", "Replay audio", "Next phrase"])(
         { ...sevenLines, tts: new URL("/invalid-audio", location.href).href },
       ]),
     );
-    // Delay the native error until after the user tabs down.
-    const holdError = (event: Event) => event.stopPropagation();
-    view.container.addEventListener("error", holdError, true);
-    (await view.findByRole("switch")).click();
-    await userEvent.keyboard("{ArrowRight}");
-    await view.findByText("Phrase 2 of 2");
-    const audio = view.container.querySelector("audio")!;
-    expect(audio.autoplay).toBe(true);
-    view.getByRole("link", { name: "Open in Notion" }).focus();
-    await userEvent.tab();
-    if (name !== "Autoplay TTS") await userEvent.tab();
-    if (name === "Next phrase") await userEvent.tab();
-    const control = view.getByRole(
-      name === "Autoplay TTS" ? "switch" : "button",
-      { name },
-    );
-    expect(document.activeElement).toBe(control);
+    const { control, fail } = await pendingAutoplay(view, name);
     const before = window.scrollY;
-    view.container.removeEventListener("error", holdError, true);
-    audio.dispatchEvent(new Event("error"));
-    await view.findByRole("alert");
-    expect(document.activeElement).toBe(control);
+    await fail();
     expect(window.scrollY).toBeGreaterThanOrEqual(before);
     await expect.poll(() => view.clearance(control)).toBeGreaterThanOrEqual(0);
+  },
+);
+
+test.each([
+  ["autoplay", "Autoplay TTS"],
+  ["autoplay", "Replay audio"],
+  ["autoplay", "Next phrase"],
+  ["autoplay", "Link"],
+  ["replay", "Replay audio"],
+])(
+  "a delayed %s error does not undo Home after focusing %s",
+  async (action, name) => {
+    await page.viewport(360, 640);
+    const long = phrase("b", "Long text. ".repeat(100));
+    if (name === "Link") {
+      long.spec.elements.b = {
+        type: "Paragraph",
+        props: {},
+        children: ["word", "link"],
+      };
+      long.spec.elements.link = {
+        type: "LinkText",
+        props: { text: "Link", href: "/notes" },
+      };
+    }
+    using view = renderPractice(
+      Response.json([
+        first,
+        { ...long, tts: new URL("/invalid-audio", location.href).href },
+      ]),
+    );
+    const { control, fail } = await pendingAutoplay(view, name);
+    if (action === "replay") await userEvent.keyboard("{Enter}");
+    expect(window.scrollY).toBeGreaterThan(0);
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => window.scrollY).toBe(0);
+    await fail();
+    // Run the container's layout check even when the test iframe's root size is fixed.
+    window.dispatchEvent(new Event("resize"));
+    expect(document.activeElement).toBe(control);
+    expect(window.scrollY).toBe(0);
   },
 );
 

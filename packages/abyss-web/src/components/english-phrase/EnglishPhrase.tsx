@@ -37,8 +37,9 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     { equals: (a, b) => a?.id === b?.id && a?.src === b?.src },
   );
   let audio: HTMLAudioElement | undefined;
-  // Native autoplay has no requesting control.
-  let playbackFocus: Element | null | undefined;
+  // Native autoplay has no request. A manual request can outlive the user's
+  // focus or reading position, in which case its error must not pull them back.
+  let playbackRequest: { focus: Element | null; scrollY: number } | undefined;
   let controls!: HTMLDivElement;
   let replay!: HTMLButtonElement;
   let toggle!: HTMLInputElement;
@@ -55,6 +56,19 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       focused !== document.body &&
       focused.matches(":focus-visible")
     );
+  }
+
+  // Snapshot the button before an alert moves it, including any fixed overlays.
+  function visibleButton() {
+    const focused = document.activeElement;
+    if (!hasKeyboardFocus(focused) || !controls.contains(focused)) return;
+    const { left, top, width, height } = focused.getBoundingClientRect();
+    if (
+      focused.contains(
+        document.elementFromPoint(left + width / 2, top + height / 2),
+      )
+    )
+      return focused;
   }
 
   function revealControl(focused: Element, preserveStart: boolean) {
@@ -98,7 +112,10 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
   }
 
   function playAudio() {
-    playbackFocus = document.activeElement;
+    playbackRequest = {
+      focus: document.activeElement,
+      scrollY: window.scrollY,
+    };
     // A media element with a failed source won't retry on play() alone.
     if (audio?.error) audio.load();
     void audio?.play().catch(() => {
@@ -201,18 +218,23 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
 
       <Show when={source()} keyed>
         {({ src }) => {
-          const [failed, setFailed] = createSignal(false, { equals: false });
+          const [failure, setFailure] = createSignal<{
+            visibleButton?: Element;
+          }>();
           let alert!: HTMLParagraphElement;
           let initialFocus: Element | null;
-          createEffect(failed, (showError) => {
-            if (!showError) return;
+          createEffect(failure, (error) => {
+            if (!error) return;
             const focused = document.activeElement;
-            if (focused !== playbackFocus) {
-              // Only buttons below the alert move. Don't undo later tabbing or scrolling.
-              if (hasKeyboardFocus(focused) && controls.contains(focused)) {
+            if (
+              !playbackRequest ||
+              focused !== playbackRequest.focus ||
+              window.scrollY !== playbackRequest.scrollY
+            ) {
+              if (focused === error.visibleButton) {
                 revealControl(
                   focused,
-                  playbackFocus === undefined &&
+                  !playbackRequest &&
                     focused === initialFocus &&
                     reference.getBoundingClientRect().top >= 0,
                 );
@@ -245,16 +267,16 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
                 ref={(element) => {
                   clip = audio = element;
                   initialFocus = document.activeElement;
-                  playbackFocus = undefined;
+                  playbackRequest = undefined;
                 }}
                 src={src}
                 autoplay={autoplay()}
                 preload="none"
                 hidden
-                onError={() => setFailed(true)}
-                onPlaying={() => setFailed(false)}
+                onError={() => setFailure({ visibleButton: visibleButton() })}
+                onPlaying={() => setFailure(undefined)}
               />
-              <Show when={failed()}>
+              <Show when={failure()}>
                 <p ref={alert} role="alert">
                   Could not play audio. Try replaying or refresh the phrases.
                 </p>
