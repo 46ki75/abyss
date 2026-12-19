@@ -116,6 +116,18 @@
     container-type: inline-size;
     overflow-x: auto;
 
+    /* ElmAudioPlayer uses the same tokens for the seek bar and the
+       native volume range. Contrast the empty track with both surfaces. */
+    [role="slider"],
+    input[type="range"] {
+      --elmethis-color-neutral-weak: light-dark(
+        var(--elmethis-primitive-color-gold-muted-800),
+        var(--elmethis-primitive-color-gold-muted-700)
+      );
+      --elmethis-color-primary: light-dark(black, white);
+      --elmethis-color-primary-strong: var(--elmethis-color-primary);
+    }
+
     input[type="range"] {
       width: 4rem;
       opacity: 1;

@@ -2,7 +2,7 @@ import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { blocks } from "../../../tests/anki";
-import { contrast } from "../../../tests/contrast";
+import { contrast, pixelContrast } from "../../../tests/contrast";
 import { tap, tapAt } from "../../../tests/pointer";
 import { isCenterVisible } from "../../focus";
 import { AnkiReviewer } from "./AnkiReviewer";
@@ -317,10 +317,64 @@ async function pixels(element: HTMLElement) {
   canvas.height = image.height;
   const context = canvas.getContext("2d")!;
   context.drawImage(image, 0, 0);
-  return new Uint32Array(
-    context.getImageData(0, 0, image.width, image.height).data.buffer,
-  );
+  return context.getImageData(0, 0, image.width, image.height);
 }
+
+test.each(["light", "dark"])(
+  "the painted audio tracks, fills and thumbs have 3:1 contrast in %s mode",
+  async (scheme) => {
+    await page.viewport(390, 740);
+    const sample = blocks();
+    sample.front.elements.line = { type: "Audio", props: { src: "/clip.wav" } };
+    const view = renderCard(sample, scheme);
+    const audio = view.container.querySelector("audio")!;
+    const context = new AudioContext();
+    try {
+      audio.srcObject = context.createMediaStreamDestination().stream;
+      // Give the live stream a finite midpoint for the Seek and Volume tracks.
+      using duration = vi.spyOn(audio, "duration", "get").mockReturnValue(60);
+      using current = vi.spyOn(audio, "currentTime", "get").mockReturnValue(30);
+      audio.volume = 0.5;
+      audio.dispatchEvent(new Event("loadedmetadata"));
+      audio.dispatchEvent(new Event("timeupdate"));
+      await view.findByText("0:30");
+      const player = audio.parentElement!;
+      const frame = await pixels(player);
+      const box = player.getBoundingClientRect();
+      for (const name of ["Seek", "Volume"]) {
+        const slider = view
+          .getByRole("slider", { name })
+          .getBoundingClientRect();
+        // The volume fill is a gradient and the thumb is a native pseudo-element.
+        function sampleAt(fraction: number, dy = 0) {
+          const x =
+            Math.floor(slider.left + slider.width * fraction) -
+            Math.floor(box.left);
+          const y =
+            Math.floor(slider.top + slider.height / 2 + dy) -
+            Math.floor(box.top);
+          const start = 4 * (y * frame.width + x);
+          return frame.data.subarray(start, start + 4);
+        }
+        const surface = sampleAt(0.75, -8);
+        const track = sampleAt(0.75);
+        const filled = sampleAt(0.25);
+        const thumb = sampleAt(0.5, -4); // Above the track, inside the thumb.
+        const ratios = [
+          pixelContrast(track, surface),
+          pixelContrast(filled, track),
+          pixelContrast(thumb, track),
+          pixelContrast(thumb, surface),
+        ];
+        expect
+          .soft(Math.min(...ratios), `${name}: ${JSON.stringify(ratios)}`)
+          .toBeGreaterThanOrEqual(3);
+      }
+    } finally {
+      await context.close();
+    }
+  },
+);
 
 test.each([375, 1024])(
   "keyboard focus paints a visible bookmark outline at %i px",
@@ -335,14 +389,14 @@ test.each([375, 1024])(
     const front = view.getByRole("region", { name: "Front" });
     const link = view.getByRole("link");
     view.getByRole("button", { name: "Show answer" }).focus();
-    const before = await pixels(front);
+    const before = new Uint32Array((await pixels(front)).data.buffer);
     await userEvent.tab({ shift: true });
     expect(link.matches(":focus-visible")).toBe(true);
     expect(
       contrast(link, "outlineColor", link.parentElement!),
     ).toBeGreaterThanOrEqual(3);
     // A computed outline can still be entirely clipped by the bookmark wrapper.
-    const after = await pixels(front);
+    const after = new Uint32Array((await pixels(front)).data.buffer);
     const changed = after.filter((pixel, i) => pixel !== before[i]).length;
     expect(changed).toBeGreaterThan(2 * link.clientWidth);
   },
