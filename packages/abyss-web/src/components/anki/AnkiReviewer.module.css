@@ -40,6 +40,42 @@
 }
 
 .content {
+  /* Override only Notion foregrounds. The inherited -surface tokens keep
+     Elmethis's original translucent highlights. */
+  --elmethis-color-notion-gray: light-dark(#555, #ddd);
+  --elmethis-color-notion-brown: light-dark(
+    var(--elmethis-primitive-color-orange-muted-700),
+    var(--elmethis-primitive-color-orange-muted-100)
+  );
+  --elmethis-color-notion-orange: light-dark(
+    var(--elmethis-primitive-color-orange-vivid-700),
+    var(--elmethis-primitive-color-orange-vivid-100)
+  );
+  --elmethis-color-notion-yellow: light-dark(
+    var(--elmethis-primitive-color-yellow-vivid-800),
+    var(--elmethis-primitive-color-yellow-vivid-100)
+  );
+  --elmethis-color-notion-green: light-dark(
+    var(--elmethis-primitive-color-green-vivid-700),
+    var(--elmethis-primitive-color-green-vivid-100)
+  );
+  --elmethis-color-notion-blue: light-dark(
+    var(--elmethis-primitive-color-blue-vivid-700),
+    var(--elmethis-primitive-color-blue-vivid-100)
+  );
+  --elmethis-color-notion-purple: light-dark(
+    var(--elmethis-primitive-color-purple-vivid-700),
+    var(--elmethis-primitive-color-purple-vivid-100)
+  );
+  --elmethis-color-notion-pink: light-dark(
+    var(--elmethis-primitive-color-magenta-vivid-700),
+    var(--elmethis-primitive-color-magenta-vivid-100)
+  );
+  --elmethis-color-notion-red: light-dark(
+    var(--elmethis-primitive-color-red-vivid-700),
+    var(--elmethis-primitive-color-red-vivid-100)
+  );
+
   overflow-x: auto;
   overflow-wrap: anywhere;
   padding: 0.75rem;
@@ -50,6 +86,16 @@
 
   a[href] {
     text-decoration-line: underline;
+
+    /* ElmBookmark clips its full-size link and dims the URL, which may
+       be the only text when a Notion link preview has no title. */
+    &:has(> img + div):focus-visible {
+      outline-offset: -4px;
+    }
+
+    > img + div > div {
+      opacity: 1;
+    }
   }
 
   p span {
