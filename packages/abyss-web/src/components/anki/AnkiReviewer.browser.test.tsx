@@ -338,7 +338,9 @@ test.each([375, 1024])(
     const before = await pixels(front);
     await userEvent.tab({ shift: true });
     expect(link.matches(":focus-visible")).toBe(true);
-    expect(contrast(link, link.parentElement!)).toBeGreaterThanOrEqual(3);
+    expect(
+      contrast(link, "outlineColor", link.parentElement!),
+    ).toBeGreaterThanOrEqual(3);
     // A computed outline can still be entirely clipped by the bookmark wrapper.
     const after = await pixels(front);
     const changed = after.filter((pixel, i) => pixel !== before[i]).length;

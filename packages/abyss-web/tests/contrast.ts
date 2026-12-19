@@ -2,7 +2,11 @@ const canvas = document
   .createElement("canvas")
   .getContext("2d", { willReadFrequently: true })!;
 
-export function contrast(element: HTMLElement, surface?: HTMLElement) {
+export function contrast(
+  element: Element,
+  property: "color" | "outlineColor" | "borderBottomColor" = "color",
+  background: Element = element,
+) {
   const style = getComputedStyle(element);
   function luminance(color: string) {
     // Paint over the previous pixel to include translucent text colors.
@@ -20,7 +24,6 @@ export function contrast(element: HTMLElement, surface?: HTMLElement) {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
   // Audio feedback paints a translucent surface over the card.
-  const background = surface ?? element;
   const layers: string[] = [];
   let opacity = Number(style.opacity);
   for (let node = background.parentElement; node; node = node.parentElement) {
@@ -37,6 +40,6 @@ export function contrast(element: HTMLElement, surface?: HTMLElement) {
   }
   const bg = luminance(getComputedStyle(background).backgroundColor);
   canvas.globalAlpha = opacity;
-  const fg = luminance(surface ? style.outlineColor : style.color);
+  const fg = luminance(style[property]);
   return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
 }

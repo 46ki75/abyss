@@ -157,7 +157,7 @@
     justify-content: space-between;
     border-radius: 0.25rem;
     padding-inline: 0.5rem;
-    color: var(--elmethis-color-primary);
+    color: var(--elmethis-color-neutral-strong);
 
     &:hover {
       background: var(--elmethis-color-primary-hover);
@@ -173,7 +173,7 @@
 
     &[aria-expanded="true"] svg:last-child {
       transform: rotate(135deg);
-      color: var(--elmethis-color-accent-error);
+      color: var(--elmethis-color-notion-red);
     }
   }
 }
@@ -260,7 +260,7 @@
     }
 
     &[aria-selected="true"] {
-      border-bottom-color: var(--elmethis-color-primary);
+      border-bottom-color: var(--elmethis-color-neutral-strong);
       cursor: default;
     }
   }

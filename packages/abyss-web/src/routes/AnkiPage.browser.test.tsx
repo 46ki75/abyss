@@ -707,7 +707,7 @@ test("the image dialog blocks both reveal and grade shortcuts", async () => {
 });
 
 test.each(["light", "dark"])(
-  "Anki controls and headings have at least 4.5:1 text and 3:1 focus contrast in %s mode",
+  "Anki controls and headings have at least 4.5:1 text and 3:1 indicator contrast in %s mode",
   async (scheme) => {
     const sample = structuredClone(fixture);
     Object.assign(sample.front.elements, {
@@ -728,15 +728,23 @@ test.each(["light", "dark"])(
       button.focus();
       expect(button.matches(":focus-visible")).toBe(true);
       expect(getComputedStyle(button).outlineStyle).not.toBe("none");
-      indicators.push(contrast(button, surface));
+      indicators.push(contrast(button, "outlineColor", surface));
     }
     await userEvent.tab();
     focus(create, view.container);
-    focus(view.button("Hint"), view.getByRole("region", { name: "Front" }));
+    const hint = view.button("Hint");
+    focus(hint, view.getByRole("region", { name: "Front" }));
+    for (const icon of hint.querySelectorAll("svg"))
+      indicators.push(contrast(icon));
+    await userEvent.keyboard("{Enter}");
+    for (const icon of hint.querySelectorAll("svg"))
+      indicators.push(contrast(icon));
     const dock = view.getByRole("group", { name: "Review actions" });
     focus(show, dock);
     await userEvent.keyboard("{Enter}");
     focus(view.button("Confident"), dock);
+    const tab = view.getByRole("tab", { selected: true });
+    indicators.push(contrast(tab, "borderBottomColor"));
     ratios.push(
       ...Array.from(dock.querySelectorAll("button"), (button) =>
         contrast(button),
