@@ -85,6 +85,12 @@
     color: var(--elmethis-color-neutral-strong);
   }
 
+  /* Scroll row headers with the cells. An equation can make the sticky
+     first column wider than the entire scrollport, hiding even focused links. */
+  table tr > th:first-child {
+    position: static;
+  }
+
   /* Let ElmCodeBlock's caption row grow when it wraps. */
   figure:has(> hr + div pre) {
     grid-template-rows: minmax(2.75rem, auto) 1px 1fr;

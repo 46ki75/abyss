@@ -67,6 +67,41 @@ test.each([390, 1200])(
   },
 );
 
+test("a wide row header cannot cover a focused answer in a scrolling table", async () => {
+  await page.viewport(390, 740);
+  const sample = blocks();
+  Object.assign(sample.front.elements, {
+    line: {
+      type: "Table",
+      props: { hasColumnHeader: true },
+      children: ["row"],
+    },
+    row: { type: "TableRow", props: {}, children: ["header", "cell"] },
+    header: { type: "TableCell", props: {}, children: ["equation"] },
+    equation: {
+      type: "Katex",
+      props: {
+        expression: "(a+b)^5 = a^5 + 5a^4b + 10a^3b^2 + 10a^2b^3 + 5ab^4 + b^5",
+      },
+    },
+    cell: { type: "TableCell", props: {}, children: ["answer"] },
+    answer: { type: "LinkText", props: { text: "Answer", href: "/solution" } },
+  });
+  const view = renderCard(sample);
+  const table = view.getByRole("table");
+  const scroller = table.parentElement!;
+  const header = view.getByRole("rowheader");
+  const answer = view.getByRole("link", { name: "Answer" });
+  expect(header.getBoundingClientRect().width).toBeGreaterThan(
+    scroller.clientWidth,
+  );
+  scroller.focus();
+  await userEvent.tab();
+  expect(document.activeElement === answer).toBe(true);
+  expect(scroller.scrollLeft).toBeGreaterThan(0);
+  expect(isCenterVisible(answer)).toBe(true);
+});
+
 test("a multiline code caption ends above the first source line", async () => {
   await page.viewport(375, 740);
   const sample = blocks();
