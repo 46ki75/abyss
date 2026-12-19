@@ -151,7 +151,20 @@ export function AnkiPage() {
       </Show>
       <Show when={view().cards}>
         {(cards) => (
-          <div ref={page} class={styles.page} onFocusOut={restoreCardFocus}>
+          <div
+            ref={page}
+            class={styles.page}
+            onFocusOut={restoreCardFocus}
+            onClick={(event) => {
+              // A grade can be replaced by the next card's editor or file link.
+              if (!repeated(event)) return;
+              const link = event.target.closest("a[href]");
+              if (!link) return;
+              event.preventDefault();
+              if (link === document.activeElement)
+                position.focus({ preventScroll: true });
+            }}
+          >
             <div
               class={styles.tools}
               onKeyDown={(event) => {

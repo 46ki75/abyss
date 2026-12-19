@@ -39,6 +39,99 @@ async function repeatTap(target: HTMLElement, update: () => Promise<void>) {
   }
 }
 
+test.each(["New", "Show answer"])(
+  "a displaced double tap within %s cannot create twice or submit a grade",
+  async (name) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const create = name === "New";
+    using view = review(
+      Response.json(blocks()),
+      create ? Response.json(card(3), { status: 201 }) : graded(),
+      create
+        ? Response.json(card(4), { status: 201 })
+        : Response.json(blocks("Second")),
+    );
+    await view.findByText("Question");
+    const rect = view.button(name).getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const start = Date.now() / 1000;
+    await tapAt(x - 12, y, undefined, start);
+    if (create) await view.findByText(/Card created/);
+    else
+      expect(
+        view.button("Correct").contains(document.elementFromPoint(x + 12, y)),
+      ).toBe(true);
+    await tapAt(x + 12, y, undefined, start + 0.165);
+    expect(view.requests).toHaveLength(create ? 3 : 2);
+    expect(open).toHaveBeenCalledTimes(create ? 1 : 0);
+  },
+);
+
+test.each(["editor", "attachment"])(
+  "a double tap on a grade cannot open the next card's %s",
+  async (kind) => {
+    const loading = kind === "editor";
+    if (loading) await page.viewport(480, 320);
+    else await page.viewport(390, 740);
+    const response = Promise.withResolvers<Response>();
+    const sample = blocks();
+    sample.front.elements.line = {
+      type: "File",
+      props: {
+        src: "https://files.example.test/example.pdf",
+        name: "Sample PDF",
+      },
+    };
+    // A second card with several attachments extends behind the old grade row.
+    sample.front.elements.root.children = Array.from({ length: 11 }, (_, i) => {
+      const key = `file${i}`;
+      sample.front.elements[key] = sample.front.elements.line;
+      return key;
+    });
+    using view = review(
+      Response.json(blocks()),
+      graded(),
+      loading ? response.promise : Response.json(sample),
+    );
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}");
+    const button = view.button(loading ? "Forgetful" : "Incorrect");
+    const rect = button.getBoundingClientRect();
+    const x = loading
+      ? view
+          .getByRole("link", { name: "Edit in Notion" })
+          .getBoundingClientRect().left + 18
+      : rect.left + rect.width / 2;
+    const y = rect.top + 16;
+    const start = Date.now() / 1000;
+    await tapAt(x, y, undefined, start);
+    if (loading) await view.findByText("Loading card…");
+    const links = await view.findAllByRole("link", {
+      name: loading ? "Edit in Notion" : "Sample PDF",
+    });
+    const link = document.elementFromPoint(x, y)!.closest("a")!;
+    expect(links.includes(link)).toBe(true);
+    const activated: boolean[] = [];
+    function intercept(event: MouseEvent) {
+      if (event.target instanceof Node && link.contains(event.target))
+        activated.push(!event.defaultPrevented);
+      event.preventDefault();
+    }
+    window.addEventListener("click", intercept);
+    try {
+      await tapAt(x, y, undefined, start + 0.165);
+      link.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(activated).toEqual([false, true]);
+    } finally {
+      window.removeEventListener("click", intercept);
+      if (loading) response.resolve(Response.json(sample));
+    }
+  },
+);
+
 test("a repeated tap on Close cannot grade the card underneath the image dialog", async () => {
   await page.viewport(390, 740);
   const sample = blocks();
@@ -210,9 +303,14 @@ test("the image dialog blocks both reveal and grade shortcuts", async () => {
 });
 
 test.each(["light", "dark"])(
-  "Anki actions have at least 4.5:1 text and 3:1 focus contrast in %s mode",
+  "Anki controls and headings have at least 4.5:1 text and 3:1 focus contrast in %s mode",
   async (scheme) => {
-    using view = review(Response.json(fixture));
+    const sample = structuredClone(fixture);
+    Object.assign(sample.front.elements, {
+      audio: { type: "Audio", props: { src: "/tests/anki.svg" } },
+    });
+    sample.front.elements.root.children.push("audio");
+    using view = review(Response.json(sample));
     view.container.style.colorScheme = scheme;
     const show = await view.findByRole("button", { name: "Show answer" });
     const canvas = document
@@ -235,11 +333,22 @@ test.each(["light", "dark"])(
         );
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
       }
-      const bg = luminance(
-        surface
-          ? getComputedStyle(surface).backgroundColor
-          : style.backgroundColor,
-      );
+      // Audio feedback paints a translucent surface over the card.
+      const background = surface ?? button;
+      const layers: string[] = [];
+      for (
+        let node = background.parentElement;
+        node;
+        node = node.parentElement
+      ) {
+        layers.unshift(getComputedStyle(node).backgroundColor);
+      }
+      canvas.clearRect(0, 0, 1, 1);
+      for (const color of layers) {
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+      }
+      const bg = luminance(getComputedStyle(background).backgroundColor);
       const fg = luminance(surface ? style.outlineColor : style.color);
       return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
     }
@@ -267,12 +376,24 @@ test.each(["light", "dark"])(
       Math.min(...indicators),
       JSON.stringify(indicators),
     ).toBeGreaterThanOrEqual(3);
-    expect(ratios).toHaveLength(8);
+    for (const name of ["Front", "Back", "Explanation"]) {
+      ratios.push(contrast(view.getByRole("heading", { name })));
+    }
+    ratios.push(contrast(await view.findByRole("alert")));
+    expect(ratios).toHaveLength(12);
     expect(Math.min(...ratios), JSON.stringify(ratios)).toBeGreaterThanOrEqual(
       4.5,
     );
   },
 );
+
+test("inline card links are underlined without breaking text wrapping", async () => {
+  using view = review(Response.json(fixture));
+  const link = await view.findByRole("link", { name: "Details" });
+  const style = getComputedStyle(link);
+  expect(style.display).toBe("inline");
+  expect(style.textDecorationLine).toContain("underline");
+});
 
 test.each(["New", "Toggle review required"])(
   "Enter after a pointer click on %s reveals instead of writing again",

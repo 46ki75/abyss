@@ -8,7 +8,8 @@ import {
 
 /** A second tap can hit a replacement control with a fresh click count. */
 export function createRepeatClickGuard() {
-  let last: { x: number; y: number; time: number } | undefined;
+  let last:
+    { x: number; y: number; time: number; bounds?: DOMRect } | undefined;
   const repeats = new WeakSet<MouseEvent>();
   // Closing a dialog or tapping an aria-disabled control can be the first
   // click. Capture it even when no action handler runs.
@@ -16,14 +17,27 @@ export function createRepeatClickGuard() {
     function record(event: MouseEvent) {
       if (!event.detail) return; // Keyboard or assistive activation.
       const { clientX: x, clientY: y, timeStamp: time } = event;
+      // A finger can move enough to reset the native click count while
+      // still landing inside the button that was just replaced.
+      const area = last?.bounds;
+      const inside =
+        area &&
+        x >= area.left &&
+        x <= area.right &&
+        y >= area.top &&
+        y <= area.bottom;
       if (
         event.detail > 1 ||
         (last &&
           time - last.time < 500 &&
-          Math.hypot(x - last.x, y - last.y) < 16)
+          (inside || Math.hypot(x - last.x, y - last.y) < 16))
       )
         repeats.add(event);
-      last = { x, y, time };
+      const control =
+        event.target instanceof Element
+          ? event.target.closest("button, a[href]")
+          : null;
+      last = { x, y, time, bounds: control?.getBoundingClientRect() };
     }
     window.addEventListener("click", record, true);
     return () => window.removeEventListener("click", record, true);
