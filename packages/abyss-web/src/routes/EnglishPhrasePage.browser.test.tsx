@@ -148,6 +148,26 @@ test("rotation and a refresh error do not push visible text behind the recorder"
   await expect.poll(() => view.clearance(text)).toBeGreaterThanOrEqual(0);
 });
 
+test("an empty collection keeps Refresh above the expanded recorder after rotation", async () => {
+  await page.viewport(320, 568);
+  using microphone = vi
+    .spyOn(navigator.mediaDevices, "getUserMedia")
+    .mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+  using view = renderPractice(Response.json([]));
+  const start = await view.findByRole("button", { name: "Start recording" });
+  await userEvent.click(start);
+  await view.findByRole("alert");
+  expect(microphone).toHaveBeenCalledOnce();
+  await userEvent.tab({ shift: true });
+  const refresh = view.getByRole("button", { name: "Refresh English phrases" });
+  expect(document.activeElement).toBe(refresh);
+  await page.viewport(568, 260);
+  await expect
+    .poll(() => view.clearance(refresh))
+    .toBeGreaterThanOrEqual(parseFloat(getComputedStyle(refresh).outlineWidth));
+  expect(document.activeElement).toBe(refresh);
+});
+
 test("preserving the reference on rotation does not hide the focused Notion link", async () => {
   await page.viewport(320, 568);
   using view = renderPractice(Response.json([sevenLines]));
@@ -382,6 +402,27 @@ test.each(["switch", "link"])(
     }
   },
 );
+
+test("a delayed replay error does not interrupt later keyboard navigation", async () => {
+  await page.viewport(568, 320);
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const nav = render(() => <a href="/">Bookmarks</a>);
+  using view = renderPractice(
+    Response.json([{ ...first, tts: "https://example.test/audio.mp3" }]),
+  );
+  (await view.findByRole("switch")).focus();
+  await userEvent.keyboard("w");
+  expect(play).toHaveBeenCalledOnce();
+  view.getByRole("button", { name: "Refresh English phrases" }).focus();
+  await userEvent.tab({ shift: true });
+  const link = nav.getByRole("link", { name: "Bookmarks" });
+  expect(document.activeElement).toBe(link);
+  const before = window.scrollY;
+  view.container.querySelector("audio")!.dispatchEvent(new Event("error"));
+  await view.findByRole("alert");
+  expect(document.activeElement).toBe(link);
+  expect(window.scrollY).toBe(before);
+});
 
 test("a replay failure cannot leave focus on just the padding of a navigation link", async () => {
   await page.viewport(640, 350);

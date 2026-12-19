@@ -37,7 +37,8 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     { equals: (a, b) => a?.id === b?.id && a?.src === b?.src },
   );
   let audio: HTMLAudioElement | undefined;
-  let requestedPlayback = false;
+  // Native autoplay has no requesting control.
+  let playbackFocus: Element | null | undefined;
   let controls!: HTMLDivElement;
   let replay!: HTMLButtonElement;
   let toggle!: HTMLInputElement;
@@ -97,7 +98,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
   }
 
   function playAudio() {
-    requestedPlayback = true;
+    playbackFocus = document.activeElement;
     // A media element with a failed source won't retry on play() alone.
     if (audio?.error) audio.load();
     void audio?.play().catch(() => {
@@ -205,12 +206,13 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
           createEffect(failed, (showError) => {
             if (!showError) return;
             const focused = document.activeElement;
-            if (!requestedPlayback) {
+            if (focused !== playbackFocus) {
               // Only buttons below the alert move. Don't undo later tabbing or scrolling.
               if (hasKeyboardFocus(focused) && controls.contains(focused)) {
                 revealControl(
                   focused,
-                  focused === initialFocus &&
+                  playbackFocus === undefined &&
+                    focused === initialFocus &&
                     reference.getBoundingClientRect().top >= 0,
                 );
               }
@@ -242,7 +244,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
                 ref={(element) => {
                   clip = audio = element;
                   initialFocus = document.activeElement;
-                  requestedPlayback = false;
+                  playbackFocus = undefined;
                 }}
                 src={src}
                 autoplay={autoplay()}

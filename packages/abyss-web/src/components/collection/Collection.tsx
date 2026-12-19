@@ -17,9 +17,9 @@ export function Collection(
   const [focused, setFocused] = createSignal(false);
   let alert!: HTMLParagraphElement;
   createEffect(
-    () => props.error,
+    () => focused() && props.error,
     (error) => {
-      if (error && focused()) alert.scrollIntoView({ block: "nearest" });
+      if (error) alert.scrollIntoView({ block: "nearest" });
     },
   );
 

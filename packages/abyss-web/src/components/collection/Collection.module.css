@@ -10,6 +10,7 @@
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
+  scroll-margin-block: 0.25rem;
   border: 0;
   border-radius: 50%;
   background: transparent;

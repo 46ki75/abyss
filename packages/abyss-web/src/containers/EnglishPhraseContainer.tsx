@@ -17,17 +17,14 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
     function updateLayout() {
       const { height, top: edge } = dock.getBoundingClientRect();
       root.style.setProperty("--abyss-recorder-height", `${height}px`);
-      if (!reference?.isConnected) {
-        previous = undefined;
-        return;
-      }
 
       // Use document coordinates to distinguish layout shifts from user scrolling.
-      const rect = reference.getBoundingClientRect();
+      const rect = reference?.isConnected
+        ? reference.getBoundingClientRect()
+        : undefined;
       const before = previous;
-      previous = { edge, referenceY: rect.top + window.scrollY };
-      if (!before) return;
-      let available = rect.top;
+      previous = rect && { edge, referenceY: rect.top + window.scrollY };
+      let available = rect?.top ?? 0;
       const focused = document.activeElement;
       if (
         focused?.matches(":focus-visible") &&
@@ -42,7 +39,7 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
         // Don't scroll a focused link above the viewport to reveal more text.
         available = Math.min(available, Math.floor(bounds.top));
       }
-      if (available <= 0) return;
+      if (!rect || !before || available <= 0) return;
       const oldTop = before.referenceY - window.scrollY;
       if (oldTop < 0 || oldTop >= before.edge) return;
       const visible = Math.min(rect.height, before.edge - oldTop);
