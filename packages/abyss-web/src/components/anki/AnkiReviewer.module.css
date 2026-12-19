@@ -164,11 +164,14 @@
     }
   }
 
-  p span {
+  /* ElmInlineText wraps links in a span even outside paragraphs. An
+     inline-flex link trims separators and keeps later text on line one. */
+  p span,
+  span:has(> a[href]) {
     white-space: pre-wrap;
   }
 
-  p a {
+  span > a[href] {
     display: inline;
     padding-inline: 0;
   }

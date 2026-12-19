@@ -248,11 +248,8 @@
     min-width: min(6rem, 100cqi);
     max-width: 100cqi;
     overflow-wrap: anywhere;
-    display: flex;
-    flex-wrap: wrap;
     align-content: center;
-    align-items: center;
-    justify-content: center;
+    text-align: center;
     padding: 1rem;
     border-right: 1px dashed
       oklch(from var(--elmethis-color-primary) l c h / 20%);
@@ -266,8 +263,13 @@
       white-space: pre-wrap;
     }
 
+    > span:has(> a) {
+      display: contents;
+    }
+
     a {
       display: inline;
+      padding-inline: 0;
     }
   }
 }

@@ -15,6 +15,80 @@ function renderCard(sample: ReturnType<typeof blocks>, scheme = "light") {
   ));
 }
 
+test.each([
+  "ListItem",
+  "Heading",
+  "NotionCallout",
+  "BlockQuote",
+  "TableCell",
+  "Toggle",
+  "ContentTabLabel",
+])("multiline links in %s preserve word separators and line order", (type) => {
+  const sample = blocks();
+  const { elements } = sample.front;
+  const runs = ["before", "link", "after"];
+  elements.before = { type: "RichText", props: { text: "Click" } };
+  elements.link = {
+    type: "LinkText",
+    props: { text: " here\nthen ", href: "/notes" },
+  };
+  elements.after = { type: "RichText", props: { text: "choose" } };
+  elements.line = {
+    type,
+    props: type === "Heading" ? { level: 2 } : {},
+    children: runs,
+  };
+  if (type === "ListItem") {
+    elements.item = elements.line;
+    elements.line = {
+      type: "List",
+      props: { style: "unordered" },
+      children: ["item"],
+    };
+  } else if (type === "TableCell") {
+    elements.cell = elements.line;
+    elements.row = { type: "TableRow", props: {}, children: ["cell"] };
+    elements.line = { type: "Table", props: {}, children: ["row"] };
+  } else if (type === "Toggle") {
+    elements.line = {
+      type,
+      props: {},
+      slots: { summary: runs },
+      children: ["word"],
+    };
+  } else if (type === "ContentTabLabel") {
+    elements.label = { type, props: { value: "0" }, children: runs };
+    elements.panel = {
+      type: "ContentTab",
+      props: { value: "0" },
+      children: ["word"],
+    };
+    elements.line = {
+      type: "ContentTabs",
+      props: {},
+      slots: { labels: ["label"] },
+      children: ["panel"],
+    };
+  }
+  const view = renderCard(sample);
+  const first = view.getByText("Click");
+  const last = view.getByText("choose");
+  const range = document.createRange();
+  range.setStartBefore(first);
+  range.setEndAfter(last);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  try {
+    expect.soft(selection.toString()).toBe("Click here\nthen choose");
+  } finally {
+    selection.removeAllRanges();
+  }
+  expect(last.getBoundingClientRect().top).toBeGreaterThan(
+    first.getBoundingClientRect().top,
+  );
+});
+
 test.each([390, 1200])(
   "callout content with no intrinsic width fills the available space at %i px",
   async (width) => {
