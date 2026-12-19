@@ -369,6 +369,7 @@ async fn rejects_bad_input_and_client_computed_schedules_before_contacting_notio
             "?page_size=no",
             "?next_cursor=",
             "/invalid/blocks",
+            "/%FF",
         ] {
             api.request(Method::GET, suffix, Value::Null, 400).await?;
         }

@@ -4,7 +4,7 @@ use axum::{
     Json,
     extract::{
         Path, Query, State,
-        rejection::{JsonRejection, QueryRejection},
+        rejection::{JsonRejection, PathRejection, QueryRejection},
     },
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -186,8 +186,10 @@ fn input<T>(body: Input<T>) -> Result<T, Error> {
         .map_err(|_| Error::InvalidInput)
 }
 
-fn page_id(id: &str) -> Result<Uuid, Error> {
-    id.parse().map_err(|_| Error::InvalidInput)
+type PageId = Result<Path<Uuid>, PathRejection>;
+
+fn page_id(path: PageId) -> Result<Uuid, Error> {
+    path.map(|Path(id)| id).map_err(|_| Error::InvalidInput)
 }
 
 /// List one page of cards, earliest review first, including future cards.
@@ -233,9 +235,9 @@ pub(super) async fn list_anki<R: AnkiRepository>(
 )]
 pub(super) async fn get_anki<R: AnkiRepository>(
     State(anki): State<Arc<Anki<R>>>,
-    Path(id): Path<String>,
+    id: PageId,
 ) -> Result<Json<AnkiResponse>, Error> {
-    let card = anki.get(page_id(&id)?).await?;
+    let card = anki.get(page_id(id)?).await?;
     Ok(Json(AnkiResponse::from_card(card, now())))
 }
 
@@ -251,9 +253,9 @@ pub(super) async fn get_anki<R: AnkiRepository>(
 )]
 pub(super) async fn anki_blocks<R: AnkiRepository>(
     State(anki): State<Arc<Anki<R>>>,
-    Path(id): Path<String>,
+    id: PageId,
 ) -> Result<Json<AnkiBlocks>, Error> {
-    let tree = anki.blocks(page_id(&id)?).await?;
+    let tree = anki.blocks(page_id(id)?).await?;
     Ok(Json(sections(&tree)))
 }
 
@@ -288,12 +290,12 @@ pub(super) async fn create_anki<R: AnkiRepository>(
 )]
 pub(super) async fn update_anki<R: AnkiRepository>(
     State(anki): State<Arc<Anki<R>>>,
-    Path(id): Path<String>,
+    id: PageId,
     body: Input<UpdateAnkiRequest>,
 ) -> Result<Json<AnkiResponse>, Error> {
     let request = input(body)?;
     let card = anki
-        .set_flags(page_id(&id)?, request.is_review_required, request.in_trash)
+        .set_flags(page_id(id)?, request.is_review_required, request.in_trash)
         .await?;
     Ok(Json(AnkiResponse::from_card(card, now())))
 }
@@ -310,9 +312,9 @@ pub(super) async fn update_anki<R: AnkiRepository>(
 )]
 pub(super) async fn review_anki<R: AnkiRepository>(
     State(anki): State<Arc<Anki<R>>>,
-    Path(id): Path<String>,
+    id: PageId,
     body: Input<ReviewAnkiRequest>,
 ) -> Result<Json<AnkiResponse>, Error> {
-    let card = anki.review(page_id(&id)?, input(body)?.rating).await?;
+    let card = anki.review(page_id(id)?, input(body)?.rating).await?;
     Ok(Json(AnkiResponse::from_card(card, now())))
 }
