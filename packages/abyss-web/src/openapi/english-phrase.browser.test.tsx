@@ -1,5 +1,6 @@
 import { render } from "@solidjs/testing-library";
 import { expect, test } from "vitest";
+import { page } from "vitest/browser";
 import spec from "../../../../crates/abyss-http-api-rust/tests/fixtures/equation.json";
 import { EnglishPhrase } from "../components/english-phrase/EnglishPhrase";
 
@@ -26,6 +27,20 @@ test("Notion text and highlight tokens render distinct from plain text", () => {
   expect(getComputedStyle(getByText("Un")).backgroundColor).not.toBe(
     plain.backgroundColor,
   );
+});
+
+test("wide equations scroll within the reference instead of widening the page", async () => {
+  await page.viewport(320, 568);
+  const wide = structuredClone(spec);
+  wide.elements["math::Text/2"].props.expression =
+    "(a+b)^4=a^4+4a^3 b+6a^2 b^2+4ab^3+b^4";
+  const view = render(() => <EnglishPhrase text="Expansion" spec={wide} />);
+  const reference = view.getByRole("region", { name: "Reference text" });
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+    window.innerWidth,
+  );
+  reference.scrollLeft = 30;
+  expect(reference.scrollLeft).toBeGreaterThan(0);
 });
 
 test("display math does not introduce gaps inside formatted words", () => {

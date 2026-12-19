@@ -28,7 +28,17 @@ export function EnglishPhraseContainer(props: {
       const rect = reference.getBoundingClientRect();
       const before = previous;
       previous = { edge, referenceY: rect.top + window.scrollY };
-      if (!before || rect.top <= 0) return;
+      if (!before) return;
+      const focused = document.activeElement;
+      if (
+        edge < before.edge &&
+        focused?.matches(":focus-visible") &&
+        !dock.contains(focused)
+      ) {
+        focused.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (rect.top <= 0) return;
       const oldTop = before.referenceY - window.scrollY;
       if (oldTop < 0 || oldTop >= before.edge) return;
       const visible = Math.min(rect.height, before.edge - oldTop);

@@ -140,11 +140,13 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       <Show when={source()} keyed>
         {({ src }) => {
           const [failed, setFailed] = createSignal(false);
+          let alert!: HTMLParagraphElement;
           createEffect(failed, (showError) => {
+            if (!showError) return;
             const focused = document.activeElement;
-            if (showError && focused && controls.contains(focused)) {
-              focused.scrollIntoView({ block: "nearest" });
-            }
+            const target =
+              focused && controls.contains(focused) ? focused : alert;
+            target.scrollIntoView({ block: "nearest" });
           });
           let clip: HTMLAudioElement | undefined;
           onCleanup(() => {
@@ -169,7 +171,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
                 onPlaying={() => setFailed(false)}
               />
               <Show when={failed()}>
-                <p role="alert">
+                <p ref={alert} role="alert">
                   Could not play audio. Try replaying or refresh the phrases.
                 </p>
               </Show>
