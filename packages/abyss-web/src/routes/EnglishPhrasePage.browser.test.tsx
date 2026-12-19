@@ -24,6 +24,29 @@ function renderPractice(...responses: (Response | Promise<Response>)[]) {
   return { ...view, dockTop, clearance };
 }
 
+// Release at the original coordinates: targeting the element again would
+// move the pointer along with it, masking a canceled click.
+async function clickThroughUpdate(
+  button: HTMLElement,
+  update: () => Promise<void>,
+) {
+  const { left, top, width, height } = button.getBoundingClientRect();
+  const coords = { x: left + width / 2, y: top + height / 2 };
+  await userEvent.pointer({ target: button, keys: "[MouseLeft>]" });
+  try {
+    await update();
+    expect(button.contains(document.elementFromPoint(coords.x, coords.y))).toBe(
+      true,
+    );
+  } finally {
+    await userEvent.pointer({
+      target: document.body,
+      coords,
+      keys: "[/MouseLeft]",
+    });
+  }
+}
+
 test.each(["initial load", "refresh"])(
   "a delayed %s does not move a pressed navigation link",
   async (phase) => {
@@ -89,6 +112,69 @@ test("a refresh cannot redirect a pressed Notion link to another phrase", async 
       ([event]) => event.target instanceof HTMLAnchorElement,
     ),
   ).toBe(false);
+});
+
+test.each(["failure", "recovery"])(
+  "a refresh %s does not cancel a pending Next click",
+  async (result) => {
+    await page.viewport(360, 640);
+    const pending = Promise.withResolvers<Response>();
+    const items = () => Response.json([first, second]);
+    const failure = () => new Response(null, { status: 500 });
+    using view = renderPractice(
+      items(),
+      ...(result === "recovery" ? [failure()] : []),
+      pending.promise,
+    );
+    const next = await view.findByRole("button", { name: "Next phrase" });
+    const refresh = view.getByRole("button", {
+      name: "Refresh English phrases",
+    });
+    if (result === "recovery") {
+      await userEvent.click(refresh);
+      await view.findByRole("alert");
+    }
+    await userEvent.click(refresh);
+    const collection = view.getByRole("region", { name: "English phrases" });
+    expect(collection.getAttribute("aria-busy")).toBe("true");
+    await clickThroughUpdate(next, async () => {
+      pending.resolve(result === "failure" ? failure() : items());
+      await expect
+        .poll(() => collection.getAttribute("aria-busy"))
+        .toBe("false");
+    });
+    await view.findByText(second.text);
+    await expect
+      .poll(() => !!view.queryByRole("alert"))
+      .toBe(result === "failure");
+  },
+);
+
+test("a failed keyboard retry reveals an existing error above the recorder", async () => {
+  await page.viewport(568, 280);
+  const failure = () => new Response(null, { status: 500 });
+  using view = renderPractice(Response.json([first]), failure(), failure());
+  view.container.style.paddingTop = "9rem";
+  await view.findByText(first.text);
+  const refresh = view.getByRole("button", { name: "Refresh English phrases" });
+  await userEvent.click(refresh);
+  const error = await view.findByRole("alert");
+  // Let the resize observer finish preserving the reference before scrolling.
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
+  expect(view.clearance(error)).toBeGreaterThanOrEqual(0);
+  await userEvent.keyboard("{Home}");
+  await expect.poll(() => window.scrollY).toBe(0);
+  expect(view.clearance(refresh)).toBeGreaterThanOrEqual(0);
+  expect(view.clearance(error)).toBeLessThan(0);
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => view.requests.length).toBe(3);
+  await expect
+    .poll(() => view.clearance(view.getByRole("alert")))
+    .toBeGreaterThanOrEqual(0);
+  expect(document.activeElement).toBe(refresh);
+  expect(refresh.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 });
 
 test("one click retries even when the previous refresh error is below the dock", async () => {
@@ -723,22 +809,10 @@ test("an audio error cannot move Next out from under a pressed pointer", async (
   await userEvent.click(replay);
   expect(play).toHaveBeenCalledOnce();
   const next = view.getByRole("button", { name: "Next phrase" });
-  const { left, top, width, height } = next.getBoundingClientRect();
-  const coords = { x: left + width / 2, y: top + height / 2 };
-  await userEvent.pointer({ target: next, keys: "[MouseLeft>]" });
-  try {
+  await clickThroughUpdate(next, async () => {
     view.container.querySelector("audio")!.dispatchEvent(new Event("error"));
     await view.findByRole("alert");
-    expect(next.contains(document.elementFromPoint(coords.x, coords.y))).toBe(
-      true,
-    );
-  } finally {
-    await userEvent.pointer({
-      target: document.body,
-      coords,
-      keys: "[/MouseLeft]",
-    });
-  }
+  });
   await view.findByText(second.text);
 });
 

@@ -14,12 +14,38 @@ export function Collection(
     onRefresh: () => void;
   }>,
 ) {
+  // Inserting or removing feedback between pointerdown and click moves the
+  // control the user pressed. Release outside the section must also count.
+  const [pressed, setPressed] = createSignal<number>();
+  const [message] = createSignal<string | undefined>((previous) =>
+    pressed() === undefined ? props.error : previous,
+  );
+  createEffect(pressed, (id) => {
+    if (id === undefined) return;
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    let timer: number;
+    function release(event: PointerEvent | FocusEvent) {
+      if ("pointerId" in event && event.pointerId !== id) return;
+      controller.abort();
+      // Let the browser dispatch the click after pointerup.
+      timer = window.setTimeout(() => setPressed(undefined));
+    }
+    window.addEventListener("pointerup", release, options);
+    window.addEventListener("pointercancel", release, options);
+    window.addEventListener("blur", release, { signal: controller.signal });
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  });
+
   // Native disabled would drop keyboard focus during a retry.
   const [focused, setFocused] = createSignal(false);
   let refresh!: HTMLButtonElement;
   let alert!: HTMLParagraphElement;
   createEffect(
-    () => focused() && props.error,
+    () => focused() && !props.busy && message(),
     (error) => {
       // Pointer focus precedes click. Moving the pressed button cancels a retry.
       if (error && !refresh.matches(":active") && isCenterVisible(refresh))
@@ -28,7 +54,14 @@ export function Collection(
   );
 
   return (
-    <section aria-label={props.label} aria-busy={props.busy ? "true" : "false"}>
+    <section
+      aria-label={props.label}
+      aria-busy={props.busy ? "true" : "false"}
+      onPointerDown={(event) => {
+        if (props.busy && event.isPrimary && event.button === 0)
+          setPressed(event.pointerId);
+      }}
+    >
       <div class={styles.header}>
         <ElmHeading level={2}>{props.heading ?? props.label}</ElmHeading>
         <button
@@ -47,9 +80,9 @@ export function Collection(
           <ElmMdiIcon path={mdiRefresh} />
         </button>
       </div>
-      <Show when={props.error}>
+      <Show when={message()}>
         <p ref={alert} role="alert" class={styles.alert}>
-          {props.error}
+          {message()}
         </p>
       </Show>
       {props.children}
