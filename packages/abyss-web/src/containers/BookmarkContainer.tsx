@@ -1,7 +1,7 @@
 import { createSignal, onSettled, Show } from "solid-js";
 import { BookmarkList } from "../components/bookmark/BookmarkList";
 import { Collection } from "../components/collection/Collection";
-import { api } from "../openapi/client";
+import { api, loadCollection } from "../openapi/client";
 import { mapBookmark, type BookmarkItem } from "./bookmark-model";
 
 export function BookmarkContainer() {
@@ -14,13 +14,9 @@ export function BookmarkContainer() {
   async function refresh() {
     setStatus("loading");
     try {
-      const { data } = await api.GET("/api/rust/bookmark", {
-        cache: "no-store",
-        signal: AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(15000),
-        ]),
-      });
+      const { data } = await loadCollection(controller.signal, (options) =>
+        api.GET("/api/rust/bookmark", options),
+      );
       if (!data) {
         setStatus("error");
         return;

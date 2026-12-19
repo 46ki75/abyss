@@ -4,6 +4,8 @@
   justify-content: space-between;
   gap: 0.5rem;
   margin-block: 1rem;
+  /* Reveal the first line of the reference along with the phrase number. */
+  scroll-margin-bottom: 5rem;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 

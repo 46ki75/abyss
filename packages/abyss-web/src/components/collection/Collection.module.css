@@ -10,6 +10,7 @@
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
+  scroll-margin-block: 0.25rem;
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -22,13 +23,13 @@
   background-color: var(--elmethis-color-surface-raised);
 }
 
-.header button:disabled {
+.header button[aria-disabled="true"] {
   color: var(--elmethis-color-primary-strong);
   cursor: progress;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .header button:disabled svg {
+  .header button[aria-disabled="true"] svg {
     animation: spin 1s linear infinite;
   }
 }
@@ -40,6 +41,7 @@
 }
 
 .alert {
+  scroll-margin-block: 0.25rem;
   color: light-dark(
     var(--elmethis-primitive-color-red-base-700),
     var(--elmethis-primitive-color-red-base-200)

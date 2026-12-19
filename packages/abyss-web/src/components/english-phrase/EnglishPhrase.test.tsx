@@ -41,6 +41,7 @@ test("keeps opt-in autoplay available without audio and does not intercept unava
 test("plays on opt-in, follows the parent preference and pauses replaced and unmounted clips", () => {
   using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   using pause = vi.spyOn(HTMLMediaElement.prototype, "pause");
+  using load = vi.spyOn(HTMLMediaElement.prototype, "load");
   const [source, setSource] = createSignal(tts);
   const [autoplay, setAutoplay] = createSignal(false);
   const onChange = vi.fn((enabled: boolean) => setAutoplay(enabled));
@@ -67,6 +68,8 @@ test("plays on opt-in, follows the parent preference and pauses replaced and unm
   const second = view.container.querySelector("audio")!;
   expect(second).not.toBe(first);
   expect(pause.mock.contexts).toContain(first);
+  expect(first.hasAttribute("src")).toBe(false);
+  expect(load.mock.contexts).toContain(first);
   expect(second.autoplay).toBe(true);
   fireEvent.keyDown(document.body, { key: "k" });
   expect(play.mock.contexts.at(-1)).toBe(second);
@@ -77,6 +80,8 @@ test("plays on opt-in, follows the parent preference and pauses replaced and unm
   pause.mockClear();
   view.unmount();
   expect(pause.mock.contexts).toContain(second);
+  expect(second.hasAttribute("src")).toBe(false);
+  expect(load.mock.contexts).toContain(second);
 });
 
 test("replays from the start and advances by button or shortcut, even after playback is blocked", () => {
@@ -96,7 +101,7 @@ test("replays from the start and advances by button or shortcut, even after play
   for (const key of ["h", "a"]) {
     expect(fireEvent.keyDown(document.body, { key })).toBe(true);
   }
-  for (const key of ["ArrowUp", "w", "k"]) {
+  for (const key of ["ArrowUp", "w", "k", "W", "K"]) {
     audio.currentTime = 5;
     expect(fireEvent.keyDown(document.body, { key })).toBe(false);
     expect(audio.currentTime).toBe(0);
@@ -104,15 +109,51 @@ test("replays from the start and advances by button or shortcut, even after play
   audio.currentTime = 5;
   replay.click();
   expect(audio.currentTime).toBe(0);
-  expect(play).toHaveBeenCalledTimes(4);
+  expect(play).toHaveBeenCalledTimes(6);
   next.click();
-  for (const key of ["ArrowRight", "d", "l"]) {
+  for (const key of ["ArrowRight", "d", "l", "D", "L"]) {
     expect(fireEvent.keyDown(document.body, { key })).toBe(false);
   }
-  expect(onNext).toHaveBeenCalledTimes(4);
+  expect(onNext).toHaveBeenCalledTimes(6);
   view.unmount();
   expect(fireEvent.keyDown(document.body, { key: "ArrowUp" })).toBe(true);
   expect(fireEvent.keyDown(document.body, { key: "d" })).toBe(true);
+});
+
+test("reports failed audio, reloads it on replay and scopes errors to the current clip", () => {
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  using load = vi
+    .spyOn(HTMLMediaElement.prototype, "load")
+    .mockImplementation(() => {});
+  const [source, setSource] = createSignal(tts);
+  const view = render(() => <EnglishPhrase text="Hello" tts={source()} />);
+  const audio = view.container.querySelector("audio")!;
+  Object.defineProperty(audio, "error", { value: { code: 4 } });
+  flush(() => fireEvent.error(audio));
+  expect(view.getByRole("alert").textContent).toContain("Could not play");
+  fireEvent.keyDown(document.body, { key: "k" });
+  expect(load).toHaveBeenCalledBefore(play);
+  flush(() => fireEvent.playing(audio));
+  expect(view.queryByRole("alert")).toBeNull();
+  flush(() => fireEvent.error(audio));
+  flush(() => setSource("https://example.test/second.mp3"));
+  expect(view.queryByRole("alert")).toBeNull();
+});
+
+test("autoplay errors preserve the reading position but explicit replay errors are revealed", () => {
+  using scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const view = render(() => (
+    <EnglishPhrase text="Hello" tts={tts} autoplayTts />
+  ));
+  const audio = view.container.querySelector("audio")!;
+  flush(() => fireEvent.error(audio));
+  const alert = view.getByRole("alert");
+  expect(scroll).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: "w" });
+  expect(play).toHaveBeenCalledOnce();
+  flush(() => fireEvent.error(audio));
+  expect(scroll.mock.contexts).toEqual([alert]);
 });
 
 test("respects editor and media controls, modifiers, repeats, composition and handled keys", () => {

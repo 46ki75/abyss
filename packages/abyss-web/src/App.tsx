@@ -3,12 +3,18 @@ import { clientOnly, getRequestEvent, useHead } from "@solidjs/web";
 import { onCleanup } from "solid-js";
 import { Header } from "./components/header/Header";
 import { BookmarkContainer } from "./containers/BookmarkContainer";
+import { createPointerHold, PointerHold } from "./pointer";
 import "@elmethis/core/tokens.css";
 import "./style.css";
 
 // Private phrases must never enter the prerenderer's query cache or HTML.
 const EnglishPhrasePage = clientOnly(
-  () => import("./routes/EnglishPhrasePage"),
+  () =>
+    import("./routes/EnglishPhrasePage").catch(() => ({
+      EnglishPhrasePage: () => (
+        <p role="alert">Could not load English phrases. Reload to try again.</p>
+      ),
+    })),
   {
     lazy: true,
     export: "EnglishPhrasePage",
@@ -38,6 +44,8 @@ export default function App() {
   const path = pathname.replace(/\/(?:index\.html)?$/, "");
   if (path === "/docs") return <ApiReference />;
 
+  // Navigation can be pressed before the practice bundle finishes loading.
+  const held = createPointerHold();
   const practice = path === "/english-phrase";
   useHead({
     tag: "title",
@@ -59,13 +67,15 @@ export default function App() {
             English phrases
           </a>
         </nav>
-        {practice ? (
-          <EnglishPhrasePage
-            fallback={<p role="status">Loading English phrases…</p>}
-          />
-        ) : (
-          <Home />
-        )}
+        <PointerHold value={held}>
+          {practice ? (
+            <EnglishPhrasePage
+              fallback={<p role="status">Loading English phrases…</p>}
+            />
+          ) : (
+            <Home />
+          )}
+        </PointerHold>
       </main>
     </div>
   );

@@ -37,6 +37,22 @@ function mockMicrophone() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+test("a pointer click that began outside the recorder cannot request the microphone", () => {
+  const { getUserMedia } = mockMicrophone();
+  const view = render(() => <VoiceRecorder />);
+  const start = view.getByRole("button", { name: "Start recording" });
+  flush(() =>
+    fireEvent.pointerDown(document.body, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+    }),
+  );
+  fireEvent.pointerUp(document.body, { pointerId: 1 });
+  fireEvent.click(start, { detail: 1 });
+  expect(getUserMedia).not.toHaveBeenCalled();
+});
+
 test("records only on request and releases the microphone and local playback URL", async () => {
   const { getUserMedia, stopTrack, recorders } = mockMicrophone();
   using revoke = vi.spyOn(URL, "revokeObjectURL");
@@ -47,9 +63,11 @@ test("records only on request and releases the microphone and local playback URL
     name: "Stop recording",
   });
   expect(getUserMedia).toHaveBeenCalledExactlyOnceWith({ audio: true });
-  expect(view.getByText("Recording…").getAttribute("aria-live")).toBe("polite");
+  expect(
+    view.getByText("Recording…").closest('[aria-live="polite"]'),
+  ).not.toBeNull();
   flush(() => stop.click());
-  expect(stop.disabled).toBe(true);
+  expect(stop.getAttribute("aria-disabled")).toBe("true");
   expect(recorders[0].state).toBe("inactive");
   flush(() => recorders[0].finish("sample"));
   expect(stopTrack).toHaveBeenCalledOnce();
@@ -85,6 +103,48 @@ test("allows manual playback and releases the old clip and active capture on ret
   expect(stopTrack).toHaveBeenCalledTimes(2);
 });
 
+test("a denied replacement recording leaves the previous clip available", async () => {
+  const { recorders, getUserMedia } = mockMicrophone();
+  using revoke = vi.spyOn(URL, "revokeObjectURL");
+  const view = render(() => <VoiceRecorder />);
+  const start = view.getByRole("button", { name: "Start recording" });
+  start.click();
+  (await view.findByRole("button", { name: "Stop recording" })).click();
+  flush(() => recorders[0].finish("sample"));
+  const audio = view.getByLabelText("Recorded audio");
+  getUserMedia.mockRejectedValueOnce(
+    new DOMException("Denied", "NotAllowedError"),
+  );
+  start.click();
+  await view.findByRole("alert");
+  expect(view.queryByLabelText("Recorded audio")).toBe(audio);
+  expect(revoke).not.toHaveBeenCalled();
+});
+
+test("a held pointer cannot hide or block stopping newly granted capture", async () => {
+  const { getUserMedia, stream, recorders } = mockMicrophone();
+  const permission = Promise.withResolvers<typeof stream>();
+  getUserMedia.mockReturnValue(permission.promise);
+  const view = render(() => <VoiceRecorder />);
+  const button = view.getByRole("button", { name: "Start recording" });
+  flush(() => button.click());
+  flush(() =>
+    fireEvent.pointerDown(document.body, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+    }),
+  );
+  permission.resolve(stream);
+  await permission.promise;
+  flush();
+  expect(recorders[0].state).toBe("recording");
+  expect(button.getAttribute("aria-label")).toBe("Stop recording");
+  expect(view.getByText("Recording…")).toBeTruthy();
+  flush(() => button.click());
+  expect(recorders[0].state).toBe("inactive");
+});
+
 test("releases permission granted after unmount without starting capture", async () => {
   const { getUserMedia, stream, stopTrack, recorders } = mockMicrophone();
   const permission = Promise.withResolvers<typeof stream>();
@@ -94,7 +154,7 @@ test("releases permission granted after unmount without starting capture", async
     name: "Start recording",
   });
   flush(() => start.click());
-  expect(start.disabled).toBe(true);
+  expect(start.getAttribute("aria-disabled")).toBe("true");
   view.unmount();
   permission.resolve(stream);
   await permission.promise;

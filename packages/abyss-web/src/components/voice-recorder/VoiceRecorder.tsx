@@ -1,6 +1,7 @@
 import { ElmButton, ElmMdiIcon } from "@elmethis/solid";
 import { mdiMicrophone, mdiStop } from "@mdi/js";
 import { createSignal, onCleanup, Show } from "solid-js";
+import { createPointerHold } from "../../pointer";
 import styles from "./VoiceRecorder.module.css";
 
 const statuses = {
@@ -15,6 +16,8 @@ export function VoiceRecorder() {
   const [recording, setRecording] = createSignal<Blob>();
   const [autoplay, setAutoplay] = createSignal(true);
   const [error, setError] = createSignal<string>();
+  let button!: HTMLButtonElement;
+  let playback: HTMLAudioElement | undefined;
   let recorder: MediaRecorder | undefined;
   let stream: MediaStream | undefined;
   let disposed = false;
@@ -51,7 +54,6 @@ export function VoiceRecorder() {
       return;
     }
 
-    setRecording(undefined);
     setError(undefined);
     setPhase("requesting");
     try {
@@ -78,6 +80,8 @@ export function VoiceRecorder() {
       };
       recorder.onerror = () => fail("Recording failed. Try again.");
       recorder.start();
+      if (document.activeElement === playback) button.focus();
+      setRecording(undefined);
       setPhase("recording");
     } catch {
       if (!disposed) {
@@ -90,7 +94,50 @@ export function VoiceRecorder() {
     }
   }
 
-  function toggleRecording() {
+  // Release tracks immediately, but don't move Start under a pending tap
+  // when playback or an error appears. Never defer showing active capture.
+  const held = createPointerHold();
+  const snapshot = () => ({
+    phase: phase(),
+    recording: recording(),
+    error: error(),
+  });
+  const [display] = createSignal<ReturnType<typeof snapshot>>((previous) =>
+    phase() === "idle" && held() && previous ? previous : snapshot(),
+  );
+
+  // Permission may arrive during a tap. Keep the space occupied by the
+  // longer waiting status and old player, but retire the actual clip now.
+  const [waiting] = createSignal<{ player: boolean } | undefined>(
+    (previous) => {
+      if (held()) return previous;
+      if (phase() === "requesting") return { player: !!recording() };
+    },
+  );
+  const reserve = () => (phase() === "recording" ? waiting() : undefined);
+
+  // Enter clicks on every keydown. Space clicks on keyup, by which time
+  // a stream ending on its own may have changed Stop back to Start.
+  let keyPhase: keyof typeof statuses | undefined;
+  let pointerPhase: keyof typeof statuses | undefined;
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.repeat) keyPhase = display().phase;
+    else if (event.key === "Enter") event.preventDefault();
+  }
+
+  function toggleRecording(event: MouseEvent) {
+    // The same button can change from disabled Start to Stop during a press.
+    const intended = event.detail ? pointerPhase : keyPhase;
+    if (event.detail) {
+      pointerPhase = undefined;
+      if (!intended || !button.contains(held())) return;
+    } else {
+      // Let Space release normally; canceling keyup leaves the button pressed.
+      keyPhase = undefined;
+    }
+    if (intended && intended !== phase()) return;
+    if (display().phase !== phase()) return;
     if (phase() === "idle") {
       void start();
     } else if (phase() === "recording" && recorder?.state === "recording") {
@@ -99,19 +146,32 @@ export function VoiceRecorder() {
     }
   }
 
-  const showStop = () => phase() === "recording" || phase() === "stopping";
+  const busy = () =>
+    display().phase === "requesting" || display().phase === "stopping";
+  const showStop = () =>
+    display().phase === "recording" || display().phase === "stopping";
   const label = () => (showStop() ? "Stop recording" : "Start recording");
 
   return (
     <section class={styles.recorder} aria-label="Voice recorder">
       <ElmButton
+        ref={button}
         class={styles.record}
         type="button"
         primary
         aria-label={label()}
         title={label()}
         onClick={toggleRecording}
-        disabled={phase() === "requesting" || phase() === "stopping"}
+        onPointerDown={(event) => {
+          if (event.isPrimary && event.button === 0)
+            pointerPhase = display().phase;
+        }}
+        onKeyDown={handleKeyDown}
+        onBlur={() => {
+          keyPhase = undefined;
+        }}
+        isLoading={busy()}
+        aria-disabled={busy() ? "true" : undefined}
       >
         <ElmMdiIcon
           path={showStop() ? mdiStop : mdiMicrophone}
@@ -127,19 +187,29 @@ export function VoiceRecorder() {
         Autoplay recording
       </label>
       <p class={styles.status} aria-live="polite">
-        {statuses[phase()]}
+        <Show when={reserve()}>
+          <span class={styles.placeholder} aria-hidden="true">
+            {statuses.requesting}
+          </span>
+        </Show>
+        <Show when={statuses[display().phase]}>
+          {(message) => <span>{message()}</span>}
+        </Show>
       </p>
-      <Show when={recording()} keyed>
+      <Show when={reserve()?.player}>
+        <audio class={styles.placeholder} aria-hidden="true" controls />
+      </Show>
+      <Show when={display().recording} keyed>
         {(clip) => {
           const src = URL.createObjectURL(clip);
-          let audio!: HTMLAudioElement;
           onCleanup(() => {
-            audio.pause();
+            playback?.pause();
+            playback = undefined;
             URL.revokeObjectURL(src);
           });
           return (
             <audio
-              ref={audio}
+              ref={playback}
               src={src}
               controls
               autoplay={autoplay()}
@@ -151,8 +221,8 @@ export function VoiceRecorder() {
           );
         }}
       </Show>
-      <Show when={error()}>
-        <p role="alert">{error()}</p>
+      <Show when={display().error}>
+        <p role="alert">{display().error}</p>
       </Show>
     </section>
   );

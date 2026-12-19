@@ -7,8 +7,7 @@ test("keeps the recorder separate and preserves its settings when advancing", ()
   const [text, setText] = createSignal("Good morning!");
   const view = render(() => (
     <EnglishPhraseContainer
-      text={text()}
-      onNext={() => setText("Good afternoon!")}
+      phrase={{ text: text(), onNext: () => setText("Good afternoon!") }}
     />
   ));
   const phrase = view.getByRole("region", { name: "English phrase" });

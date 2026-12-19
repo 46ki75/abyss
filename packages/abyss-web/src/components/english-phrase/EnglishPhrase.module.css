@@ -8,10 +8,12 @@
   :focus-visible {
     outline: 2px solid var(--elmethis-color-primary);
     outline-offset: 0.25rem;
+    scroll-margin-block: 0.5rem;
   }
 }
 
 .reference {
+  overflow-x: auto;
   padding: 0.25rem 0.5rem;
   border-radius: 0.25rem;
   background-color: var(--elmethis-color-surface-raised);
@@ -22,7 +24,17 @@
   > p {
     margin: 0;
     line-height: 1.75;
+  }
+
+  > p,
+  p span {
     white-space: pre-wrap;
+  }
+
+  /* A multiline link must share its last line with the following text. */
+  p a {
+    display: inline;
+    padding-inline: 0;
   }
 }
 

@@ -52,6 +52,18 @@
   padding-inline: 0.5rem;
 }
 
+.placeholder {
+  visibility: hidden;
+}
+
+.status {
+  display: grid;
+
+  span {
+    grid-area: 1 / 1;
+  }
+}
+
 .status:empty {
   /* Keep the live region available without taking up space. */
   position: absolute;

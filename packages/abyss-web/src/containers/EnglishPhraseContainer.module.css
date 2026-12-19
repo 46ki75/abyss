@@ -6,13 +6,12 @@
   padding: 0.5rem;
 }
 
-.practice {
-  --recorder-height: 5rem;
-  padding-bottom: calc(var(--recorder-height) + 1rem);
+:root:has(.dock) {
+  scroll-padding-bottom: var(--abyss-recorder-height, 5rem);
 }
 
-.practice > :not(.dock) :focus-visible {
-  scroll-margin-bottom: var(--recorder-height);
+.practice {
+  padding-bottom: calc(var(--abyss-recorder-height, 5rem) + 1rem);
 }
 
 .dock {
