@@ -204,6 +204,33 @@ test("keyboard activation inside card disclosures and tabs never reveals or grad
   }
 });
 
+test.each(["renamed", "added"])(
+  "refresh identifies a focused disclosure by its rich label when another label is %s",
+  async (change) => {
+    const response = Promise.withResolvers<Response>();
+    using view = review(Response.json(fixture), response.promise);
+    const hint = await view.findByRole("button", { name: "Hint" });
+    await userEvent.click(view.button("Refresh card"));
+    hint.focus();
+    const updated = structuredClone(fixture);
+    if (change === "renamed") updated.front.elements[":9"].props.text = "Other";
+    else {
+      const { front } = updated;
+      Object.assign(front.elements, {
+        extra: { type: "Toggle", props: { summary: "Extra" } },
+      });
+      front.elements.root.children.unshift("extra");
+    }
+    response.resolve(Response.json(updated));
+    await expect.poll(() => hint.isConnected).toBe(false);
+    const expected =
+      change === "added"
+        ? view.button("Hint")
+        : view.getByText("Queue: 2").parentElement!;
+    expect(document.activeElement === expected).toBe(true);
+  },
+);
+
 test.each(["unchanged", "removed"])(
   "refresh keeps a focused card link or restores a safe target if %s",
   async (change) => {

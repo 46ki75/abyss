@@ -20,6 +20,15 @@ const failures = {
   grade: "Could not confirm the grade.",
 };
 
+function controlLabel(element: HTMLElement) {
+  // Tab and disclosure buttons are named by adjacent rich content. The
+  // generated IDs change on refresh, so compare the labels, not their IDs.
+  const id = element.getAttribute("aria-labelledby");
+  return id
+    ? document.getElementById(id)?.textContent
+    : (element.getAttribute("aria-label") ?? element.textContent);
+}
+
 export function AnkiPage() {
   const {
     view,
@@ -50,6 +59,7 @@ export function AnkiPage() {
   function restoreCardFocus(event: FocusEvent) {
     const previous = event.target;
     if (event.relatedTarget || !(previous instanceof HTMLElement)) return;
+    const label = controlLabel(previous);
     // Refresh replaces the reviewer and resets disclosures. Restore only a
     // unique, still-visible equivalent; never follow a changed destination.
     queueMicrotask(() => {
@@ -67,9 +77,9 @@ export function AnkiPage() {
         (element) =>
           element.tagName === previous.tagName &&
           element.getAttribute("href") === previous.getAttribute("href") &&
-          element.getAttribute("aria-label") ===
-            previous.getAttribute("aria-label") &&
-          element.textContent === previous.textContent &&
+          element.getAttribute("role") === previous.getAttribute("role") &&
+          !!label &&
+          controlLabel(element) === label &&
           element.getClientRects().length > 0,
       );
       const target = matches.length === 1 ? matches[0] : position;
