@@ -1,6 +1,5 @@
 import { ElmButton, ElmMdiIcon } from "@elmethis/solid";
-import { Renderer, type Spec } from "@elmethis/solid-json-render";
-import { elmethisBlockRegistry } from "@elmethis/solid-json-render/blocks";
+import type { Spec } from "@elmethis/solid-json-render";
 import {
   mdiMessageAlertOutline,
   mdiMessageCheckOutline,
@@ -9,6 +8,7 @@ import {
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { hasKeyboardFocus } from "../../focus";
 import { createPointerHold, createRepeatClickGuard } from "../../pointer";
+import { AnkiBlocks } from "./AnkiBlocks";
 import styles from "./AnkiReviewer.module.css";
 
 const grades = [
@@ -30,7 +30,7 @@ function Section(props: { label: string; icon: string; spec: Spec }) {
         {props.label}
       </h3>
       <div class={styles.content}>
-        <Renderer registry={elmethisBlockRegistry} spec={props.spec} />
+        <AnkiBlocks spec={props.spec} />
       </div>
     </section>
   );
@@ -68,6 +68,9 @@ export function AnkiReviewer(props: {
       event.ctrlKey ||
       event.metaKey ||
       event.shiftKey ||
+      document.querySelector(
+        'dialog[open], [aria-modal="true"]:not([hidden]):not([aria-hidden="true"])',
+      ) ||
       (event.target instanceof Element &&
         event.target.closest(
           'a, button, input, textarea, select, summary, audio, video, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="textbox"], [role="slider"]',
@@ -88,10 +91,18 @@ export function AnkiReviewer(props: {
   }
 
   function measure() {
+    const { top, height } = dock.getBoundingClientRect();
     document.documentElement.style.setProperty(
       "--abyss-grade-height",
-      `${dock.getBoundingClientRect().height}px`,
+      `${height}px`,
     );
+    // Mounting or rotating can put a focused toolbar control behind the dock.
+    const focused = document.activeElement;
+    if (hasKeyboardFocus(focused) && !dock.contains(focused)) {
+      const rect = focused.getBoundingClientRect();
+      if (rect.height <= top && rect.bottom > top)
+        focused.scrollIntoView({ block: "nearest" });
+    }
   }
 
   onSettled(() => {
@@ -105,7 +116,9 @@ export function AnkiReviewer(props: {
     const observer = new ResizeObserver(measure);
     observer.observe(dock, { box: "border-box" });
     document.addEventListener("keydown", shortcut);
+    window.addEventListener("resize", measure);
     return () => {
+      window.removeEventListener("resize", measure);
       document.removeEventListener("keydown", shortcut);
       observer.disconnect();
       document.documentElement.style.removeProperty("--abyss-grade-height");
@@ -184,6 +197,7 @@ export function AnkiReviewer(props: {
                   type="button"
                   block
                   primary={rating >= 3}
+                  class={rating >= 3 ? styles.primary : undefined}
                   aria-keyshortcuts={key}
                   aria-disabled={props.disabled ? "true" : undefined}
                   onClick={(event) => {

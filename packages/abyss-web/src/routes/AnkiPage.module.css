@@ -41,6 +41,14 @@
     gap: 0.5rem;
   }
 
+  button {
+    color: contrast-color(var(--elmethis-color-neutral-strong));
+  }
+
+  button:not([aria-disabled="true"]) {
+    opacity: 1;
+  }
+
   button[aria-pressed="true"] {
     background-color: var(--elmethis-color-primary-weak);
     color: contrast-color(var(--elmethis-color-primary-weak));

@@ -1,0 +1,132 @@
+/* Headings, math and links must remain outside the buttons. Let clicks on
+   ordinary label text reach the full-size button underneath. */
+.summary,
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+
+  > button {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    transition: background-color 200ms;
+  }
+
+  > button:focus-visible {
+    outline: 2px solid var(--elmethis-color-primary);
+    outline-offset: -4px;
+  }
+}
+
+.label {
+  position: relative;
+  pointer-events: none;
+  min-width: 0;
+
+  a {
+    pointer-events: auto;
+  }
+}
+
+.summary {
+  min-height: 2rem;
+  padding-inline: 2rem;
+
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    margin-inline: 1.5rem;
+    background: var(--elmethis-color-divider);
+  }
+
+  > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 0.25rem;
+    padding-inline: 0.5rem;
+    color: var(--elmethis-color-primary);
+
+    &:hover {
+      background: var(--elmethis-color-primary-hover);
+    }
+
+    svg {
+      transition: transform 200ms;
+    }
+
+    &[aria-expanded="true"] svg:first-child {
+      transform: rotate(90deg);
+    }
+
+    &[aria-expanded="true"] svg:last-child {
+      transform: rotate(135deg);
+      color: var(--elmethis-color-accent-error);
+    }
+  }
+}
+
+.content:not([hidden]),
+.panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--elmethis-stack-gap);
+}
+
+.content {
+  border-inline-start: 1px solid var(--elmethis-color-divider);
+  margin: 0.5rem 0 0 1rem;
+  padding-inline-start: 1.5rem;
+}
+
+.tabs {
+  border: 1px solid oklch(from var(--elmethis-color-primary) l c h / 10%);
+  border-radius: 0.25rem;
+  background-color: var(--elmethis-color-surface-raised);
+  box-shadow: var(--elmethis-box-shadow-medium);
+}
+
+.tablist {
+  display: flex;
+  border-bottom: 1px solid oklch(from var(--elmethis-color-primary) l c h / 30%);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tab {
+  flex-shrink: 0;
+  min-width: 6rem;
+  justify-content: center;
+  padding: 1rem;
+  border-right: 1px dashed oklch(from var(--elmethis-color-primary) l c h / 20%);
+
+  .label {
+    display: flex;
+    align-items: center;
+  }
+
+  > button {
+    border-bottom: 2px solid transparent;
+
+    &[aria-selected="true"],
+    &:hover {
+      background-color: oklch(from var(--elmethis-color-primary) l c h / 5%);
+    }
+
+    &[aria-selected="true"] {
+      border-bottom-color: var(--elmethis-color-primary);
+      cursor: default;
+    }
+  }
+}
+
+.panel {
+  padding: 1em;
+}

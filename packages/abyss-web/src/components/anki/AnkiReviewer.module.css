@@ -67,6 +67,18 @@
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
   background-color: var(--elmethis-color-surface-base);
 
+  button {
+    color: contrast-color(var(--elmethis-color-neutral-strong));
+  }
+
+  button.primary {
+    color: contrast-color(var(--elmethis-color-primary-weak));
+  }
+
+  button:not([aria-disabled="true"]) {
+    opacity: 1;
+  }
+
   button[aria-disabled="true"] {
     opacity: 0.6;
   }

@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import fixture from "../../../../crates/abyss-http-api-rust/tests/fixtures/anki.json";
 import { blocks, card } from "../../tests/anki";
 import { queue, renderAnki } from "../../tests/anki-page";
 import { holdActivationKey } from "../../tests/keyboard";
@@ -16,6 +17,215 @@ function review(...responses: (Response | Promise<Response>)[]) {
   view.container.style.paddingTop = "10rem";
   return view;
 }
+
+test("a repeat click on Incorrect cannot flag a card whose content failed to load", async () => {
+  await page.viewport(480, 320);
+  using view = review(
+    Response.json(blocks()),
+    graded(),
+    new Response(null, { status: 500 }),
+    Response.json({ ...second, is_review_required: true }),
+  );
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  const incorrect = view.button("Incorrect");
+  const firstPress = incorrect.getBoundingClientRect();
+  const x =
+    view.button("Toggle review required").getBoundingClientRect().left + 22;
+  const y = firstPress.top + 16;
+  await userEvent.click(incorrect, {
+    position: { x: x - firstPress.left, y: 16 },
+  });
+  await view.findByRole("alert");
+  const flag = view.button("Toggle review required");
+  const rect = flag.getBoundingClientRect();
+  expect(
+    flag.contains(document.elementFromPoint(x, y)),
+    JSON.stringify({ firstPress, rect, x, y }),
+  ).toBe(true);
+  await userEvent.click(flag, {
+    position: { x: x - rect.left, y: y - rect.top },
+  });
+  expect(document.activeElement === flag).toBe(false);
+  expect(view.requests.map((r) => r.method)).toEqual([
+    "GET",
+    "GET",
+    "POST",
+    "GET",
+  ]);
+});
+
+test.each(["load", "rotation"])(
+  "the dock keeps a keyboard-focused New visible on %s",
+  async (phase) => {
+    const rotate = phase === "rotation";
+    if (rotate) await page.viewport(320, 568);
+    else await page.viewport(568, 260);
+    const response = Promise.withResolvers<Response>();
+    using view = review(response.promise);
+    view.container.style.paddingTop = "9rem";
+    const create = await view.findByRole("button", { name: "New" });
+    if (rotate) {
+      response.resolve(Response.json(blocks()));
+      await view.findByText("Question");
+    }
+    view.button("Refresh Anki queue").focus();
+    await userEvent.tab();
+    expect(document.activeElement === create).toBe(true);
+    expect(isCenterVisible(create)).toBe(true);
+    if (rotate) await page.viewport(568, 260);
+    else {
+      response.resolve(Response.json(blocks()));
+      await view.findByText("Question");
+    }
+    await expect.poll(() => isCenterVisible(create)).toBe(true);
+    expect(document.activeElement === create).toBe(true);
+  },
+);
+
+test("the Elmethis image dialog blocks both reveal and grade shortcuts", async () => {
+  await page.viewport(600, 720);
+  const example = blocks();
+  example.front.elements.line = {
+    type: "BlockImage",
+    props: { src: "/tests/anki.svg", alt: "Diagram", width: 64, height: 64 },
+  };
+  using view = review(
+    Response.json(example),
+    graded(),
+    Response.json(blocks("Second")),
+  );
+  const image = await view.findByRole<HTMLImageElement>("img", {
+    name: "Diagram",
+  });
+  await image.decode();
+  await userEvent.click(image);
+  const dialog = await view.findByRole<HTMLDialogElement>("dialog");
+  await userEvent.keyboard("{Enter}s");
+  expect(view.requests).toHaveLength(2);
+  expect(view.queryByText("Answer text")).toBeNull();
+  await userEvent.click(dialog.querySelector("img")!);
+  await expect.poll(() => dialog.open).toBe(false);
+  await userEvent.keyboard("{Enter}");
+  expect(view.getByText("Answer text")).toBeTruthy();
+});
+
+test.each(["light", "dark"])(
+  "Anki actions have at least 4.5:1 text contrast in %s mode",
+  async (scheme) => {
+    using view = review(Response.json(blocks()));
+    view.container.style.colorScheme = scheme;
+    const show = await view.findByRole("button", { name: "Show answer" });
+    const canvas = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true })!;
+    function contrast(button: HTMLElement) {
+      const style = getComputedStyle(button);
+      function luminance(color: string) {
+        // Paint over the previous pixel to include translucent text colors.
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(
+          canvas.getImageData(0, 0, 1, 1).data,
+          (byte) => {
+            const value = byte / 255;
+            return value <= 0.04045
+              ? value / 12.92
+              : ((value + 0.055) / 1.055) ** 2.4;
+          },
+        );
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      const bg = luminance(style.backgroundColor);
+      const fg = luminance(style.color);
+      return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+    }
+    const ratios = [contrast(view.button("New")), contrast(show)];
+    await userEvent.keyboard("{Enter}");
+    const dock = view.getByRole("group", { name: "Review actions" });
+    ratios.push(...Array.from(dock.querySelectorAll("button"), contrast));
+    expect(ratios).toHaveLength(8);
+    expect(Math.min(...ratios), JSON.stringify(ratios)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  },
+);
+
+test.each(["New", "Toggle review required"])(
+  "Enter after a pointer click on %s reveals instead of writing again",
+  async (name) => {
+    await page.viewport(400, 640);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const flag = name !== "New";
+    using view = review(
+      Response.json(blocks("Question\n".repeat(50))),
+      Response.json(flag ? { ...first, is_review_required: true } : card(3)),
+      Response.json(first),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    const button = view.button(name);
+    await userEvent.click(button);
+    if (flag)
+      await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
+    else await view.findByText(/Card created/);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    expect(isCenterVisible(button)).toBe(false);
+    await userEvent.keyboard("{Enter}");
+    expect(view.requests).toHaveLength(3);
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
+test("keyboard activation inside card disclosures and tabs never reveals or grades the card", async () => {
+  using view = review(Response.json(fixture));
+  const hint = await view.findByRole("button", { name: "Hint" });
+  hint.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(hint.getAttribute("aria-expanded")).toBe("true");
+  expect(view.queryByRole("region", { name: "Back" })).toBeNull();
+  view.button("Show answer").focus();
+  await userEvent.keyboard("{Enter}");
+  view.button("Show roots").focus();
+  await userEvent.keyboard(" ");
+  expect(isCenterVisibleAfterScroll(view.getByText("x = 2"))).toBe(true);
+  view.getByRole("tab", { name: "Question" }).focus();
+  await userEvent.keyboard("{ArrowRight}s");
+  expect(view.getByRole("tab", { name: "Answer", selected: true })).toBe(
+    document.activeElement,
+  );
+  expect(isCenterVisibleAfterScroll(view.getByText("Both are positive."))).toBe(
+    true,
+  );
+  expect(view.requests).toHaveLength(2);
+
+  function isCenterVisibleAfterScroll(element: HTMLElement) {
+    element.scrollIntoView({ block: "center" });
+    return isCenterVisible(element);
+  }
+});
+
+test.each(["unchanged", "removed"])(
+  "refresh keeps a focused card link or restores a safe target if %s",
+  async (change) => {
+    await page.viewport(460, 680);
+    const response = Promise.withResolvers<Response>();
+    using view = review(Response.json(fixture), response.promise);
+    const original = await view.findByRole("link", { name: "Details" });
+    await userEvent.click(view.button("Refresh card"));
+    await userEvent.tab();
+    expect(document.activeElement === original).toBe(true);
+    response.resolve(
+      Response.json(change === "unchanged" ? fixture : blocks("Changed")),
+    );
+    await expect.poll(() => original.isConnected).toBe(false);
+    const expected =
+      change === "unchanged"
+        ? view.getByRole("link", { name: "Details" })
+        : view.getByText("Queue: 2").parentElement!;
+    expect(document.activeElement === expected).toBe(true);
+    expect(isCenterVisible(expected)).toBe(true);
+  },
+);
 
 test("short viewports start on the question, even when the next card loads slowly", async () => {
   await page.viewport(844, 300);

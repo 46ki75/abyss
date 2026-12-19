@@ -38,6 +38,46 @@ export function AnkiPage() {
   let position!: HTMLDivElement;
   let warning!: HTMLParagraphElement;
 
+  function writeFromButton(event: MouseEvent, write: () => void) {
+    // A mouse click leaves the button armed for Enter after scrolling away.
+    // Move pointer focus off the write control, but keep native keyboard use.
+    if (event.detail && event.currentTarget === document.activeElement) {
+      position.focus({ preventScroll: true });
+    }
+    if (!locked() && !repeated(event)) write();
+  }
+
+  function restoreCardFocus(event: FocusEvent) {
+    const previous = event.target;
+    if (event.relatedTarget || !(previous instanceof HTMLElement)) return;
+    // Refresh replaces the reviewer and resets disclosures. Restore only a
+    // unique, still-visible equivalent; never follow a changed destination.
+    queueMicrotask(() => {
+      if (
+        !page.isConnected ||
+        previous.isConnected ||
+        document.activeElement !== document.body
+      )
+        return;
+      const matches = Array.from(
+        page.querySelectorAll<HTMLElement>(
+          ":scope section :is(a[href], button, summary, [role=tab])",
+        ),
+      ).filter(
+        (element) =>
+          element.tagName === previous.tagName &&
+          element.getAttribute("href") === previous.getAttribute("href") &&
+          element.getAttribute("aria-label") ===
+            previous.getAttribute("aria-label") &&
+          element.textContent === previous.textContent &&
+          element.getClientRects().length > 0,
+      );
+      const target = matches.length === 1 ? matches[0] : position;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+    });
+  }
+
   // A grade may have been sent from the end of a long explanation. Bring
   // the result into view unless the user has already moved to navigation.
   function showResult(target: HTMLElement, block: ScrollLogicalPosition) {
@@ -73,7 +113,7 @@ export function AnkiPage() {
       </Show>
       <Show when={view().cards}>
         {(cards) => (
-          <div ref={page} class={styles.page}>
+          <div ref={page} class={styles.page} onFocusOut={restoreCardFocus}>
             <div
               class={styles.tools}
               onKeyDown={(event) => {
@@ -87,9 +127,7 @@ export function AnkiPage() {
             >
               <ElmButton
                 type="button"
-                onClick={(event) => {
-                  if (!locked() && !repeated(event)) create();
-                }}
+                onClick={(event) => writeFromButton(event, create)}
                 aria-disabled={locked() ? "true" : undefined}
               >
                 <ElmMdiIcon path={mdiPlus} />
@@ -120,7 +158,7 @@ export function AnkiPage() {
                         card().is_review_required ? "true" : "false"
                       }
                       aria-disabled={locked() ? "true" : undefined}
-                      onClick={toggle}
+                      onClick={(event) => writeFromButton(event, toggle)}
                     >
                       <ElmMdiIcon
                         path={
