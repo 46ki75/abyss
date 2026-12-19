@@ -61,7 +61,9 @@ function FileBlock(ctx: ComponentContext) {
           >
             <ElmMdiIcon path={mdiFileOutline} size="1.25rem" />
             <span>{name()}</span>
-            <small>{text(ctx.props.filesize)}</small>
+            <Show when={text(ctx.props.filesize).trim()}>
+              {(size) => <small>{size()}</small>}
+            </Show>
             <ElmMdiIcon
               path={local ? mdiDownload : mdiOpenInNew}
               size="1.25rem"

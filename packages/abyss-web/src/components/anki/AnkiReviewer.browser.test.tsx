@@ -402,6 +402,57 @@ test.each(["light", "dark"])(
   },
 );
 
+test.each([false, true])(
+  "file names and code captions have room to wrap at 200 percent text size (nested: %s)",
+  async (nested) => {
+    await page.viewport(320, 568);
+    const sample = blocks();
+    const { elements } = sample.front;
+    const file = { src: "/notes.pdf", name: "Review notes.pdf" };
+    elements.file = { type: "File", props: file };
+    elements.sized = { type: "File", props: { ...file, filesize: "1.5 MB" } };
+    elements.code = {
+      type: "CodeBlock",
+      props: { code: "const answer = 42;", language: "javascript" },
+    };
+    const children = ["file", "sized", "code"];
+    elements.quote = { type: "BlockQuote", props: {}, children };
+    elements.root.children = nested ? ["quote"] : children;
+    const style = document.documentElement.style;
+    const previous = style.fontSize;
+    try {
+      style.fontSize = "200%";
+      const view = renderCard(sample);
+      const [plain, sized] = view.getAllByRole("link");
+      const caption = view.getByText("javascript");
+      const copy = view.getByRole("button", { name: "Copy to clipboard" });
+      const dock = view.getByRole("group", { name: "Review actions" });
+      for (const label of [...view.getAllByText(file.name), caption]) {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const lines = new Set(
+          Array.from(range.getClientRects(), (rect) => rect.top),
+        );
+        expect.soft(lines.size, label.textContent!).toBeLessThanOrEqual(3);
+      }
+      expect(plain.querySelector("small")).toBeNull();
+      expect(sized.querySelector("small")!.textContent).toBe("1.5 MB");
+      expect(caption.getBoundingClientRect().bottom).toBeLessThan(
+        view.container.querySelector("pre")!.getBoundingClientRect().top,
+      );
+      for (const control of [plain, sized, copy]) {
+        control.scrollIntoView({ block: "center" });
+        expect(isCenterVisible(control)).toBe(true);
+        expect(control.getBoundingClientRect().height).toBeLessThan(
+          dock.getBoundingClientRect().top,
+        );
+      }
+    } finally {
+      style.fontSize = previous;
+    }
+  },
+);
+
 test("a multiline code caption ends above the first source line", async () => {
   await page.viewport(375, 740);
   const sample = blocks();
@@ -883,6 +934,38 @@ test.each(["light", "dark"])(
     sample.front.elements.line = { type: "Bookmark", props: { url } };
     const view = renderCard(sample, scheme);
     expect(contrast(view.getByText(url))).toBeGreaterThanOrEqual(4.5);
+  },
+);
+
+test.each([390, 1024])(
+  "a column paints the entire three-digit list marker at %i px",
+  async (width) => {
+    await page.viewport(width, 740);
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.line = { type: "ColumnList", props: {}, children: ["column"] };
+    elements.column = { type: "Column", props: {}, children: ["list"] };
+    elements.list = {
+      type: "List",
+      props: { style: "ordered" },
+      children: ["item"],
+    };
+    elements.item = { type: "ListItem", props: {}, children: ["word"] };
+    const view = renderCard(sample);
+    const list = view.getByRole<HTMLOListElement>("list");
+    // Render the 101st marker without a hundred rows of unrelated text.
+    list.start = 101;
+    view.getByText("Question").style.visibility = "hidden";
+    const painted = async () => {
+      const data = new Uint32Array((await pixels(list)).data.buffer);
+      return data.filter((pixel) => pixel !== data[0]).length;
+    };
+    const actual = await painted();
+    // Compare against the same native marker with ample space on its left.
+    list.style.paddingLeft = "5rem";
+    const unclipped = await painted();
+    expect(unclipped).toBeGreaterThan(0);
+    expect(actual).toBe(unclipped);
   },
 );
 

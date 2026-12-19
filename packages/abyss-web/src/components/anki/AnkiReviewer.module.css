@@ -120,8 +120,14 @@
     padding-left: clamp(0px, 100% - 160px, 1.25rem);
   }
 
-  ol > li::marker {
-    color: var(--elmethis-scoped-color);
+  /* Outside markers can extend past the start of a scrolling column.
+     Their leading digits are then clipped even at scrollLeft = 0. */
+  ol > li {
+    list-style-position: inside;
+
+    &::marker {
+      color: var(--elmethis-scoped-color);
+    }
   }
 
   /* Elmethis applies numbering and suppresses bullets at arbitrary depth
@@ -165,12 +171,34 @@
     ) !important;
   }
 
-  /* Let ElmCodeBlock's caption row grow when it wraps. */
+  /* Let ElmCodeBlock's caption wrap, moving it to its own row when the
+     language and copy icons would leave little room for text. */
   figure:has(> hr + div pre) {
-    grid-template-rows: minmax(2.75rem, auto) 1px 1fr;
+    container-type: inline-size;
+    grid-template-columns: min(2rem, 40%) minmax(0, 1fr) min(2.5rem, 50%);
+    grid-template-rows: minmax(2.75rem, auto) auto 1px 1fr;
 
     > span + span {
       padding-block: 0.5rem;
+    }
+
+    > hr {
+      grid-row: 3;
+    }
+
+    > hr + div {
+      grid-row: 4;
+    }
+
+    @container (width < 14rem) {
+      > span + span {
+        grid-area: 2 / 1 / 3 / -1;
+        padding: 0.25rem;
+      }
+
+      > hr + div {
+        padding-inline: 0.25rem;
+      }
     }
   }
 
