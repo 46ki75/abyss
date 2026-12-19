@@ -1,0 +1,147 @@
+import { fireEvent, render, waitFor } from "@solidjs/testing-library";
+import { flush } from "solid-js";
+import { expect, test, vi } from "vitest";
+import { api } from "../openapi/client";
+import type { components } from "../openapi/schema";
+import { EnglishPhrasePage } from "./EnglishPhrasePage";
+
+function phrase(
+  id: string,
+  text: string,
+): components["schemas"]["EnglishPhraseResponse"] {
+  return {
+    id,
+    text,
+    description: `Private title ${id}`,
+    tts: null,
+    url: `https://notion.test/${id}`,
+    spec: {
+      root: "root",
+      elements: {
+        root: { type: "Column", props: {}, children: [id] },
+        [id]: { type: "Paragraph", props: {}, children: ["word"] },
+        word: { type: "RichText", props: { text, decoration: ["bold"] } },
+      },
+    },
+  };
+}
+
+const first = {
+  ...phrase("a", "Hello!"),
+  tts: "https://example.test/hello.mp3",
+};
+const second = phrase("b", "Goodbye!");
+
+function renderPage(...responses: (Response | Promise<Response>)[]) {
+  const requests: Request[] = [];
+  const stub = {
+    onRequest({ request }: { request: Request }) {
+      requests.push(request);
+      const response = responses.shift();
+      if (!response) throw new Error("Unexpected English phrase request");
+      return response;
+    },
+  };
+  api.use(stub);
+  return {
+    ...render(() => <EnglishPhrasePage />),
+    requests,
+    [Symbol.dispose]: () => api.eject(stub),
+  };
+}
+
+test("loads once and cycles through rich phrases, audio and links without resetting preferences", async () => {
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  using view = renderPage(Response.json([first, second]));
+  expect(view.getByRole("status").textContent).toContain(
+    "Loading English phrases",
+  );
+  expect((await view.findByText(first.text)).closest("strong")).not.toBeNull();
+  expect(view.container.textContent).not.toContain(first.description);
+  const link = () => view.getByRole("link", { name: "Open in Notion" });
+  expect(link().getAttribute("href")).toBe(first.url);
+  const toggle = view.getByRole<HTMLInputElement>("switch", {
+    name: "Autoplay TTS",
+  });
+  const recorder = view.getByRole("region", { name: "Voice recorder" });
+  flush(() => toggle.click());
+  expect(play).toHaveBeenCalledOnce();
+  flush(() => fireEvent.keyDown(document.body, { key: "ArrowRight" }));
+  expect(view.getByText(second.text).closest("strong")).not.toBeNull();
+  expect(link().getAttribute("href")).toBe(second.url);
+  expect(view.queryByRole("button", { name: "Replay audio" })).toBeNull();
+  flush(() => view.getByRole("button", { name: "Next phrase" }).click());
+  expect(view.getByText(first.text)).toBeTruthy();
+  expect(view.container.querySelector("audio")?.src).toBe(first.tts);
+  expect(view.container.querySelector("audio")?.autoplay).toBe(true);
+  expect(view.getByRole("region", { name: "Voice recorder" })).toBe(recorder);
+  expect(view.requests).toHaveLength(1);
+  const [request] = view.requests;
+  expect(request.method).toBe("GET");
+  expect(new URL(request.url).pathname).toBe("/api/rust/english-phrase");
+  expect(request.cache).toBe("no-store");
+});
+
+test("recovers from load errors and empty lists, keeps stale data on refresh failure, and ignores unsafe URLs", async () => {
+  const error = () =>
+    Response.json({ error: "private error" }, { status: 500 });
+  using view = renderPage(
+    error(),
+    Response.json([]),
+    Response.json([
+      { ...first, url: "javascript:alert(1)", tts: "file:///audio" },
+    ]),
+    error(),
+  );
+  const refresh = view.getByRole<HTMLButtonElement>("button", {
+    name: "Refresh English phrases",
+  });
+  expect(refresh.disabled).toBe(true);
+  await view.findByRole("alert");
+  expect(view.container.textContent).not.toContain("private error");
+  expect(view.queryByRole("region", { name: "Voice recorder" })).toBeNull();
+  refresh.click();
+  await view.findByText("No English phrases yet.");
+  expect(view.queryByRole("alert")).toBeNull();
+  refresh.click();
+  await view.findByText(first.text);
+  expect(view.queryByRole("link")).toBeNull();
+  expect(view.queryByRole("button", { name: "Replay audio" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Next phrase" })).toBeNull();
+  refresh.click();
+  await view.findByRole("alert");
+  expect(view.getByText(first.text)).toBeTruthy();
+  expect(view.requests).toHaveLength(4);
+});
+
+test("refresh follows the current page ID and picks the first phrase if it disappears", async () => {
+  using view = renderPage(
+    Response.json([first, second]),
+    Response.json([second, { ...first, tts: null }]),
+    Response.json([first, { ...second, tts: first.tts }]),
+    Response.json([first]),
+  );
+  const refresh = view.getByRole("button", { name: "Refresh English phrases" });
+  await view.findByText(first.text);
+  refresh.click();
+  await view.findByText("Phrase 2 of 2");
+  expect(view.getByText(first.text)).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Replay audio" })).toBeNull();
+  view.getByRole("button", { name: "Next phrase" }).click();
+  await view.findByText(second.text);
+  refresh.click();
+  await view.findByRole("button", { name: "Replay audio" });
+  expect(view.getByText(second.text)).toBeTruthy();
+  refresh.click();
+  await view.findByText(first.text);
+  expect(view.queryByRole("button", { name: "Next phrase" })).toBeNull();
+});
+
+test("cancels an in-flight request on unmount", async () => {
+  const pending = Promise.withResolvers<Response>();
+  using view = renderPage(pending.promise);
+  await waitFor(() => expect(view.requests).toHaveLength(1));
+  view.unmount();
+  expect(view.requests[0].signal.aborted).toBe(true);
+  pending.resolve(Response.json([]));
+});

@@ -68,6 +68,22 @@ class HomeLinksTest {
     }
 
     @Test
+    fun practiceEnglishPhrases() = withHomePage { page ->
+        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("English phrases")).click()
+        val reference = page.getByRole(AriaRole.REGION, Page.GetByRoleOptions().setName("Reference text"))
+        assertThat(reference).hasText("Good morning!")
+        val autoplay = page.getByRole(AriaRole.CHECKBOX, Page.GetByRoleOptions().setName("Autoplay recording"))
+        autoplay.uncheck()
+        page.keyboard().press("ArrowRight")
+        assertThat(reference).hasText("Good night!")
+        assertThat(autoplay).not().isChecked()
+        page.getByRole(AriaRole.BUTTON, Page.GetByRoleOptions().setName("Next phrase")).click()
+        assertThat(reference).hasText("Good morning!")
+        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("Bookmarks")).click()
+        assertThat(page.getByRole(AriaRole.REGION, Page.GetByRoleOptions().setName("Bookmarks"))).isVisible()
+    }
+
+    @Test
     fun useApiReference() = withHomePage { page ->
         val spec = page.waitForResponse("$base/openapi.json") {
             apiLinks(page).getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName("API reference")).click()
@@ -104,6 +120,9 @@ class HomeLinksTest {
                     firstLoad = false
                     route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(body))
                 }
+                page.route("$base/api/rust/english-phrase") { route ->
+                    route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(phrases))
+                }
                 assertEquals(200, page.navigate("$base/")?.status())
                 val heading = Page.GetByRoleOptions().setName("Abyss").setLevel(1)
                 assertThat(page.getByRole(AriaRole.HEADING, heading)).isVisible()
@@ -111,6 +130,17 @@ class HomeLinksTest {
             }
         }
     }
+
+    private val phrases = listOf("Good morning!", "Good night!").mapIndexed { id, text ->
+        """{
+          "id":"$id","description":"Example","text":"$text","tts":null,"url":"https://notion.test/$id",
+          "spec":{"root":"root","elements":{
+            "root":{"type":"Column","props":{},"children":["$id"]},
+            "$id":{"type":"Paragraph","props":{},"children":["word"]},
+            "word":{"type":"RichText","props":{"text":"$text"}}
+          }}
+        }"""
+    }.joinToString(prefix = "[", postfix = "]")
 
     private val bookmarks = """
         [

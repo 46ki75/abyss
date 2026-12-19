@@ -9,10 +9,23 @@ test("the static home page has a bookmark placeholder and links to both APIs and
   const html = await response.text();
   assert.ok(html.includes("Loading bookmarks"));
   assert.ok(!html.includes('title="Edit in Notion"'));
+  assert.ok(html.includes('href="/english-phrase/"'));
   assert.ok(html.includes('href="/api/node/health"'));
   assert.ok(html.includes('href="/api/rust/health"'));
   assert.ok(html.includes('href="/docs/"'));
   assert.ok(html.includes('href="/openapi.json"'));
+});
+
+test("English practice prerenders a placeholder without private records", async () => {
+  const response = await fetch(`${origin}/english-phrase/`, {
+    headers: { accept: "text/html" },
+  });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<title\b[^>]*>English phrases \| Abyss<\/title>/);
+  assert.ok(html.includes("Loading English phrases"));
+  assert.ok(!html.includes("Loading bookmarks"));
+  assert.ok(!html.includes('aria-label="Reference text"'));
 });
 
 test("the API reference serves one same-origin contract for both services", async () => {

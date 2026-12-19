@@ -1,0 +1,13 @@
+.position {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block: 1rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+
+  a {
+    color: var(--home-accent);
+  }
+}

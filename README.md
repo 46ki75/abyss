@@ -4,7 +4,7 @@ One [Vercel Services](https://vercel.com/docs/services) project with a static So
 
 | Path                                                                                     | Workspace                      | Stack                           |
 | ---------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------- |
-| `/`, `/docs`, `/openapi.json`                                                            | `packages/abyss-web`           | Solid 2, Elmethis, Vite, Scalar |
+| `/`, `/english-phrase`, `/docs`, `/openapi.json`                                         | `packages/abyss-web`           | Solid 2, Elmethis, Vite, Scalar |
 | `/api/node/health`, `/api/node/readyz`                                                   | `packages/abyss-http-api-node` | Node.js, Nitro 3                |
 | `/api/rust/health`, `/api/rust/readyz`, `/api/rust/bookmark`, `/api/rust/english-phrase` | `crates/abyss-http-api-rust`   | Rust, Axum                      |
 
@@ -44,11 +44,13 @@ After hydration and on manual refresh, the browser calls `GET /api/rust/bookmark
 
 ### English phrases
 
-Set `NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID`. `GET /api/rust/english-phrase` returns every page in source order as `{ id, description, text, tts, spec, url }[]`. `id` and `url` identify the original Notion page.
+Open [English phrases](http://127.0.0.1:3000/english-phrase/) to practice one phrase at a time in Notion's order. Press **↑**, **W**, or **K** to replay available audio and **→**, **D**, or **L** to advance. The last phrase wraps back to the first. Voice recordings stay in the browser.
+
+Set `NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID`. After hydration, TanStack Query fetches `GET /api/rust/english-phrase` and keeps the list in memory. Use Refresh to reload it, including any expiring audio URLs. The API returns `{ id, description, text, tts, spec, url }[]`. `id` and `url` identify the original Notion page.
 
 - `Title` (title) supplies `description`.
 - `Text` (rich text) supplies both `text`, joined without trimming, and `spec`, a flat [JSON Render spec](https://github.com/46ki75/elmethis/tree/main/packages/json-render#document-blocks) for the Elmethis block catalog. Follow `children` from `spec.elements[spec.root]` for display order. Phrases use a `Paragraph` unless they contain display math. In that case, a `Row` contains `Katex` elements and a `Paragraph` for each group of consecutive inline runs. [Nia](https://docs.rs/nia/0.4.0/nia/fn.convert_rich_texts.html) preserves HTTP(S) links and relative references. Other destinations, including `mailto:` and `tel:`, render as plain text.
-- `TTS` (optional URL or files) supplies `tts`: the URL, the first hosted or external file URL, or `null` when absent or empty. Fetch the list again to refresh expiring Notion file URLs.
+- `TTS` (optional URL or files) supplies `tts`: the URL, the first hosted or external file URL, or `null` when absent or empty.
 
 ## Contributing
 
