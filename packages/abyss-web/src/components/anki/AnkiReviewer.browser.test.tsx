@@ -1,6 +1,6 @@
 import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { blocks } from "../../../tests/anki";
 import { contrast, pixelContrast } from "../../../tests/contrast";
 import { tap, tapAt } from "../../../tests/pointer";
@@ -422,6 +422,66 @@ test("a multiline code caption ends above the first source line", async () => {
   );
 });
 
+test.each(["End", "wheel"])(
+  "%s over a zoomed image cannot scroll the card out from under the focused preview",
+  async (input) => {
+    await page.viewport(390, 740);
+    const sample = blocks("Long card.\n".repeat(80));
+    const { elements } = sample.front;
+    elements.root.children = ["intro", "image", "line"];
+    elements.intro = { type: "Paragraph", props: {}, children: ["before"] };
+    elements.before = {
+      type: "RichText",
+      props: { text: "Before.\n".repeat(16) },
+    };
+    elements.image = {
+      type: "BlockImage",
+      props: { src: "/tests/anki.svg", alt: "Diagram" },
+    };
+    const view = renderCard(sample);
+    const preview = view.getByRole("button", { name: "Zoom image: Diagram" });
+    await preview.querySelector("img")!.decode();
+    preview.scrollIntoView({ block: "center" });
+    preview.focus();
+    const before = window.scrollY;
+    expect(before).toBeGreaterThan(0);
+    await userEvent.keyboard("{Enter}");
+    const dialog = view.getByRole("dialog");
+    await dialog.querySelector("img")!.decode();
+    if (input === "End") await userEvent.keyboard("{End}");
+    else {
+      const frame = window.frameElement!.getBoundingClientRect();
+      const wheel = vi.fn();
+      dialog.addEventListener("wheel", wheel, { once: true });
+      await cdp().send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: frame.left + frame.width / 2,
+        y: frame.top + frame.height / 2,
+        deltaX: 0,
+        deltaY: 1200,
+      });
+      await expect.poll(() => wheel.mock.calls.length).toBe(1);
+    }
+    // Native scrolling starts asynchronously, after the input event.
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement === preview).toBe(true);
+    expect(window.scrollY).toBe(before);
+    expect(isCenterVisible(preview)).toBe(true);
+    // Verify that closing unlocks scrolling and let native End finish before teardown.
+    await userEvent.keyboard("{End}");
+    await expect
+      .poll(
+        () =>
+          document.documentElement.scrollHeight -
+          window.innerHeight -
+          window.scrollY,
+      )
+      .toBeLessThanOrEqual(1);
+  },
+);
+
 test("a portrait image grows on zoom and remains scrollable with Close in reach", async () => {
   await page.viewport(390, 740);
   const sample = blocks();
@@ -455,6 +515,45 @@ test("a portrait image grows on zoom and remains scrollable with Close in reach"
   await userEvent.keyboard("{Tab}{Enter}");
   expect(view.queryByRole("dialog")).toBeNull();
 });
+
+test.each([
+  [390, 100],
+  [320, 200],
+])(
+  "audio questions wrap without hiding the last word at %i px and %i percent text size",
+  async (width, fontSize) => {
+    await page.viewport(width, 740);
+    const sample = blocks();
+    const title = "How do you pronounce the word ‘wound’?";
+    sample.front.elements.line = {
+      type: "Audio",
+      props: { src: "/clip.wav", title },
+    };
+    const style = document.documentElement.style;
+    const previous = style.fontSize;
+    try {
+      style.fontSize = `${fontSize}%`;
+      const view = renderCard(sample);
+      const label = view.getByText(title);
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const lines = range.getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      expect(lines.right).toBeLessThanOrEqual(box.right + 1);
+      expect(lines.bottom).toBeLessThanOrEqual(box.bottom + 1);
+      range.setStart(label.firstChild!, title.indexOf("wound"));
+      const last = range.getBoundingClientRect();
+      expect(last.top).toBeGreaterThan(lines.top);
+      expect(
+        label.contains(
+          document.elementFromPoint(last.left + 1, last.top + last.height / 2),
+        ),
+      ).toBe(true);
+    } finally {
+      style.fontSize = previous;
+    }
+  },
+);
 
 test.each(["light", "dark"])(
   "media captions and both audio times have 4.5:1 contrast in %s mode",
@@ -593,6 +692,47 @@ async function pixels(element: HTMLElement) {
 }
 
 test.each(["light", "dark"])(
+  "Play and Pause have 3:1 contrast against their painted gradient in %s mode",
+  async (scheme) => {
+    await page.viewport(390, 740);
+    const sample = blocks();
+    sample.front.elements.line = { type: "Audio", props: { src: "/clip.wav" } };
+    const view = renderCard(sample, scheme);
+    const audio = view.container.querySelector("audio")!;
+    const context = new AudioContext();
+    try {
+      audio.srcObject = context.createMediaStreamDestination().stream;
+      for (const name of ["Play", "Pause"]) {
+        const button = await view.findByRole("button", { name });
+        const icon = button.querySelector("svg")!;
+        const visible = await pixels(button);
+        icon.style.visibility = "hidden";
+        const hidden = await pixels(button);
+        icon.style.visibility = "";
+        // Both the Play triangle and Pause bar cover this point. Sample the
+        // very same gradient pixel with and without the icon.
+        const x = Math.floor(visible.width / 2) - 3;
+        const y = Math.floor(visible.height / 2);
+        const start = 4 * (y * visible.width + x);
+        expect
+          .soft(
+            pixelContrast(
+              visible.data.subarray(start, start + 4),
+              hidden.data.subarray(start, start + 4),
+            ),
+            name,
+          )
+          .toBeGreaterThanOrEqual(3);
+        button.click();
+      }
+    } finally {
+      audio.pause();
+      await context.close();
+    }
+  },
+);
+
+test.each(["light", "dark"])(
   "the painted audio tracks, fills and thumbs have 3:1 contrast in %s mode",
   async (scheme) => {
     await page.viewport(390, 740);
@@ -682,6 +822,27 @@ test.each(["light", "dark"])(
     sample.front.elements.line = { type: "Bookmark", props: { url } };
     const view = renderCard(sample, scheme);
     expect(contrast(view.getByText(url))).toBeGreaterThanOrEqual(4.5);
+  },
+);
+
+test.each(["light", "dark"])(
+  "list numbers and bullets are readable in %s mode",
+  (scheme) => {
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.root.children = ["ordered", "unordered"];
+    for (const style of elements.root.children) {
+      elements[style] = { type: "List", props: { style }, children: ["item"] };
+    }
+    elements.item = { type: "ListItem", props: {}, children: ["word"] };
+    const view = renderCard(sample, scheme);
+    const [number, bullet] = view.getAllByRole("listitem");
+    expect
+      .soft(contrast(number, "color", number, "::marker"))
+      .toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(bullet, "backgroundColor", bullet, "::before"),
+    ).toBeGreaterThanOrEqual(3);
   },
 );
 

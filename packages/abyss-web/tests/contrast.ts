@@ -19,13 +19,19 @@ export function pixelContrast(a: Uint8ClampedArray, b: Uint8ClampedArray) {
 
 export function contrast(
   element: Element,
-  property: "color" | "outlineColor" | "borderBottomColor" = "color",
+  property:
+    | "color"
+    | "backgroundColor"
+    | "outlineColor"
+    | "borderBottomColor" = "color",
   background: Element = element,
+  pseudo?: "::before" | "::marker",
 ) {
-  const style = getComputedStyle(element);
+  const style = getComputedStyle(element, pseudo);
   // Audio feedback paints a translucent surface over the card.
   const layers = [getComputedStyle(background).backgroundColor];
   let opacity = Number(style.opacity);
+  if (pseudo) opacity *= Number(getComputedStyle(element).opacity);
   for (let node = background.parentElement; node; node = node.parentElement) {
     const parent = getComputedStyle(node);
     // The bookmark URL is inside a transparent wrapper with group opacity.

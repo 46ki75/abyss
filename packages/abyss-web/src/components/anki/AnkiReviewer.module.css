@@ -120,6 +120,14 @@
     padding-left: clamp(0px, 100% - 160px, 1.25rem);
   }
 
+  ol > li::marker {
+    color: var(--elmethis-scoped-color);
+  }
+
+  ul > li::before {
+    background-color: var(--elmethis-scoped-color);
+  }
+
   @container (width < 13rem) {
     :is(ul, ol) > li {
       list-style-position: inside;
@@ -162,8 +170,22 @@
   /* ElmAudioPlayer clips its controls in narrow cards and nested blocks.
      Reserve the slider's expanded width so Mute stays under the pointer. */
   div:has(> audio) {
+    --elmethis-color-primary: light-dark(
+      var(--elmethis-primitive-color-gold-900),
+      var(--elmethis-primitive-color-gold-300)
+    );
+    --elmethis-color-primary-strong: var(--elmethis-color-neutral-strong);
     container-type: inline-size;
     overflow-x: auto;
+    padding-inline: clamp(0px, 50% - 80px, 1.5rem);
+
+    /* Audio titles contain the Notion caption, sometimes the entire question. */
+    span[title] {
+      white-space: break-spaces;
+      overflow-wrap: anywhere;
+      overflow: visible;
+      text-overflow: clip;
+    }
 
     /* ElmAudioPlayer uses the same tokens for the seek bar and the
        native volume range. Contrast the empty track with both surfaces. */
@@ -180,6 +202,13 @@
     input[type="range"] {
       width: 4rem;
       opacity: 1;
+    }
+  }
+
+  /* Don't let the decorative artwork and equalizer crowd out the caption. */
+  @container (width < 14rem) {
+    audio + div > span[aria-hidden="true"] {
+      display: none;
     }
   }
 

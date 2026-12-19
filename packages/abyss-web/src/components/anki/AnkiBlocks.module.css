@@ -82,6 +82,13 @@
   }
 }
 
+/* A modal makes the card inert but still lets End and wheel input scroll
+   the document when the enlarged image fits. Keep the preview in place. */
+:root:has(.zoom[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 .zoom {
   border: none;
   border-radius: 0.25rem;
