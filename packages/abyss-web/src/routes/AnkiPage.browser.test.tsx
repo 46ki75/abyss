@@ -491,8 +491,10 @@ test.each(["Enter", "Space"] as const)(
     using view = review(Response.json(blocks()), created.promise);
     await view.findByText("Question");
     const create = view.button("New");
-    await userEvent.click(create);
+    create.focus();
+    await userEvent.keyboard("{Enter}");
     expect(create.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement === create).toBe(true);
     await holdActivationKey(key, async () => {
       created.resolve(Response.json(card(3), { status: 201 }));
       await view.findByText(/Card created/);
