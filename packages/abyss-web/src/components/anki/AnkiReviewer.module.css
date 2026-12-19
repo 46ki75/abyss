@@ -40,15 +40,19 @@
 }
 
 .content {
-  /* Override only Notion foregrounds. The inherited -surface tokens keep
-     Elmethis's original translucent highlights. */
-  --elmethis-color-notion-gray: light-dark(#555, #ddd);
+  /* Keep foregrounds readable on highlighted paragraphs over callouts and
+     quotes. Inherit Elmethis's original translucent -surface tokens. */
+  --elmethis-scoped-color: light-dark(
+    var(--elmethis-primitive-color-slate-600),
+    #eee
+  );
+  --elmethis-color-notion-gray: light-dark(#444, #ddd);
   --elmethis-color-notion-brown: light-dark(
-    var(--elmethis-primitive-color-orange-muted-700),
+    var(--elmethis-primitive-color-orange-muted-800),
     var(--elmethis-primitive-color-orange-muted-100)
   );
   --elmethis-color-notion-orange: light-dark(
-    var(--elmethis-primitive-color-orange-vivid-700),
+    var(--elmethis-primitive-color-orange-vivid-800),
     var(--elmethis-primitive-color-orange-vivid-100)
   );
   --elmethis-color-notion-yellow: light-dark(
@@ -56,23 +60,23 @@
     var(--elmethis-primitive-color-yellow-vivid-100)
   );
   --elmethis-color-notion-green: light-dark(
-    var(--elmethis-primitive-color-green-vivid-700),
+    var(--elmethis-primitive-color-green-vivid-800),
     var(--elmethis-primitive-color-green-vivid-100)
   );
   --elmethis-color-notion-blue: light-dark(
-    var(--elmethis-primitive-color-blue-vivid-700),
+    var(--elmethis-primitive-color-blue-vivid-800),
     var(--elmethis-primitive-color-blue-vivid-100)
   );
   --elmethis-color-notion-purple: light-dark(
-    var(--elmethis-primitive-color-purple-vivid-700),
+    var(--elmethis-primitive-color-purple-vivid-800),
     var(--elmethis-primitive-color-purple-vivid-100)
   );
   --elmethis-color-notion-pink: light-dark(
-    var(--elmethis-primitive-color-magenta-vivid-700),
+    var(--elmethis-primitive-color-magenta-vivid-800),
     var(--elmethis-primitive-color-magenta-vivid-100)
   );
   --elmethis-color-notion-red: light-dark(
-    var(--elmethis-primitive-color-red-vivid-700),
+    var(--elmethis-primitive-color-red-vivid-800),
     var(--elmethis-primitive-color-red-vivid-100)
   );
 
@@ -83,6 +87,51 @@
   [role="alert"],
   audio ~ [role="slider"] + div > span {
     color: var(--elmethis-color-neutral-strong);
+  }
+
+  /* The catalog scopes backgrounds via an inherited property. Paint each
+     highlight only once; explicit paragraph and run styles still win. */
+  p,
+  p > span {
+    --elmethis-scoped-background-color: transparent;
+  }
+
+  blockquote {
+    /* Blend against the card, not against every enclosing quote. */
+    background-color: color-mix(
+      in srgb,
+      var(--elmethis-color-neutral) 12.5%,
+      var(--elmethis-color-surface-raised)
+    );
+
+    > div:nth-child(2) {
+      padding-inline: clamp(0px, 50% - 80px, 1.5rem);
+    }
+
+    &::after {
+      width: clamp(0px, 50% - 80px, 4px);
+    }
+  }
+
+  /* At narrow widths, bring markers inside instead of letting each level
+     take another fixed indent from the text and media. */
+  :is(ul, ol) {
+    container-type: inline-size;
+    padding-left: clamp(0px, 100% - 160px, 1.25rem);
+  }
+
+  @container (width < 13rem) {
+    :is(ul, ol) > li {
+      list-style-position: inside;
+      margin-left: 0;
+      padding-left: 0;
+    }
+
+    ul > li::before {
+      position: static;
+      display: inline-block;
+      margin-inline-end: 0.5em;
+    }
   }
 
   /* Scroll row headers with the cells. An equation can make the sticky
@@ -172,6 +221,10 @@
   }
 
   span > a[href] {
+    color: light-dark(
+      var(--elmethis-primitive-color-cyan-base-900),
+      var(--elmethis-primitive-color-cyan-base-100)
+    );
     display: inline;
     padding-inline: 0;
   }

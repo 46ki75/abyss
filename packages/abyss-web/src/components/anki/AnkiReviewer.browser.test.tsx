@@ -142,12 +142,17 @@ test.each([390, 1200])(
 );
 
 test.each([
-  [2, 200, "card"],
-  [7, 100, "card"],
-  [28, 200, "card"],
-  [2, 200, "callout"],
+  [2, 200, "Toggle"],
+  [7, 100, "Toggle"],
+  [28, 200, "Toggle"],
+  [2, 200, "Toggle in callout"],
+  [5, 200, "unordered"],
+  [6, 200, "ordered"],
+  [3, 200, "BlockQuote"],
+  [5, 200, "NotionCallout"],
+  [6, 200, "ContentTabs"],
 ] as const)(
-  "nested disclosures keep equations and pictures usable at depth %i and %i percent text size in a %s",
+  "nested blocks keep equations and pictures usable at depth %i and %i percent text size: %s",
   async (depth, fontSize, layout) => {
     await page.viewport(320, 740);
     const sample = blocks();
@@ -160,7 +165,8 @@ test.each([
       type: "Katex",
       props: { expression: "a+b+c+d+e+f+g+h+i+j" },
     };
-    if (layout === "callout") {
+    const disclosure = layout === "Toggle" || layout === "Toggle in callout";
+    if (layout === "Toggle in callout") {
       elements.line = {
         type: "NotionCallout",
         props: { icon: { kind: "emoji", emoji: "✅" } },
@@ -169,19 +175,59 @@ test.each([
     } else elements.root.children = ["hint0"];
     for (let i = 0; i < depth; i++) {
       const last = i === depth - 1;
-      elements[`hint${i}`] = {
-        type: "Toggle",
-        props: last ? { open: true } : { open: true, summary: "Hint" },
-        slots: last ? { summary: ["math"] } : undefined,
-        children: [last ? "image" : `hint${i + 1}`],
-      };
+      const id = `hint${i}`;
+      const children = last ? ["math", "image"] : [`hint${i + 1}`];
+      if (disclosure) {
+        elements[id] = {
+          type: "Toggle",
+          props: last ? { open: true } : { open: true, summary: "Hint" },
+          slots: last ? { summary: ["math"] } : undefined,
+          children: last ? ["image"] : children,
+        };
+      } else if (layout === "unordered" || layout === "ordered") {
+        elements[id] = {
+          type: "List",
+          props: { style: layout },
+          children: [`item${i}`],
+        };
+        elements[`item${i}`] = {
+          type: "ListItem",
+          props: {},
+          children: ["word", ...children],
+        };
+      } else if (layout === "ContentTabs") {
+        elements[id] = {
+          type: layout,
+          props: {},
+          slots: { labels: [`label${i}`] },
+          children: [`panel${i}`],
+        };
+        elements[`label${i}`] = {
+          type: "ContentTabLabel",
+          props: { value: "0", text: "Hint" },
+        };
+        elements[`panel${i}`] = {
+          type: "ContentTab",
+          props: { value: "0" },
+          children,
+        };
+      } else {
+        elements[id] = {
+          type: layout,
+          props:
+            layout === "NotionCallout"
+              ? { icon: { kind: "emoji", emoji: "✅" } }
+              : {},
+          children: ["word", ...children],
+        };
+      }
     }
     const style = document.documentElement.style;
     const previous = style.fontSize;
     try {
       style.fontSize = `${fontSize}%`;
       const view = renderCard(sample);
-      if (layout === "callout") {
+      if (layout === "Toggle in callout") {
         // Emoji widths differ by platform. Exercise a wide fallback glyph.
         view.getByRole("img", { name: "✅" }).style.width = "1.25em";
       }
@@ -194,16 +240,22 @@ test.each([
         .soft(preview.getBoundingClientRect().width)
         .toBeGreaterThanOrEqual(44);
       expect(frame.clientWidth).toBeGreaterThanOrEqual(64);
-      const toggle = view.container.querySelectorAll("button[aria-expanded]")[
-        depth - 1
-      ];
-      const [left, right] = toggle.querySelectorAll("svg");
-      expect(frame.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-        left.getBoundingClientRect().right,
-      );
-      expect(frame.getBoundingClientRect().right).toBeLessThanOrEqual(
-        right.getBoundingClientRect().left,
-      );
+      const content = view.getByRole("region", {
+        name: "Front",
+      }).lastElementChild!;
+      expect(content.scrollWidth).toBeLessThanOrEqual(content.clientWidth + 1);
+      if (disclosure) {
+        const toggle = view.container.querySelectorAll("button[aria-expanded]")[
+          depth - 1
+        ];
+        const [left, right] = toggle.querySelectorAll("svg");
+        expect(frame.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+          left.getBoundingClientRect().right,
+        );
+        expect(frame.getBoundingClientRect().right).toBeLessThanOrEqual(
+          right.getBoundingClientRect().left,
+        );
+      }
       frame.focus();
       await userEvent.keyboard("{ArrowRight}");
       await expect.poll(() => frame.scrollLeft).toBeGreaterThan(0);
@@ -678,6 +730,71 @@ test.each(["light", "dark"])(
       expect(contrast(inline), `Inline ${name}`).toBeGreaterThanOrEqual(4.5);
     }
     expect(palette.size).toBe(colors.length);
+  },
+);
+
+test.each(["light", "dark"])(
+  "nested Notion highlights stay readable without painting the paragraph twice in %s mode",
+  (scheme) => {
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.root.children = ["gray", "quote", "nested"];
+    elements.gray = {
+      type: "NotionCallout",
+      props: { color: "gray", variant: "filled" },
+      children: ["blue"],
+    };
+    elements.quote = { type: "BlockQuote", props: {}, children: ["yellow"] };
+    elements.nested = { type: "BlockQuote", props: {}, children: ["colored"] };
+    elements.colored = {
+      type: "NotionCallout",
+      props: { color: "yellow", variant: "filled" },
+      children: ["quote"],
+    };
+    elements.plain = { type: "RichText", props: { text: "plain" } };
+    elements.link = {
+      type: "LinkText",
+      props: { text: "link", href: "/notes" },
+    };
+    elements.code = {
+      type: "RichText",
+      props: { text: "code", decoration: ["code"] },
+    };
+    const runs = ["plain", "link", "code"];
+    for (const name of colors) {
+      runs.push(`${name}Run`);
+      elements[`${name}Run`] = {
+        type: "RichText",
+        props: { text: name, color: `var(--elmethis-color-notion-${name})` },
+      };
+    }
+    for (const surface of ["blue", "yellow"]) {
+      elements[surface] = {
+        type: "Paragraph",
+        props: {
+          backgroundColor: `var(--elmethis-color-notion-${surface}-surface)`,
+        },
+        children: runs,
+      };
+    }
+    const view = renderCard(sample, scheme);
+    const paragraphs = view.container.querySelectorAll("p");
+    expect(paragraphs).toHaveLength(3);
+    for (const paragraph of paragraphs) {
+      expect(paragraph.children).toHaveLength(runs.length);
+      for (const run of paragraph.children) {
+        const text = run.firstElementChild ?? run;
+        expect
+          .soft(
+            contrast(text),
+            `${text.textContent} on ${paragraph.style.cssText}`,
+          )
+          .toBeGreaterThanOrEqual(4.5);
+      }
+      expect
+        .soft(getComputedStyle(paragraph.firstElementChild!).backgroundColor)
+        .toBe("rgba(0, 0, 0, 0)");
+    }
   },
 );
 

@@ -16,10 +16,17 @@
   }
 }
 
+/* Keep nested callout tints from accumulating on top of each other. */
+.callout {
+  background-color: var(--elmethis-color-surface-raised);
+  border-radius: 0.5rem;
+}
+
 /* Wrap the content below the icon in narrow callouts. Bookmarks, columns
    and players use inline-size containment and can't set a useful basis. */
 .callout > div {
   flex-wrap: wrap;
+  padding-inline: clamp(0px, 50% - 80px, 1rem);
 
   > div:last-child {
     flex: 1 1 12rem;
@@ -302,5 +309,6 @@
 }
 
 .panel {
-  padding: 1em;
+  padding-block: 1em;
+  padding-inline: clamp(0px, 50% - 80px, 1em);
 }
