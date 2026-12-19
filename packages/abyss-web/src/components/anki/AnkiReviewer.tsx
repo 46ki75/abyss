@@ -40,11 +40,15 @@ function Section(props: { label: string; icon: string; spec: Spec }) {
 export function AnkiReviewer(props: {
   blocks: { front: Spec; back: Spec; explanation: Spec };
   disabled?: boolean;
+  /** Share across keyed reviewers so a second tap cannot reveal the next card. */
+  isRepeatClick?: (event: MouseEvent) => boolean;
   onRate: (rating: Rating) => void;
 }) {
   const [revealed, setRevealed] = createSignal(false);
   const held = createPointerHold();
-  const repeated = createRepeatClickGuard();
+  const localGuard = createRepeatClickGuard();
+  const repeated = (event: MouseEvent) =>
+    (props.isRepeatClick ?? localGuard)(event);
   let review!: HTMLDivElement;
   let answer!: HTMLDivElement;
   let dock!: HTMLDivElement;
@@ -166,8 +170,7 @@ export function AnkiReviewer(props: {
               aria-keyshortcuts="Enter Space"
               aria-disabled={props.disabled ? "true" : undefined}
               onClick={(event) => {
-                repeated(event);
-                reveal();
+                if (!props.disabled && !repeated(event)) reveal();
               }}
             >
               <kbd aria-hidden="true">Enter</kbd>Show answer

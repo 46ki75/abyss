@@ -53,6 +53,33 @@ test.each(["mouse", "touch"])(
   },
 );
 
+test.each(["mouse", "touch"])(
+  "a second %s press on Correct cannot reveal the next answer",
+  async (pointer) => {
+    await page.viewport(375, 667);
+    using view = review(
+      Response.json(blocks()),
+      graded(),
+      Response.json(blocks("Second", "Hidden answer")),
+    );
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}");
+    const press =
+      pointer === "touch"
+        ? tap
+        : (button: HTMLElement) => userEvent.click(button);
+    await press(view.button("Correct"));
+    await view.findByText("Second");
+    // The replacement button is at the same point, but a new DOM target
+    // can reset the browser's click count to one.
+    await press(view.button("Show answer"));
+    expect(view.queryByText("Hidden answer")).toBeNull();
+    expect(view.requests).toHaveLength(4);
+    await userEvent.keyboard("{Enter}");
+    expect(view.getByText("Hidden answer")).toBeTruthy();
+  },
+);
+
 test.each([
   [320, 568],
   [844, 300],

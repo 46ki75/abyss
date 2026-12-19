@@ -33,7 +33,7 @@ export function AnkiPage() {
     grade,
   } = createAnkiReview();
   const locked = () => busy() || !!view().uncertain;
-  const repeatedCreate = createRepeatClickGuard();
+  const repeated = createRepeatClickGuard();
   let page!: HTMLDivElement;
   let position!: HTMLDivElement;
   let warning!: HTMLParagraphElement;
@@ -88,7 +88,7 @@ export function AnkiPage() {
               <ElmButton
                 type="button"
                 onClick={(event) => {
-                  if (!locked() && !repeatedCreate(event)) create();
+                  if (!locked() && !repeated(event)) create();
                 }}
                 aria-disabled={locked() ? "true" : undefined}
               >
@@ -208,6 +208,7 @@ export function AnkiPage() {
                   <AnkiReviewer
                     blocks={blocks}
                     disabled={locked() || view().blockError}
+                    isRepeatClick={repeated}
                     onRate={grade}
                   />
                 )}
