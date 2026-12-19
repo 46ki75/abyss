@@ -84,6 +84,34 @@
     color: var(--elmethis-color-neutral-strong);
   }
 
+  /* ElmAudioPlayer clips its controls in narrow cards and nested blocks.
+     Reserve the slider's expanded width so Mute stays under the pointer. */
+  div:has(> audio) {
+    container-type: inline-size;
+    overflow-x: auto;
+
+    input[type="range"] {
+      width: 4rem;
+      opacity: 1;
+    }
+  }
+
+  @container (width < 23rem) {
+    audio ~ [role="slider"] + div {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+
+      > div:first-of-type {
+        grid-row: 1;
+        grid-column: 1 / -1;
+      }
+
+      > div:has(input) {
+        justify-content: center;
+      }
+    }
+  }
+
   a[href] {
     text-decoration-line: underline;
 

@@ -341,6 +341,7 @@ function ContentTab(ctx: ComponentContext) {
 
 const registry: ComponentRegistry = {
   ...elmethisBlockRegistry,
+  ColumnList: (ctx) => <div class={styles.columns}>{ctx.children}</div>,
   File: FileBlock,
   BlockImage,
   Toggle,

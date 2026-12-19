@@ -1,3 +1,21 @@
+.columns {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  overflow-x: auto;
+
+  /* Keep the registry's flex weights but override its inline min-width: 0
+     so narrow columns wrap instead of clipping embedded controls. */
+  > div {
+    min-width: 15rem !important;
+
+    @container (width < 31rem) {
+      min-width: 100% !important;
+    }
+  }
+}
+
 .file {
   display: flex;
   align-items: center;
