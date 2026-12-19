@@ -45,6 +45,12 @@ impl IntoResponse for Error {
                     error: "Card not found",
                 },
             ),
+            Self::IncompleteQueue => (
+                StatusCode::BAD_GATEWAY,
+                ErrorResponse {
+                    error: "Incomplete Anki query",
+                },
+            ),
             Self::TooDeep => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorResponse {
@@ -66,6 +72,7 @@ pub(super) struct AnkiResponse {
     #[schema(required = true)]
     description: Option<String>,
     ease_factor: f64,
+    #[schema(format = Int64, minimum = 0, maximum = 4_294_967_295_u32)]
     repetition_count: u32,
     #[schema(format = "date-time")]
     next_review_at: String,
@@ -207,7 +214,8 @@ fn page_id(path: PageId) -> Result<Uuid, Error> {
     responses(
         (status = 200, description = "One page of cards", body = AnkiPage, headers(("Cache-Control" = String, description = "private, no-store"))),
         (status = 400, description = "Invalid pagination", body = ErrorResponse),
-        (status = 500, description = "Anki source unavailable", body = ErrorResponse, example = json!(INTERNAL_ERROR))
+        (status = 500, description = "Anki source unavailable", body = ErrorResponse, example = json!(INTERNAL_ERROR)),
+        (status = 502, description = "Incomplete query: Notion limits a query to 10,000 results", body = ErrorResponse)
     )
 )]
 pub(super) async fn list_anki<R: AnkiRepository>(

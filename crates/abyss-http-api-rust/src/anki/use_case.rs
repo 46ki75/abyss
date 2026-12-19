@@ -2,7 +2,7 @@ use jiff::Timestamp;
 use nia::BlockTree;
 use uuid::Uuid;
 
-use super::{AnkiRepository, Card, CardPage, Change, Schedule};
+use super::{AnkiRepository, Card, CardPage, Change, ListError, Schedule};
 
 pub(super) struct Anki<R> {
     pub(super) repository: R,
@@ -10,6 +10,7 @@ pub(super) struct Anki<R> {
 
 pub(super) enum Error {
     InvalidInput,
+    IncompleteQueue,
     NotFound,
     TooDeep,
     Unavailable,
@@ -23,7 +24,10 @@ impl<R: AnkiRepository> Anki<R> {
         self.repository
             .list(size, cursor)
             .await
-            .map_err(|_| Error::Unavailable)
+            .map_err(|error| match error {
+                ListError::Incomplete => Error::IncompleteQueue,
+                ListError::Source(_) => Error::Unavailable,
+            })
     }
 
     async fn lookup(&self, id: Uuid) -> Result<Card, Error> {

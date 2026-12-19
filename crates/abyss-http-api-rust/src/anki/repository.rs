@@ -39,6 +39,17 @@ pub struct CardPage {
     pub next_cursor: Option<String>,
 }
 
+/// A capped queue must not be mistaken for a complete collection.
+#[derive(Debug, thiserror::Error)]
+pub enum ListError<E> {
+    /// Pagination cannot reach all cards, even if the current page has a cursor.
+    #[error("incomplete queue")]
+    Incomplete,
+    /// Failed to read the current page.
+    #[error(transparent)]
+    Source(E),
+}
+
 /// A partial change to a verified card. Reviews never overwrite manual flags.
 pub enum Change {
     /// Record a grade by replacing the three scheduling properties together.
@@ -62,7 +73,7 @@ pub trait AnkiRepository: Send + Sync + 'static {
         &self,
         size: u8,
         cursor: Option<&str>,
-    ) -> impl Future<Output = Result<CardPage, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<CardPage, ListError<Self::Error>>> + Send;
     /// Return no card for missing pages and pages outside the collection.
     fn get(&self, id: Uuid) -> impl Future<Output = Result<Option<Card>, Self::Error>> + Send;
     /// Fetch all content for a card returned by `get`.

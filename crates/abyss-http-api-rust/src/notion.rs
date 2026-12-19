@@ -24,6 +24,8 @@ pub enum NotionError {
     Request(#[from] reqwest::Error),
     #[error("Page not found in this data source")]
     NotFound,
+    #[error("Notion query results are incomplete")]
+    IncompleteQuery,
     #[error("Unexpected Notion response")]
     InvalidResponse,
 }
@@ -125,7 +127,7 @@ impl DataSource {
             .request_status
             .is_some_and(|status| status.kind == "incomplete")
         {
-            return Err(NotionError::InvalidResponse);
+            return Err(NotionError::IncompleteQuery);
         }
         match (page.has_more, page.next_cursor) {
             (false, None) => Ok((page.results, None)),

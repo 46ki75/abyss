@@ -138,6 +138,23 @@ async fn paginates_in_due_order_and_returns_normalized_metadata() -> Result<(), 
     }).await
 }
 
+#[tokio::test]
+async fn distinguishes_a_capped_query_from_an_empty_or_complete_queue() -> Result<(), NotionError> {
+    for more in [true, false] {
+        let stub = Router::new().route(QUERY, post(async move || Json(json!({
+            "results":[page()], "has_more":more, "next_cursor":more.then_some("more"),
+            "request_status":{"type":"incomplete", "incomplete_reason":"query_result_limit_reached"}
+        }))));
+        with_api(stub, async |api| {
+            let body = api.request(Method::GET, "", Value::Null, 502).await?;
+            assert_eq!(body, json!({"error":"Incomplete Anki query"}));
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
 #[test]
 fn trims_metadata_like_the_original_javascript_api() -> Result<(), NotionError> {
     let mut row = page();

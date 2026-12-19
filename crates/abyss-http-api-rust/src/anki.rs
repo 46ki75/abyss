@@ -15,7 +15,9 @@ mod scheduler;
 mod spec;
 mod use_case;
 
-pub use repository::{AnkiRepository, Card, CardPage, Change, NotionAnkiRepository, Tag};
+pub use repository::{
+    AnkiRepository, Card, CardPage, Change, ListError, NotionAnkiRepository, Tag,
+};
 pub use scheduler::Schedule;
 
 // JavaScript trim() treats the BOM as whitespace, but not U+0085.

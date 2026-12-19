@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 use uuid::Uuid;
 
-use super::{AnkiRepository, Card, CardPage, Change, Schedule, Tag};
+use super::{AnkiRepository, Card, CardPage, Change, ListError, Schedule, Tag};
 use crate::notion::{DataSource, NotionError, PlainText};
 
 #[cfg(test)]
@@ -48,10 +48,23 @@ impl NotionAnkiRepository {
     }
 }
 
+impl From<NotionError> for ListError<NotionError> {
+    fn from(error: NotionError) -> Self {
+        match error {
+            NotionError::IncompleteQuery => Self::Incomplete,
+            other => Self::Source(other),
+        }
+    }
+}
+
 impl AnkiRepository for NotionAnkiRepository {
     type Error = NotionError;
 
-    async fn list(&self, size: u8, cursor: Option<&str>) -> Result<CardPage, Self::Error> {
+    async fn list(
+        &self,
+        size: u8,
+        cursor: Option<&str>,
+    ) -> Result<CardPage, ListError<Self::Error>> {
         let source = self.source_id()?;
         let mut body = json!({
             "page_size": size,

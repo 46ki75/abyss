@@ -98,6 +98,15 @@ fn anki_exposes_json_render_and_rating_only_scheduling() -> TestResult {
         }
     }
     let schemas = &spec["components"]["schemas"];
+    let count = &schemas["AnkiResponse"]["properties"]["repetition_count"];
+    assert_eq!(count["format"], "int64");
+    assert_eq!(count["minimum"], 0);
+    assert_eq!(count["maximum"], u32::MAX);
+    let incomplete = &spec["paths"]["/api/rust/anki"]["get"]["responses"]["502"];
+    assert_eq!(
+        incomplete["content"]["application/json"]["schema"]["$ref"],
+        "#/components/schemas/ErrorResponse"
+    );
     for (name, fields) in [
         ("CreateAnkiRequest", vec!["title"]),
         ("ReviewAnkiRequest", vec!["rating"]),
