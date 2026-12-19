@@ -1,6 +1,6 @@
 import type { Spec } from "@elmethis/solid-json-render";
 import { render } from "@solidjs/testing-library";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { tap } from "../../../tests/pointer";
 import { AnkiBlocks } from "./AnkiBlocks";
@@ -67,6 +67,188 @@ function renderBlocks(spec: Spec) {
     </>
   ));
 }
+
+test("external file activation uses a native link, not a CORS fetch", async () => {
+  using fetch = vi
+    .spyOn(window, "fetch")
+    .mockRejectedValue(new TypeError("CORS"));
+  const src = "https://files.example.test/attachment?id=1%2B2";
+  const view = renderBlocks({
+    root: "file",
+    elements: {
+      file: {
+        type: "File",
+        props: { src, name: "Review notes.pdf", filesize: "1.5 MB" },
+      },
+    },
+  });
+  const link = view.getByRole<HTMLAnchorElement>("link", {
+    name: /Review notes\.pdf/,
+  });
+  const click = vi.fn((event: Event) => event.preventDefault());
+  link.addEventListener("click", click);
+  expect(link.href).toBe(src);
+  expect(link.hasAttribute("download")).toBe(false);
+  expect(link.target).toBe("_blank");
+  expect(link.relList.contains("noopener")).toBe(true);
+  expect(link.relList.contains("noreferrer")).toBe(true);
+  expect(link.title).toBe("Review notes.pdf");
+  expect(link.textContent).toContain("1.5 MB");
+  view.getByRole("button", { name: "Next" }).focus();
+  await userEvent.tab({ shift: true });
+  expect(document.activeElement).toBe(link);
+  await userEvent.keyboard("{Enter}");
+  expect(click).toHaveBeenCalledOnce();
+  await userEvent.click(link);
+  expect(click).toHaveBeenCalledTimes(2);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("media links and image previews work without URL.parse", () => {
+  const parse = Object.getOwnPropertyDescriptor(URL, "parse");
+  try {
+    Reflect.deleteProperty(URL, "parse");
+    const view = renderBlocks({
+      root: "root",
+      elements: {
+        root: { type: "Column", props: {}, children: ["file", "image"] },
+        file: { type: "File", props: { src: "/test.pdf" } },
+        image: { type: "BlockImage", props: { src: "/tests/anki.svg" } },
+      },
+    });
+    expect(view.getByRole("link", { name: "test.pdf" })).toBeTruthy();
+    expect(view.getByRole("button", { name: /Zoom/ })).toBeTruthy();
+  } finally {
+    if (parse) Object.defineProperty(URL, "parse", parse);
+  }
+});
+
+test("a local file falls back to the filename without the query or fragment", () => {
+  const view = renderBlocks({
+    root: "file",
+    elements: {
+      file: { type: "File", props: { src: "/files/notes.pdf?id=1#page=2" } },
+    },
+  });
+  const link = view.getByRole<HTMLAnchorElement>("link", { name: "notes.pdf" });
+  expect(link.download).toBe("notes.pdf");
+});
+
+test.each([
+  "",
+  "javascript:bad",
+  "data:text/plain,bad",
+  `//user@${location.host}/tests/anki.svg`,
+])("unsafe media URL %j creates neither a link nor an image", (src) => {
+  const view = renderBlocks({
+    root: "root",
+    elements: {
+      root: { type: "Column", props: {}, children: ["file", "image"] },
+      file: { type: "File", props: { src } },
+      image: { type: "BlockImage", props: { src } },
+    },
+  });
+  expect(view.container.querySelector("a, img, dialog")).toBeNull();
+});
+
+async function renderDiagram() {
+  const view = renderBlocks({
+    root: "image",
+    elements: {
+      image: {
+        type: "BlockImage",
+        props: {
+          src: "/tests/anki.svg",
+          alt: "Diagram",
+          caption: "Figure 1",
+          width: 48,
+          height: 32,
+        },
+      },
+    },
+  });
+  const image = view.getByRole<HTMLImageElement>("img", { name: "Diagram" });
+  await image.decode();
+  return { view, image };
+}
+
+test("a caption names the image and zoom button when the card omits alt text", () => {
+  const view = renderBlocks({
+    root: "image",
+    elements: {
+      image: {
+        type: "BlockImage",
+        props: {
+          src: new URL("/tests/anki.svg", location.href).href,
+          caption: "Map",
+        },
+      },
+    },
+  });
+  expect(view.getByRole("img", { name: "Map" })).toBeTruthy();
+  expect(view.getByRole("button", { name: /Zoom.*Map/ })).toBeTruthy();
+});
+
+test("the zoom button opens a named modal with a keyboard-operable close button", async () => {
+  const { view, image } = await renderDiagram();
+  expect(image.width).toBe(48);
+  expect(image.height).toBe(32);
+  expect(image.hasAttribute("tabindex")).toBe(false);
+  const caption = view.getByText("Figure 1");
+  expect(caption.closest("button")).toBeNull();
+  expect(caption.closest("figcaption")?.parentElement).toBe(
+    image.closest("figure"),
+  );
+  const zoom = view.getByRole("button", { name: /Zoom.*Diagram/ });
+  view.getByRole("button", { name: "Next" }).focus();
+  await userEvent.tab({ shift: true });
+  expect(document.activeElement).toBe(zoom);
+  await userEvent.keyboard("{Enter}");
+  const dialog = view.getByRole("dialog", { name: /Diagram/ });
+  expect(dialog.matches(":modal")).toBe(true);
+  expect(dialog.closest("button")).toBeNull();
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  const close = view.getByRole("button", { name: "Close" });
+  await userEvent.tab();
+  expect(document.activeElement).toBe(close);
+  await userEvent.keyboard(" ");
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(zoom);
+});
+
+test("Escape dismisses an image opened with the mouse and restores focus", async () => {
+  const { view, image } = await renderDiagram();
+  await userEvent.click(image);
+  const dialog = view.getByRole<HTMLDialogElement>("dialog");
+  await userEvent.keyboard("{Escape}");
+  expect(dialog.open).toBe(false);
+  expect(document.activeElement).toBe(
+    view.getByRole("button", { name: /Zoom.*Diagram/ }),
+  );
+});
+
+test("clicking the zoomed image or backdrop closes the dialog", async () => {
+  const { view, image } = await renderDiagram();
+  await userEvent.click(image);
+  const dialog = view.getByRole<HTMLDialogElement>("dialog");
+  const enlarged = dialog.querySelector("img")!;
+  await enlarged.decode();
+  expect(enlarged.width).toBeGreaterThan(image.width);
+  expect(enlarged.alt).toBe(image.alt);
+  expect(enlarged.src).toBe(image.src);
+  await userEvent.keyboard("{Enter}s");
+  expect(dialog.open).toBe(true);
+  await userEvent.click(enlarged);
+  expect(dialog.open).toBe(false);
+  const zoom = view.getByRole("button", { name: /Zoom.*Diagram/ });
+  expect(document.activeElement).toBe(zoom);
+  await userEvent.keyboard(" ");
+  expect(dialog.open).toBe(true);
+  expect(dialog.getBoundingClientRect().left).toBeGreaterThan(2);
+  await userEvent.click(dialog, { position: { x: -2, y: 1 } });
+  expect(dialog.open).toBe(false);
+  expect(document.activeElement).toBe(zoom);
+});
 
 test.each([
   ["notes", hint],

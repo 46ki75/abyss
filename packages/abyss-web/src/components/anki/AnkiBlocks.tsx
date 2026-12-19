@@ -6,7 +6,13 @@ import {
   type Spec,
 } from "@elmethis/solid-json-render";
 import { elmethisBlockRegistry } from "@elmethis/solid-json-render/blocks";
-import { mdiChevronRight, mdiPlus } from "@mdi/js";
+import {
+  mdiChevronRight,
+  mdiDownload,
+  mdiFileOutline,
+  mdiOpenInNew,
+  mdiPlus,
+} from "@mdi/js";
 import type { JSX } from "@solidjs/web";
 import {
   type Accessor,
@@ -16,10 +22,110 @@ import {
   Show,
   useContext,
 } from "solid-js";
+import { parseWebUrl } from "../../web-url";
 import styles from "./AnkiBlocks.module.css";
 
 function text(value: unknown) {
   return typeof value === "string" ? value : "";
+}
+
+// Registry overrides bypass the catalog's URL validation. Resolve relative
+// references before checking the scheme and rejecting embedded credentials.
+function mediaUrl(value: unknown) {
+  const src = text(value).trim();
+  if (!src) return;
+  const url = parseWebUrl(src, true, globalThis.document?.baseURI);
+  if (url && !url.username && !url.password) return url;
+}
+
+function FileBlock(ctx: ComponentContext) {
+  return (
+    <Show when={mediaUrl(ctx.props.src)} keyed>
+      {(url) => {
+        const local = url.origin === globalThis.location?.origin;
+        const name = () =>
+          text(ctx.props.name).trim() ||
+          url.pathname.split("/").filter(Boolean).at(-1) ||
+          "File";
+        return (
+          <a
+            class={styles.file}
+            href={url.href}
+            title={text(ctx.props.title) || name()}
+            download={local ? name() : undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <ElmMdiIcon path={mdiFileOutline} size="1.25rem" />
+            <span>{name()}</span>
+            <small>{text(ctx.props.filesize)}</small>
+            <ElmMdiIcon
+              path={local ? mdiDownload : mdiOpenInNew}
+              size="1.25rem"
+            />
+          </a>
+        );
+      }}
+    </Show>
+  );
+}
+
+function dimension(value: unknown) {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0)
+    return value;
+}
+
+function BlockImage(ctx: ComponentContext) {
+  let dialog!: HTMLDialogElement;
+  const caption = () => text(ctx.props.caption);
+  const label = () => text(ctx.props.alt).trim() || caption().trim() || "Image";
+  const attributes = () => ({
+    alt: typeof ctx.props.alt === "string" ? ctx.props.alt : label(),
+    width: dimension(ctx.props.width),
+    height: dimension(ctx.props.height),
+    referrerpolicy: "no-referrer" as const,
+  });
+  return (
+    <Show when={mediaUrl(ctx.props.src)} keyed>
+      {(url) => (
+        <>
+          <figure class={styles.figure}>
+            <button
+              type="button"
+              aria-label={`Zoom image: ${label()}`}
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                // A pointer click doesn't focus buttons in every browser.
+                // Give the dialog a consistent focus target to restore.
+                event.currentTarget.focus({ preventScroll: true });
+                dialog.showModal();
+              }}
+            >
+              <img {...attributes()} src={url.href} />
+            </button>
+            <Show when={caption()}>
+              {(value) => <figcaption>{value()}</figcaption>}
+            </Show>
+          </figure>
+          <dialog
+            ref={dialog}
+            class={styles.zoom}
+            aria-label={label()}
+            onClick={() => dialog.close()}
+          >
+            <img
+              {...attributes()}
+              loading="lazy"
+              src={url.href}
+              tabindex={-1}
+              autofocus
+            />
+            <button type="button">Close</button>
+          </dialog>
+        </>
+      )}
+    </Show>
+  );
 }
 
 function Toggle(ctx: ComponentContext) {
@@ -175,6 +281,8 @@ function ContentTab(ctx: ComponentContext) {
 
 const registry: ComponentRegistry = {
   ...elmethisBlockRegistry,
+  File: FileBlock,
+  BlockImage,
   Toggle,
   ContentTabs,
   ContentTabLabel,

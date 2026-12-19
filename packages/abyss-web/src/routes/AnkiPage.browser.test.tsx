@@ -83,7 +83,7 @@ test.each(["load", "rotation"])(
   },
 );
 
-test("the Elmethis image dialog blocks both reveal and grade shortcuts", async () => {
+test("the image dialog blocks both reveal and grade shortcuts", async () => {
   await page.viewport(600, 720);
   const example = blocks();
   example.front.elements.line = {
@@ -106,6 +106,8 @@ test("the Elmethis image dialog blocks both reveal and grade shortcuts", async (
   expect(view.queryByText("Answer text")).toBeNull();
   await userEvent.click(dialog.querySelector("img")!);
   await expect.poll(() => dialog.open).toBe(false);
+  expect(document.activeElement).toBe(view.button("Zoom image: Diagram"));
+  view.button("Show answer").focus();
   await userEvent.keyboard("{Enter}");
   expect(view.getByText("Answer text")).toBeTruthy();
 });
