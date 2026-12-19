@@ -39,9 +39,11 @@ async function clickThroughUpdate(
       true,
     );
   } finally {
+    // Playwright measures pointer offsets from the target, not the viewport.
+    const body = document.body.getBoundingClientRect();
     await userEvent.pointer({
       target: document.body,
-      coords,
+      coords: { x: coords.x - body.left, y: coords.y - body.top },
       keys: "[/MouseLeft]",
     });
   }
@@ -330,6 +332,36 @@ test("rotation and a refresh error do not push visible text behind the recorder"
   );
   await view.findByRole("alert");
   await expect.poll(() => view.clearance(text)).toBeGreaterThanOrEqual(0);
+});
+
+test("the empty result stays visible when the recorder expands and refresh returns no phrases", async () => {
+  await page.viewport(568, 320);
+  using microphone = vi
+    .spyOn(navigator.mediaDevices, "getUserMedia")
+    .mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+  using view = renderPractice(Response.json([]), Response.json([]));
+  const empty = await view.findByText("No English phrases yet.");
+  const before = view.dockTop();
+  expect(view.clearance(empty)).toBeGreaterThanOrEqual(0);
+  await userEvent.click(view.getByRole("button", { name: "Start recording" }));
+  await view.findByRole("alert");
+  expect(microphone).toHaveBeenCalledOnce();
+  await expect.poll(view.dockTop).toBeLessThan(before);
+  await expect.poll(() => view.clearance(empty)).toBeGreaterThanOrEqual(0);
+  await userEvent.click(
+    view.getByRole("button", { name: "Refresh English phrases" }),
+  );
+  await expect.poll(() => view.requests.length).toBe(2);
+  await expect
+    .poll(() =>
+      view
+        .getByRole("region", { name: "English phrases" })
+        .getAttribute("aria-busy"),
+    )
+    .toBe("false");
+  expect(
+    view.clearance(view.getByText("No English phrases yet.")),
+  ).toBeGreaterThanOrEqual(0);
 });
 
 test("an empty collection keeps Refresh above the expanded recorder after rotation", async () => {
@@ -796,25 +828,41 @@ test.each(["switch", "link"])(
   },
 );
 
-test("an audio error cannot move Next out from under a pressed pointer", async () => {
-  await page.viewport(360, 640);
-  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-  using view = renderPractice(
-    Response.json([
-      { ...first, tts: "https://example.test/audio.mp3" },
-      second,
-    ]),
-  );
-  const replay = await view.findByRole("button", { name: "Replay audio" });
-  await userEvent.click(replay);
-  expect(play).toHaveBeenCalledOnce();
-  const next = view.getByRole("button", { name: "Next phrase" });
-  await clickThroughUpdate(next, async () => {
-    view.container.querySelector("audio")!.dispatchEvent(new Event("error"));
-    await view.findByRole("alert");
-  });
-  await view.findByText(second.text);
-});
+test.each(["failure", "recovery"])(
+  "audio %s cannot move Next out from under a pressed pointer",
+  async (result) => {
+    await page.viewport(360, result === "failure" ? 640 : 480);
+    using play = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockResolvedValue();
+    using view = renderPractice(
+      Response.json([
+        { ...first, tts: "https://example.test/audio.mp3" },
+        second,
+      ]),
+    );
+    const replay = await view.findByRole("button", { name: "Replay audio" });
+    await userEvent.click(replay);
+    expect(play).toHaveBeenCalledOnce();
+    const next = view.getByRole("button", { name: "Next phrase" });
+    const audio = view.container.querySelector("audio")!;
+    if (result === "recovery") {
+      audio.dispatchEvent(new Event("error"));
+      await view.findByRole("alert");
+      expect(window.scrollY).toBeGreaterThan(0);
+      await userEvent.click(replay);
+      expect(play).toHaveBeenCalledTimes(2);
+    }
+    await clickThroughUpdate(next, async () => {
+      audio.dispatchEvent(
+        new Event(result === "failure" ? "error" : "playing"),
+      );
+      await new Promise(requestAnimationFrame);
+      if (result === "failure") expect(view.getByRole("alert")).toBeTruthy();
+    });
+    await view.findByText(second.text);
+  },
+);
 
 test("a delayed replay error does not interrupt later keyboard navigation", async () => {
   await page.viewport(568, 320);

@@ -7,7 +7,10 @@ import { VoiceRecorder } from "../components/voice-recorder/VoiceRecorder";
 import { hasKeyboardFocus } from "../focus";
 import styles from "./EnglishPhraseContainer.module.css";
 
-export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
+export function EnglishPhraseContainer(props: {
+  phrase?: EnglishPhraseProps;
+  emptyRef?: () => HTMLElement | undefined;
+}) {
   let reference: HTMLDivElement | undefined;
   let dock!: HTMLDivElement;
 
@@ -45,8 +48,9 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
     );
 
     // Use document coordinates to distinguish layout shifts from user scrolling.
-    const rect = reference?.isConnected
-      ? reference.getBoundingClientRect()
+    const content = reference ?? props.emptyRef?.();
+    const rect = content?.isConnected
+      ? content.getBoundingClientRect()
       : undefined;
     const before = previous;
     previous = rect && { edge, referenceY: rect.top + window.scrollY };

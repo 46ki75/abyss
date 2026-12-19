@@ -184,7 +184,7 @@ function Practice(props: { items: Phrase[] }) {
           </div>
         )}
       </Show>
-      <EnglishPhraseContainer phrase={phraseProps()} />
+      <EnglishPhraseContainer phrase={phraseProps()} emptyRef={() => empty} />
     </div>
   );
 }

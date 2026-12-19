@@ -12,6 +12,7 @@ import {
   Show,
 } from "solid-js";
 import { hasKeyboardFocus } from "../../focus";
+import { createPointerHold } from "../../pointer";
 import styles from "./EnglishPhrase.module.css";
 
 const replayKeys = ["ArrowUp", "w", "k"];
@@ -32,6 +33,7 @@ export interface EnglishPhraseProps {
 }
 
 export function EnglishPhrase(props: EnglishPhraseProps) {
+  const hold = createPointerHold();
   const [localAutoplay, setLocalAutoplay] = createSignal(false);
   const autoplay = createMemo(() => props.autoplayTts ?? localAutoplay());
   const source = createMemo(
@@ -180,6 +182,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       class={[styles.phrase, props.class]}
       style={props.style}
       aria-label="English phrase"
+      onPointerDown={hold.onPointerDown}
     >
       <Show when={props.phraseId || true} keyed>
         <Reference />
@@ -227,10 +230,14 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
         </Show>
       </div>
 
-      {/* Feedback below the controls cannot displace a pressed button. */}
+      {/* Adding feedback below the controls keeps their positions stable. */}
       <Show when={source()} keyed>
         {({ src }) => {
           const [failed, setFailed] = createSignal(false, { equals: false });
+          // Removing the alert can shorten the page and clamp scrollY mid-click.
+          const [showAlert] = createSignal<boolean>(
+            (visible) => failed() || (visible === true && hold.active()),
+          );
           let alert!: HTMLParagraphElement;
           createEffect(failed, (showError) => {
             const focused = document.activeElement;
@@ -274,7 +281,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
                 onError={() => setFailed(true)}
                 onPlaying={() => setFailed(false)}
               />
-              <Show when={failed()}>
+              <Show when={showAlert()}>
                 <p ref={alert} role="alert">
                   Could not play audio. Try replaying or refresh the phrases.
                 </p>
