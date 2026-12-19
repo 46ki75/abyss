@@ -87,6 +87,25 @@ function Practice(props: { items: Phrase[] }) {
   const index = () => positions().get(selectedId() ?? "") ?? 0;
 
   let position!: HTMLDivElement;
+  let reference: HTMLDivElement | undefined;
+  let empty: HTMLParagraphElement | undefined;
+
+  function handleFocusOut(event: FocusEvent) {
+    const previous = event.target;
+    if (event.relatedTarget || !(previous instanceof Element)) return;
+    // Navigation or a delayed refresh can remove a focused link or control.
+    // Wait for the new content and don't override an existing focus transfer.
+    queueMicrotask(() => {
+      if (previous.isConnected || document.activeElement !== document.body)
+        return;
+      const target = reference?.isConnected ? reference : empty;
+      if (!target?.isConnected) return;
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+    });
+  }
+
   createEffect(selectedId, (id) => {
     if (id) position.scrollIntoView({ block: "nearest" });
   });
@@ -101,6 +120,9 @@ function Practice(props: { items: Phrase[] }) {
     if (!phrase) return;
     return {
       phraseId: phrase.id,
+      referenceRef(element: HTMLDivElement) {
+        reference = element;
+      },
       text: phrase.text,
       spec: phrase.spec,
       tts: webUrl(phrase.tts ?? "", true),
@@ -109,10 +131,14 @@ function Practice(props: { items: Phrase[] }) {
   });
 
   return (
-    <>
+    <div onFocusOut={handleFocusOut}>
       <Show
         when={current()}
-        fallback={<p role="status">No English phrases yet.</p>}
+        fallback={
+          <p ref={empty} role="status">
+            No English phrases yet.
+          </p>
+        }
       >
         {(phrase) => (
           <div ref={position} class={styles.position}>
@@ -130,6 +156,6 @@ function Practice(props: { items: Phrase[] }) {
         )}
       </Show>
       <EnglishPhraseContainer phrase={phraseProps()} />
-    </>
+    </div>
   );
 }

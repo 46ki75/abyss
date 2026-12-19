@@ -37,8 +37,9 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     { equals: (a, b) => a?.id === b?.id && a?.src === b?.src },
   );
   let audio: HTMLAudioElement | undefined;
-  let manualReplay = false;
+  let requestedPlayback = false;
   let controls!: HTMLDivElement;
+  let replay!: HTMLButtonElement;
   let toggle!: HTMLInputElement;
   let reference!: HTMLDivElement;
 
@@ -47,13 +48,21 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     reference.focus({ preventScroll: true });
   }
 
+  function hasKeyboardFocus(focused: Element | null): focused is Element {
+    return (
+      focused !== null &&
+      focused !== document.body &&
+      focused.matches(":focus-visible")
+    );
+  }
+
   function keepKeyboardFocusVisible() {
     const focused = document.activeElement;
-    if (
-      !focused?.matches(":focus-visible") ||
-      (focused !== toggle && !controls.contains(focused))
-    )
+    if (!hasKeyboardFocus(focused)) return;
+    if (focused !== toggle && !controls.contains(focused)) {
+      if (focused.getBoundingClientRect().bottom <= 0) focusReference();
       return;
+    }
     focused.scrollIntoView({ block: "nearest" });
     // If both don't fit, keep the start of the phrase readable.
     if (reference.getBoundingClientRect().top < 0) {
@@ -90,6 +99,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
   }
 
   function playAudio() {
+    requestedPlayback = true;
     // A media element with a failed source won't retry on play() alone.
     if (audio?.error) audio.load();
     void audio?.play().catch(() => {
@@ -99,7 +109,6 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
 
   function replayAudio() {
     if (!audio) return;
-    manualReplay = true;
     audio.currentTime = 0;
     playAudio();
   }
@@ -108,7 +117,6 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
   createEffect(
     autoplay,
     (enabled) => {
-      manualReplay = false;
       if (enabled) playAudio();
       else audio?.pause();
     },
@@ -197,11 +205,18 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
           let alert!: HTMLParagraphElement;
           createEffect(failed, (showError) => {
             if (!showError) return;
-            if (!manualReplay) return keepKeyboardFocusVisible();
+            if (!requestedPlayback) return keepKeyboardFocusVisible();
             const focused = document.activeElement;
             const target =
               focused && controls.contains(focused) ? focused : alert;
             target.scrollIntoView({ block: "nearest" });
+            if (
+              hasKeyboardFocus(focused) &&
+              focused.getBoundingClientRect().bottom <= 0
+            ) {
+              replay.focus({ preventScroll: true });
+              replay.scrollIntoView({ block: "nearest" });
+            }
           });
           let clip: HTMLAudioElement | undefined;
           onCleanup(() => {
@@ -217,7 +232,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
               <audio
                 ref={(element) => {
                   clip = audio = element;
-                  manualReplay = false;
+                  requestedPlayback = false;
                 }}
                 src={src}
                 autoplay={autoplay()}
@@ -239,6 +254,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       <div ref={controls} class={styles.controls}>
         <Show when={source()}>
           <ElmButton
+            ref={replay}
             type="button"
             onClick={replayAudio}
             aria-keyshortcuts={replayKeys.join(" ")}

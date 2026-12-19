@@ -1,11 +1,13 @@
+import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { phrase, renderPage } from "../../tests/english-phrase";
+import { Header } from "../components/header/Header";
 
 const first = phrase("a", "First.");
 const second = phrase("b", "Second.");
 
-function renderPractice(...responses: Response[]) {
+function renderPractice(...responses: (Response | Promise<Response>)[]) {
   const view = renderPage(...responses);
   // Account for the header and navigation above the route in App.
   view.container.style.paddingTop = "10rem";
@@ -126,6 +128,120 @@ test("an autoplay failure keeps keyboard focus and the start of the new phrase v
   expect(view.clearance(document.activeElement!)).toBeGreaterThanOrEqual(0);
   expect(reference.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 });
+
+test("a global shortcut moves focus to the phrase if it scrolls the header out of view", async () => {
+  await page.viewport(568, 320);
+  const header = render(() => <Header />);
+  using view = renderPractice(Response.json([first, second]));
+  await view.findByText(first.text);
+  view.getByRole("button", { name: "Refresh English phrases" }).focus();
+  await userEvent.tab({ shift: true });
+  expect(document.activeElement).toBe(
+    header.getByRole("button", { name: /Switch to/ }),
+  );
+  await userEvent.keyboard("{ArrowRight}");
+  await view.findByText(second.text);
+  expect(document.activeElement).toBe(
+    view.getByRole("region", { name: "Reference text" }),
+  );
+});
+
+test("a delayed refresh cannot cover the focused Next button", async () => {
+  await page.viewport(360, 480);
+  const pending = Promise.withResolvers<Response>();
+  using view = renderPractice(Response.json([first, second]), pending.promise);
+  const next = await view.findByRole("button", { name: "Next phrase" });
+  await userEvent.click(
+    view.getByRole("button", { name: "Refresh English phrases" }),
+  );
+  view.getByRole("switch").focus();
+  await userEvent.tab();
+  pending.resolve(Response.json([phrase("a", "Three.\nFour.\nFive."), second]));
+  await view.findByText(/Three/);
+  await expect.poll(() => view.clearance(next)).toBeGreaterThanOrEqual(0);
+  expect(document.activeElement).toBe(next);
+});
+
+test.each(["link", "empty"])(
+  "focus survives a pending refresh that removes the current control (%s)",
+  async (change) => {
+    const linked = phrase("a", "Inline link");
+    linked.spec.elements.word = {
+      type: "LinkText",
+      props: { text: linked.text, href: "/hello" },
+    };
+    const pending = Promise.withResolvers<Response>();
+    using view = renderPractice(
+      Response.json([linked, second]),
+      pending.promise,
+    );
+    const link = await view.findByRole("link", { name: linked.text });
+    await userEvent.click(
+      view.getByRole("button", { name: "Refresh English phrases" }),
+    );
+    link.focus();
+    if (change === "empty") await userEvent.tab();
+    const empty = change === "empty";
+    pending.resolve(Response.json(empty ? [] : [first, second]));
+    await view.findByText(empty ? "No English phrases yet." : first.text);
+    const target = empty
+      ? view.getByRole("status")
+      : view.getByRole("region", { name: "Reference text" });
+    expect(document.activeElement).toBe(target);
+  },
+);
+
+test("advancing from a focused replay button to a silent phrase preserves keyboard focus", async () => {
+  using view = renderPractice(
+    Response.json([
+      { ...first, tts: "https://example.test/audio.mp3" },
+      second,
+    ]),
+  );
+  (await view.findByRole("switch")).focus();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(
+    view.getByRole("button", { name: "Replay audio" }),
+  );
+  await userEvent.keyboard("{ArrowRight}");
+  await view.findByText(second.text);
+  expect([
+    view.getByRole("button", { name: "Next phrase" }),
+    view.getByRole("region", { name: "Reference text" }),
+  ]).toContain(document.activeElement);
+});
+
+test.each(["switch", "link"])(
+  "failed playback from a focused %s keeps the error and keyboard focus visible",
+  async (target) => {
+    await page.viewport(360, 640);
+    using view = renderPractice(
+      Response.json([
+        {
+          ...phrase("a", "Long text. ".repeat(170)),
+          tts: new URL("/invalid-audio", location.href).href,
+        },
+      ]),
+    );
+    (await view.findByRole("link", { name: "Open in Notion" })).focus();
+    if (target === "switch") await userEvent.tab();
+    await userEvent.keyboard(target === "switch" ? "[Space]" : "w");
+    const alert = await view.findByRole("alert");
+    expect(view.clearance(alert)).toBeGreaterThanOrEqual(0);
+    expect(alert.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    const focused = document.activeElement!;
+    expect(focused).not.toBe(document.body);
+    expect(focused.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    expect(view.clearance(focused)).toBeGreaterThanOrEqual(0);
+    if (target === "switch") {
+      expect(focused).toBe(view.getByRole("switch"));
+      await userEvent.keyboard("[Space]");
+      expect(view.getByRole<HTMLInputElement>("switch").checked).toBe(false);
+    } else {
+      expect(focused).toBe(view.getByRole("button", { name: "Replay audio" }));
+    }
+  },
+);
 
 test("a focused practice button stays visible after rotation", async () => {
   await page.viewport(320, 568);

@@ -6,9 +6,7 @@ import {
 import { VoiceRecorder } from "../components/voice-recorder/VoiceRecorder";
 import styles from "./EnglishPhraseContainer.module.css";
 
-export function EnglishPhraseContainer(props: {
-  phrase?: Omit<EnglishPhraseProps, "referenceRef">;
-}) {
+export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
   let reference: HTMLDivElement | undefined;
   let dock!: HTMLDivElement;
 
@@ -31,9 +29,10 @@ export function EnglishPhraseContainer(props: {
       if (!before) return;
       const focused = document.activeElement;
       if (
-        edge < before.edge &&
         focused?.matches(":focus-visible") &&
-        !dock.contains(focused)
+        !dock.contains(focused) &&
+        focused !== reference &&
+        focused.getBoundingClientRect().bottom > edge
       ) {
         focused.scrollIntoView({ block: "nearest" });
         return;
@@ -77,6 +76,7 @@ export function EnglishPhraseContainer(props: {
               {...phrase()}
               referenceRef={(element) => {
                 reference = element;
+                phrase().referenceRef?.(element);
               }}
             />
           );
