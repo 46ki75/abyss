@@ -1,6 +1,7 @@
 use std::{io, time::Duration};
 
 use abyss_http_api_rust::{
+    anki::NotionAnkiRepository,
     bookmark::{Bookmark, BookmarkRepository},
     english_phrase::{EnglishPhrase, EnglishPhraseRepository},
 };
@@ -13,6 +14,10 @@ use hyper_util::{client::legacy::Client, rt::TokioExecutor};
 use tokio::{net::TcpListener, time::timeout};
 
 pub type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+pub fn offline_anki() -> NotionAnkiRepository {
+    NotionAnkiRepository::new(None, None).expect("create unconfigured repository")
+}
 
 pub struct StubBookmarkRepository(pub Option<Vec<Bookmark>>);
 

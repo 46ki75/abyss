@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
-use nia::{RichText, convert_rich_texts, elmethis::Component};
+use nia::{RichText, elmethis::Component};
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::json_render::{Element, text_block};
 use schema::PhraseElement;
 
 /// Flat JSON Render spec for the Elmethis block catalog.
@@ -15,76 +16,32 @@ pub(super) struct PhraseSpec {
     elements: BTreeMap<String, Element>,
 }
 
-#[derive(Serialize)]
-struct Element {
-    #[serde(flatten)]
-    component: Component,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    children: Option<Vec<String>>,
-}
-
-impl Element {
-    fn paragraph(children: Vec<String>) -> Self {
-        Self {
-            component: Component::Paragraph(Default::default()),
-            children: Some(children),
-        }
-    }
-}
-
 impl PhraseSpec {
     pub(super) fn new(page: &str, property: &str, fragments: &[RichText]) -> Self {
         let mut spec = Self {
             root: "root",
             elements: BTreeMap::new(),
         };
-        let mut blocks = Vec::new();
-        let mut inline = Vec::new();
-        for (index, component) in convert_rich_texts(fragments).into_iter().enumerate() {
-            let key = format!("{page}::{property}/{index}");
-            // Katex renders a <div> that closes a <p>. Only blocks belong directly
-            // in a Row: its flex gap would otherwise separate runs inside a word.
-            if matches!(component, Component::Katex(_)) {
-                spec.flush_paragraph(&mut blocks, &mut inline);
-                blocks.push(key.clone());
-            } else {
-                inline.push(key.clone());
-            }
-            spec.elements.insert(
-                key,
-                Element {
-                    component,
-                    children: None,
-                },
-            );
-        }
-        let body = if blocks.is_empty() {
-            Element::paragraph(inline)
-        } else {
-            spec.flush_paragraph(&mut blocks, &mut inline);
-            Element {
-                component: Component::Row(Default::default()),
-                children: Some(blocks),
-            }
-        };
+        let body = text_block(
+            Component::Paragraph(Default::default()),
+            fragments,
+            |index, element| {
+                let suffix = if element.children.is_some() {
+                    "/paragraph"
+                } else {
+                    ""
+                };
+                let key = format!("{page}::{property}/{index}{suffix}");
+                spec.elements.insert(key.clone(), element);
+                key
+            },
+        );
         spec.elements.insert(page.into(), body);
         spec.elements.insert(
             spec.root.into(),
-            Element {
-                component: Component::Column(Default::default()),
-                children: Some(vec![page.into()]),
-            },
+            Element::parent(Component::Column(Default::default()), vec![page.into()]),
         );
         spec
-    }
-
-    fn flush_paragraph(&mut self, blocks: &mut Vec<String>, inline: &mut Vec<String>) {
-        if let Some(first) = inline.first() {
-            let key = format!("{first}/paragraph");
-            self.elements
-                .insert(key.clone(), Element::paragraph(std::mem::take(inline)));
-            blocks.push(key);
-        }
     }
 }
 

@@ -1,0 +1,519 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
+use axum::{
+    Json, Router,
+    extract::Query,
+    http::{HeaderMap, StatusCode, header},
+    routing::{get, post},
+};
+use reqwest::Client;
+use tokio::net::TcpListener;
+
+use super::*;
+use crate::notion::stub::{ID, QUERY, with_source};
+
+const CARD: &str = "00000000-0000-0000-0000-000000000002";
+const PAGE_PATH: &str = "/v1/pages/00000000-0000-0000-0000-000000000002";
+const NESTED: &str = "00000000-0000-0000-0000-000000000003";
+
+fn page() -> Value {
+    json!({
+        "object":"page", "id":CARD, "url":format!("https://www.notion.so/{CARD}"), "in_trash":false,
+        "created_time":"2026-01-02T03:04:05.000Z", "last_edited_time":"2026-02-01T00:00:00.000Z",
+        "parent":{"type":"data_source_id", "data_source_id":ID.replace('-', "")},
+        "properties":{
+            "title":{"type":"title", "title":[{"plain_text":"  One "},{"plain_text":"card "}]},
+            "description":{"type":"rich_text", "rich_text":[{"plain_text":"  "}]},
+            "easeFactor":{"type":"number", "number":2.5},
+            "repetitionCount":{"type":"number", "number":1},
+            "nextReviewAt":{"type":"date", "date":{"start":"2000-01-01"}},
+            "tags":{"type":"multi_select", "multi_select":[{"id":"test", "name":"Example", "color":"gray"}]},
+            "isReviewRequired":{"type":"checkbox", "checkbox":true}
+        }
+    })
+}
+
+struct TestApi {
+    url: String,
+    client: Client,
+}
+
+impl TestApi {
+    async fn request(
+        &self,
+        method: Method,
+        suffix: &str,
+        body: Value,
+        status: u16,
+    ) -> Result<Value, NotionError> {
+        let url = format!("{}{suffix}", self.url);
+        let mut request = self.client.request(method, url);
+        if !body.is_null() {
+            request = request.json(&body);
+        }
+        let response = request.send().await?;
+        assert_eq!(response.status(), status, "{suffix}");
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        Ok(response.json().await?)
+    }
+}
+
+// Exercise real extractors, serialization, repository requests and responses on loopback.
+async fn with_api(
+    stub: Router,
+    run: impl AsyncFnOnce(TestApi) -> Result<(), NotionError>,
+) -> Result<(), NotionError> {
+    with_source(stub, Some(ID), async |source| {
+        let (router, _) = crate::anki::router(NotionAnkiRepository(source)).split_for_parts();
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind API");
+        let api = TestApi {
+            url: format!(
+                "http://{}/anki",
+                listener.local_addr().expect("API address")
+            ),
+            client: Client::new(),
+        };
+        tokio::select! {
+            result = axum::serve(listener, router) => panic!("API stopped early: {result:?}"),
+            result = run(api) => result,
+        }
+    })
+    .await
+}
+
+#[tokio::test]
+async fn paginates_in_due_order_and_returns_normalized_metadata() -> Result<(), NotionError> {
+    let stub = Router::new()
+        .route(
+            QUERY,
+            post(|headers: HeaderMap, Json(body): Json<Value>| async move {
+                assert_eq!(headers[header::AUTHORIZATION], "Bearer test-token");
+                assert_eq!(headers["notion-version"], "2026-03-11");
+                assert_eq!(
+                    body["sorts"],
+                    json!([{"property":"nextReviewAt", "direction":"ascending"}])
+                );
+                if body.get("start_cursor").is_some() {
+                    assert_eq!(body["start_cursor"], "next/+==");
+                    assert_eq!(body["page_size"], 2);
+                    Json(json!({"results":[], "has_more":false}))
+                } else {
+                    assert_eq!(body["page_size"], 100);
+                    Json(json!({"results":[page()], "has_more":true, "next_cursor":"next/+=="}))
+                }
+            }),
+        )
+        .route(
+            PAGE_PATH,
+            get(async || {
+                let mut row = page();
+                row["properties"]["nextReviewAt"]["date"]["start"] =
+                    json!("2999-01-02T05:00:00+05:00");
+                Json(row)
+            }),
+        );
+    with_api(stub, async |api| {
+        let first = api.request(Method::GET, "", Value::Null, 200).await?;
+        assert_eq!(first["next_cursor"], "next/+==");
+        assert_eq!(first["items"], json!([{
+            "page_id":CARD, "title":"One card", "description":null, "url":format!("https://www.notion.so/{CARD}"),
+            "tags":[{"id":"test", "name":"Example", "color":"#59b57c"}],
+            "ease_factor":2.5, "repetition_count":1, "next_review_at":"2000-01-01T00:00:00.000Z",
+            "is_due":true, "is_review_required":true, "in_trash":false,
+            "created_at":"2026-01-02T03:04:05.000Z", "updated_at":"2026-02-01T00:00:00.000Z"
+        }]));
+        let last = api.request(Method::GET, "?page_size=2&next_cursor=next%2F%2B%3D%3D", Value::Null, 200).await?;
+        assert_eq!(last, json!({"items":[], "next_cursor":null}));
+        let card = api.request(Method::GET, &format!("/{CARD}"), Value::Null, 200).await?;
+        assert_eq!(card["is_due"], false);
+        assert_eq!(card["next_review_at"], "2999-01-02T00:00:00.000Z");
+        Ok(())
+    }).await
+}
+
+#[tokio::test]
+async fn creates_a_due_card_with_the_original_template() -> Result<(), NotionError> {
+    let stub = Router::new().route(
+        "/v1/pages",
+        post(|Json(body): Json<Value>| async move {
+            assert_eq!(
+                body["parent"],
+                json!({"type":"data_source_id", "data_source_id":ID})
+            );
+            let props = &body["properties"];
+            assert_eq!(props["title"]["title"][0]["text"]["content"], "No Title");
+            assert_eq!(props["easeFactor"]["number"], 2.5);
+            assert_eq!(props["repetitionCount"]["number"], 0);
+            assert_eq!(body["children"].as_array().expect("array").len(), 6);
+            for (i, marker) in ["front", "back", "explanation"].iter().enumerate() {
+                assert_eq!(
+                    body["children"][2 * i]["heading_1"]["rich_text"][0]["text"]["content"],
+                    *marker
+                );
+                assert_eq!(
+                    body["children"][2 * i + 1]["paragraph"]["rich_text"],
+                    json!([])
+                );
+            }
+            let mut saved = page();
+            saved["properties"]["nextReviewAt"]["date"] = props["nextReviewAt"]["date"].clone();
+            saved["properties"]["repetitionCount"]["number"] = json!(0);
+            Json(saved)
+        }),
+    );
+    with_api(stub, async |api| {
+        let start = crate::anki::use_case::now().timestamp_millis();
+        let created = api.request(Method::POST, "", json!({}), 201).await?;
+        let due = due_at(created["next_review_at"].as_str().expect("timestamp"))?;
+        assert!(due.timestamp_millis() >= start);
+        assert_eq!(created["is_due"], true);
+        assert_eq!(created["repetition_count"], 0);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn grades_from_the_stored_state_and_returns_only_the_confirmed_write()
+-> Result<(), NotionError> {
+    let stub = Router::new().route(PAGE_PATH, get(async || Json(page())).patch(|Json(body): Json<Value>| async move {
+        let due = &body["properties"]["nextReviewAt"]["date"]["start"];
+        assert_eq!(body, json!({"properties":{
+            "easeFactor":{"number":2.5}, "repetitionCount":{"number":2}, "nextReviewAt":{"date":{"start":due}}
+        }}));
+        let mut saved = page();
+        saved["properties"]["nextReviewAt"]["date"]["start"] = due.clone();
+        saved["properties"]["repetitionCount"]["number"] = json!(2);
+        saved["last_edited_time"] = json!("2026-03-02T12:00:00Z");
+        Json(saved)
+    }));
+    with_api(stub, async |api| {
+        let before = crate::anki::use_case::now().timestamp_millis();
+        let result = api
+            .request(
+                Method::POST,
+                &format!("/{CARD}/reviews"),
+                json!({"rating":4}),
+                200,
+            )
+            .await?;
+        let after = crate::anki::use_case::now().timestamp_millis();
+        let due = due_at(result["next_review_at"].as_str().expect("valid date"))?;
+        // 2.5² × 1.5 days = 225 hours.
+        assert!((before..=after).contains(&(due.timestamp_millis() - 225 * 3_600_000)));
+        assert_eq!(result["repetition_count"], 2);
+        assert_eq!(result["is_due"], false);
+        assert_eq!(result["is_review_required"], true);
+        assert_eq!(result["updated_at"], "2026-03-02T12:00:00Z");
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn only_changes_the_requested_flags_including_false() -> Result<(), NotionError> {
+    let stub = Router::new().route(
+        PAGE_PATH,
+        get(async || Json(page())).patch(|Json(body): Json<Value>| async move {
+            let mut saved = page();
+            if body.get("in_trash").is_some() {
+                assert_eq!(body, json!({"in_trash":true}));
+                saved["in_trash"] = json!(true);
+            } else {
+                assert_eq!(
+                    body,
+                    json!({"properties":{"isReviewRequired":{"checkbox":false}}})
+                );
+                saved["properties"]["isReviewRequired"]["checkbox"] = json!(false);
+            }
+            Json(saved)
+        }),
+    );
+    with_api(stub, async |api| {
+        let path = format!("/{CARD}");
+        let updated = api
+            .request(
+                Method::PATCH,
+                &path,
+                json!({"is_review_required":false}),
+                200,
+            )
+            .await?;
+        assert_eq!(updated["is_review_required"], false);
+        let archived = api
+            .request(Method::PATCH, &path, json!({"in_trash":true}), 200)
+            .await?;
+        assert_eq!(archived["in_trash"], true);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn archived_cards_can_be_restored_but_not_graded() -> Result<(), NotionError> {
+    let stub = Router::new().route(
+        PAGE_PATH,
+        get(async || {
+            let mut saved = page();
+            saved["in_trash"] = json!(true);
+            Json(saved)
+        })
+        .patch(|Json(body): Json<Value>| async move {
+            assert_eq!(body, json!({"in_trash":false}));
+            Json(page())
+        }),
+    );
+    with_api(stub, async |api| {
+        api.request(
+            Method::POST,
+            &format!("/{CARD}/reviews"),
+            json!({"rating":3}),
+            404,
+        )
+        .await?;
+        let result = api
+            .request(
+                Method::PATCH,
+                &format!("/{CARD}"),
+                json!({"in_trash":false}),
+                200,
+            )
+            .await?;
+        assert_eq!(result["in_trash"], false);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn reads_paginated_blocks_and_nested_children_after_checking_the_parent()
+-> Result<(), NotionError> {
+    let stub = Router::new().route(PAGE_PATH, get(async || Json(page())))
+        .route(&format!("/v1/blocks/{CARD}/children"), get(|Query(query): Query<std::collections::HashMap<String, String>>| async move {
+            if let Some(cursor) = query.get("start_cursor") {
+                assert_eq!(cursor, "cursor/+?");
+                Json(json!({"results":[{"object":"block","id":NESTED,"type":"toggle","has_children":true,"toggle":{"rich_text":[]}}], "has_more":false}))
+            } else {
+                Json(json!({"results":[{"object":"block", "id":"heading", "type":"heading_1", "has_children":false,
+                    "heading_1":{"rich_text":[{"type":"text", "text":{"content":"Back"}, "plain_text":"Back"}]}}], "has_more":true, "next_cursor":"cursor/+?"}))
+            }
+        }))
+        .route(&format!("/v1/blocks/{NESTED}/children"), get(async || Json(json!({
+            "results":[{"object":"block", "id":"math", "type":"equation", "has_children":false, "equation":{"expression":"2+2=4"}}], "has_more":false
+        }))));
+    with_api(stub, async |api| {
+        let result = api
+            .request(Method::GET, &format!("/{CARD}/blocks"), Value::Null, 200)
+            .await?;
+        let back = &result["back"]["elements"];
+        assert_eq!(back["root"]["children"], json!([NESTED]));
+        assert_eq!(back[NESTED]["children"], json!(["math"]));
+        assert_eq!(back["math"]["props"]["expression"], "2+2=4");
+        assert_eq!(result["front"]["elements"]["root"]["children"], json!([]));
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn keeps_child_pages_and_databases_as_links_without_reading_their_contents()
+-> Result<(), NotionError> {
+    let stub = Router::new().route(PAGE_PATH, get(async || Json(page())))
+        .route(&format!("/v1/blocks/{CARD}/children"), get(async || Json(json!({
+            "results":[
+                {"object":"block", "id":NESTED, "has_children":true, "type":"child_page", "child_page":{"title":"Answers"}},
+                {"object":"block", "id":ID, "has_children":true, "type":"child_database", "child_database":{"title":"Notes"}}
+            ], "has_more":false
+        }))));
+    // No nested routes: following a child link would fail the request.
+    with_api(stub, async |api| {
+        let blocks = api
+            .request(Method::GET, &format!("/{CARD}/blocks"), Value::Null, 200)
+            .await?;
+        let elements = &blocks["front"]["elements"];
+        for (id, title) in [(NESTED, "Answers"), (ID, "Notes")] {
+            assert_eq!(
+                elements[id],
+                json!({"type":"Bookmark", "props":{
+                    "url": format!("https://www.notion.so/{}", id.replace('-', "")), "title":title
+                }})
+            );
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn rejects_bad_input_and_client_computed_schedules_before_contacting_notion()
+-> Result<(), NotionError> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let stub = Router::new().fallback(async move || {
+        count.fetch_add(1, Ordering::Relaxed);
+        StatusCode::BAD_REQUEST
+    });
+    with_api(stub, async |api| {
+        let card = format!("/{CARD}");
+        let review = format!("/{CARD}/reviews");
+        for suffix in [
+            "?page_size=0",
+            "?page_size=101",
+            "?page_size=no",
+            "?next_cursor=",
+            "/invalid/blocks",
+        ] {
+            api.request(Method::GET, suffix, Value::Null, 400).await?;
+        }
+        for input in [
+            json!({}),
+            json!({"rating":-1}),
+            json!({"rating":6}),
+            json!({"rating":2.5}),
+            json!({"rating":"4"}),
+            json!([4]),
+            json!({"rating":1,"ease_factor":3}),
+        ] {
+            api.request(Method::POST, &review, input, 400).await?;
+        }
+        for field in ["ease_factor", "repetition_count", "next_review_at"] {
+            api.request(
+                Method::PATCH,
+                &card,
+                json!({"in_trash":true,(field):0}),
+                400,
+            )
+            .await?;
+            api.request(Method::POST, "", json!({(field):0}), 400)
+                .await?;
+        }
+        api.request(Method::PATCH, &card, json!({}), 400).await?;
+        api.request(Method::PATCH, &card, json!({"in_trash":null}), 400)
+            .await?;
+        api.request(Method::PATCH, &card, json!([true, true]), 400)
+            .await?;
+        api.request(Method::POST, "", json!(["New"]), 400).await?;
+        api.request(Method::POST, "", json!({"title":"a".repeat(2001)}), 400)
+            .await?;
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn foreign_and_missing_pages_never_trigger_block_reads_or_writes() -> Result<(), NotionError>
+{
+    for missing in [false, true] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let stub = Router::new().fallback(move |method: Method, uri: axum::http::Uri| {
+            if method != Method::GET || uri.path() != PAGE_PATH {
+                count.fetch_add(1, Ordering::Relaxed);
+            }
+            async move {
+                let mut foreign = page();
+                foreign["parent"]["data_source_id"] = json!(NESTED);
+                foreign["properties"] = json!({"other":"private-data"});
+                (
+                    if missing {
+                        StatusCode::NOT_FOUND
+                    } else {
+                        StatusCode::OK
+                    },
+                    Json(foreign),
+                )
+            }
+        });
+        with_api(stub, async |api| {
+            for (method, suffix, body) in [
+                (Method::GET, "", Value::Null),
+                (Method::GET, "/blocks", Value::Null),
+                (Method::POST, "/reviews", json!({"rating":5})),
+                (Method::PATCH, "", json!({"in_trash":true})),
+            ] {
+                let error = api
+                    .request(method, &format!("/{CARD}{suffix}"), body, 404)
+                    .await?;
+                assert_eq!(error, json!({"error":"Card not found"}));
+            }
+            assert_eq!(calls.load(Ordering::Relaxed), 0);
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn rejects_malformed_schedules_and_mismatched_page_ids_before_grading()
+-> Result<(), NotionError> {
+    let mut wrong_id = page();
+    wrong_id["id"] = json!(NESTED);
+    let mut invalid_date = page();
+    invalid_date["properties"]["nextReviewAt"]["date"]["start"] = json!("not a date");
+    let mut missing_number = page();
+    missing_number["properties"]["repetitionCount"]["number"] = Value::Null;
+    for row in [wrong_id, invalid_date, missing_number] {
+        let writes = Arc::new(AtomicUsize::new(0));
+        let count = writes.clone();
+        let stub = Router::new().route(
+            PAGE_PATH,
+            get(async move || Json(row)).patch(async move || {
+                count.fetch_add(1, Ordering::Relaxed);
+                Json(page())
+            }),
+        );
+        with_api(stub, async |api| {
+            api.request(
+                Method::POST,
+                &format!("/{CARD}/reviews"),
+                json!({"rating":1}),
+                500,
+            )
+            .await?;
+            assert_eq!(writes.load(Ordering::Relaxed), 0);
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn failed_writes_are_not_replayed_or_reported_as_success() -> Result<(), NotionError> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let stub = Router::new().route(
+        PAGE_PATH,
+        get(async || Json(page())).patch(async move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, "0")],
+                "private error",
+            )
+        }),
+    );
+    with_api(stub, async |api| {
+        let error = api
+            .request(
+                Method::POST,
+                &format!("/{CARD}/reviews"),
+                json!({"rating":0}),
+                500,
+            )
+            .await?;
+        assert_eq!(error, json!({"error":"Internal Server Error"}));
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        Ok(())
+    })
+    .await
+}

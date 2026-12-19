@@ -3,8 +3,8 @@
 use std::io::{self, IsTerminal};
 
 use abyss_http_api_rust::{
-    app, bookmark::NotionBookmarkRepository, english_phrase::NotionEnglishPhraseRepository,
-    health::DefaultHealthRepository, logging,
+    anki::NotionAnkiRepository, app, bookmark::NotionBookmarkRepository,
+    english_phrase::NotionEnglishPhraseRepository, health::DefaultHealthRepository, logging,
 };
 use tokio::net::TcpListener;
 
@@ -19,6 +19,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(("127.0.0.1", port.parse::<u16>()?)).await?;
     let bookmarks = NotionBookmarkRepository::from_env()?;
     let phrases = NotionEnglishPhraseRepository::from_env()?;
-    axum::serve(listener, app(DefaultHealthRepository, bookmarks, phrases)).await?;
+    let anki = NotionAnkiRepository::from_env()?;
+    axum::serve(
+        listener,
+        app(DefaultHealthRepository, bookmarks, phrases, anki),
+    )
+    .await?;
     Ok(())
 }

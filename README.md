@@ -2,11 +2,11 @@
 
 One [Vercel Services](https://vercel.com/docs/services) project with a static Solid 2 frontend and two HTTP APIs.
 
-| Path                                                                                     | Workspace                      | Stack                           |
-| ---------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------- |
-| `/`, `/english-phrase`, `/docs`, `/openapi.json`                                         | `packages/abyss-web`           | Solid 2, Elmethis, Vite, Scalar |
-| `/api/node/health`, `/api/node/readyz`                                                   | `packages/abyss-http-api-node` | Node.js, Nitro 3                |
-| `/api/rust/health`, `/api/rust/readyz`, `/api/rust/bookmark`, `/api/rust/english-phrase` | `crates/abyss-http-api-rust`   | Rust, Axum                      |
+| Path                                                                                                       | Workspace                      | Stack                           |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------- |
+| `/`, `/english-phrase`, `/docs`, `/openapi.json`                                                           | `packages/abyss-web`           | Solid 2, Elmethis, Vite, Scalar |
+| `/api/node/health`, `/api/node/readyz`                                                                     | `packages/abyss-http-api-node` | Node.js, Nitro 3                |
+| `/api/rust/health`, `/api/rust/readyz`, `/api/rust/bookmark`, `/api/rust/english-phrase`, `/api/rust/anki` | `crates/abyss-http-api-rust`   | Rust, Axum                      |
 
 ## Local development
 
@@ -30,7 +30,7 @@ For Vercel, use the repository root as the project root. Only `packages/abyss-we
 
 ## Notion collections
 
-The Rust API reads bookmarks and English phrases from separate Notion data sources. Set `NOTION_TOKEN` to a read-only connection token with access to the databases you want to use. Each endpoint also needs its own [data source](https://developers.notion.com/reference/query-a-data-source) ID, not the database ID. In Notion, open the database settings, select **Manage data sources**, then choose **Copy data source ID** from the source’s menu.
+The Rust API uses separate Notion data sources. Set `NOTION_TOKEN` to a read-only connection token for bookmarks and English phrases. [Anki](#anki) uses its own writable connection. Each collection needs its own [data source](https://developers.notion.com/reference/query-a-data-source) ID, not the database ID. In Notion, open the database settings, select **Manage data sources**, then choose **Copy data source ID** from the source’s menu.
 
 For local access, put the settings in the ignored root `.env.local` (or use `vercel env pull` from a linked checkout) and restart `mise run dev`. If the token or a source ID is missing or blank, the affected endpoint returns HTTP 500 without contacting Notion. Other routes and hermetic tests still work. Keep production data out of Preview and local development.
 
@@ -51,6 +51,27 @@ Set `NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID`. After hydration, TanStack Query fetc
 - `Title` (title) supplies `description`.
 - `Text` (rich text) supplies both `text`, joined without trimming, and `spec`, a flat [JSON Render spec](https://github.com/46ki75/elmethis/tree/main/packages/json-render#document-blocks) for the Elmethis block catalog. Follow `children` from `spec.elements[spec.root]` for display order. Phrases use a `Paragraph` unless they contain display math. In that case, a `Row` contains `Katex` elements and a `Paragraph` for each group of consecutive inline runs. [Nia](https://docs.rs/nia/0.4.0/nia/fn.convert_rich_texts.html) preserves HTTP(S) links and relative references. Other destinations, including `mailto:` and `tel:`, render as plain text.
 - `TTS` (optional URL or files) supplies `tts`: the URL, the first hosted or external file URL, or `null` when absent or empty.
+
+### Anki
+
+The Rust API manages one shared Notion collection. Set `NOTION_ANKI_DATA_SOURCE_ID` and a dedicated `NOTION_ANKI_TOKEN` with read, insert, and update content permissions **only for the Anki database**. The API never falls back to `NOTION_TOKEN`.
+
+Keep [Vercel Authentication for All Deployments](https://vercel.com/docs/deployment-protection#all-deployments) enabled. There is no second login or per-user authorization: anyone who can access the deployment, including through a protection bypass, can modify cards. Use a separate test database and token for Preview and loopback development.
+
+Use these exact Notion property names: `title` (title), `description` (rich text), `tags` (multi-select), `isReviewRequired` (checkbox), `easeFactor` and `repetitionCount` (numbers), and `nextReviewAt` (date). The two numbers and date must be populated. Dates without a time are due at midnight UTC. The manual review flag does not change the schedule.
+
+| Method | Path under `/api/rust/anki` | Behavior                                                                                                                                                                         |
+| ------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | Collection root             | Returns `{ items, next_cursor }` sorted by `nextReviewAt` ascending, including future cards. Pass `page_size` (1–100, default 100) and `next_cursor` until the cursor is `null`. |
+| GET    | `/{page_id}`                | Returns card metadata including the server-calculated `is_due`.                                                                                                                  |
+| GET    | `/{page_id}/blocks`         | Returns independent `front`, `back`, and `explanation` JSON Render specs for the Elmethis block catalog.                                                                         |
+| POST   | Collection root             | Send `{}` or `{ "title": "Example" }` to create an immediately due card with ease 2.5, zero repetitions, and three blank sections.                                               |
+| PATCH  | `/{page_id}`                | Set `is_review_required`, `in_trash`, or both. Use `false` to clear a flag or restore a card.                                                                                    |
+| POST   | `/{page_id}/reviews`        | Send `{ "rating": 4 }`. The server reads the stored schedule, computes and saves the new one, and returns the saved metadata.                                                    |
+
+Edit content in Notion. Top-level Heading 1 blocks named `front`, `back`, and `explanation` switch sections, ignoring case and surrounding whitespace. Content before the first marker belongs to the front. Nested headings do not switch sections. Fetch the blocks again to refresh expiring file URLs.
+
+Ratings 0–2 reset the repetition count and schedule a review in 12 hours. Ratings 3–5 advance the count and use the updated ease factor, with a maximum interval of 91.25 days. Submit one review at a time. Creation and grading are not idempotent: if a response is lost, check Notion or reload the card before submitting again.
 
 ## Contributing
 

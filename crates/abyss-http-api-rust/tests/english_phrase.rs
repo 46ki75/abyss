@@ -14,6 +14,7 @@ fn router(phrases: Option<Vec<EnglishPhrase>>) -> axum::Router {
         DefaultHealthRepository,
         StubBookmarkRepository(None),
         StubEnglishPhraseRepository(phrases),
+        common::offline_anki(),
     )
 }
 
