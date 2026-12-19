@@ -161,13 +161,16 @@
   align-items: center;
   box-sizing: border-box;
   min-height: 2rem;
-  padding-inline: 2rem;
+  /* In narrow blocks leave at least 60% for the summary, even at 200% text. */
+  padding-inline: min(2rem, 20%);
 
   &::after {
     content: "";
     flex: 1;
     height: 1px;
-    margin-inline: 1.5rem;
+    /* Trim the divider without reserving space needed by the label. */
+    clip-path: inset(0 1.5rem);
+    pointer-events: none;
     background: var(--elmethis-color-divider);
   }
 
@@ -178,7 +181,7 @@
     align-items: center;
     justify-content: space-between;
     border-radius: 0.25rem;
-    padding-inline: 0.5rem;
+    padding-inline: min(0.5rem, 4%);
     color: var(--elmethis-color-neutral-strong);
 
     &:hover {
@@ -186,6 +189,8 @@
     }
 
     svg {
+      max-width: 14%;
+      height: auto;
       transition: transform 200ms;
     }
 
@@ -209,8 +214,10 @@
 
 .content {
   border-inline-start: 1px solid var(--elmethis-color-divider);
-  margin: 0.5rem 0 0 1rem;
-  padding-inline-start: 1.5rem;
+  /* Stop indenting at 15rem so deep disclosures retain usable content. */
+  margin-block-start: 0.5rem;
+  margin-inline-start: clamp(0px, 100% - 16.5rem, 1rem);
+  padding-inline-start: clamp(0px, 100% - 15rem, 1.5rem);
 }
 
 .tabs {

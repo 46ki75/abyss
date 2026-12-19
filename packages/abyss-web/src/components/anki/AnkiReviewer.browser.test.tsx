@@ -141,6 +141,79 @@ test.each([390, 1200])(
   },
 );
 
+test.each([
+  [2, 200, "card"],
+  [7, 100, "card"],
+  [28, 200, "card"],
+  [2, 200, "callout"],
+] as const)(
+  "nested disclosures keep equations and pictures usable at depth %i and %i percent text size in a %s",
+  async (depth, fontSize, layout) => {
+    await page.viewport(320, 740);
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.image = {
+      type: "BlockImage",
+      props: { alt: "Hint", src: "/tests/anki.svg" },
+    };
+    elements.math = {
+      type: "Katex",
+      props: { expression: "a+b+c+d+e+f+g+h+i+j" },
+    };
+    if (layout === "callout") {
+      elements.line = {
+        type: "NotionCallout",
+        props: { icon: { kind: "emoji", emoji: "✅" } },
+        children: ["hint0"],
+      };
+    } else elements.root.children = ["hint0"];
+    for (let i = 0; i < depth; i++) {
+      const last = i === depth - 1;
+      elements[`hint${i}`] = {
+        type: "Toggle",
+        props: last ? { open: true } : { open: true, summary: "Hint" },
+        slots: last ? { summary: ["math"] } : undefined,
+        children: [last ? "image" : `hint${i + 1}`],
+      };
+    }
+    const style = document.documentElement.style;
+    const previous = style.fontSize;
+    try {
+      style.fontSize = `${fontSize}%`;
+      const view = renderCard(sample);
+      const preview = view.getByRole<HTMLImageElement>("img", { name: "Hint" });
+      await preview.decode();
+      const frame = view.container
+        .querySelector("math")!
+        .closest<HTMLElement>('[tabindex="0"]')!;
+      expect
+        .soft(preview.getBoundingClientRect().width)
+        .toBeGreaterThanOrEqual(44);
+      expect(frame.clientWidth).toBeGreaterThanOrEqual(64);
+      const toggle = view.container.querySelectorAll("button[aria-expanded]")[
+        depth - 1
+      ];
+      const [left, right] = toggle.querySelectorAll("svg");
+      expect(frame.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        left.getBoundingClientRect().right,
+      );
+      expect(frame.getBoundingClientRect().right).toBeLessThanOrEqual(
+        right.getBoundingClientRect().left,
+      );
+      frame.focus();
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.poll(() => frame.scrollLeft).toBeGreaterThan(0);
+      preview.scrollIntoView({ block: "center" });
+      expect(isCenterVisible(preview)).toBe(true);
+      await tap(preview);
+      expect(view.getByRole("dialog", { name: "Hint" })).toBeTruthy();
+      await userEvent.keyboard("{Escape}");
+    } finally {
+      style.fontSize = previous;
+    }
+  },
+);
+
 test.each(["columns", "table", "disclosure", "heading"])(
   "a long sum scrolls without obscuring neighboring content in %s",
   async (layout) => {
