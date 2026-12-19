@@ -13,7 +13,6 @@ export function createRepeatClickGuard() {
         x: number;
         y: number;
         time: number;
-        bounds?: DOMRect;
         control?: WeakRef<Element>;
       }
     | undefined;
@@ -24,33 +23,27 @@ export function createRepeatClickGuard() {
     function record(event: MouseEvent) {
       if (!event.detail) return; // Keyboard or assistive activation.
       const { clientX: x, clientY: y, timeStamp: time } = event;
-      // A finger can move enough to reset the native click count. Allow
-      // drift within one touch target, not the full width of Show answer.
       const control =
         event.target instanceof Element
           ? event.target.closest("button, a[href]")
           : null;
       const previous = last?.control?.deref();
-      const area = last?.bounds;
-      const inside =
-        area &&
-        x >= area.left &&
-        x <= area.right &&
-        y >= area.top &&
-        y <= area.bottom;
+      // When a control disappears, allow one touch target of drift in
+      // any direction, including just outside the old button's bounds.
+      const drift =
+        last?.control && !previous?.getClientRects().length ? 44 : 16;
       if (
         event.detail > 1 ||
         (last &&
           time - last.time < 500 &&
           ((control && control === previous) ||
-            Math.hypot(x - last.x, y - last.y) < (inside ? 44 : 16)))
+            Math.hypot(x - last.x, y - last.y) < drift))
       )
         repeats.set(event, previous ?? null);
       last = {
         x,
         y,
         time,
-        bounds: control?.getBoundingClientRect(),
         control: control ? new WeakRef(control) : undefined,
       };
     }

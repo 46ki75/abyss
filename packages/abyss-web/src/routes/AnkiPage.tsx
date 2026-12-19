@@ -6,10 +6,11 @@ import {
   mdiPlus,
   mdiRefresh,
 } from "@mdi/js";
-import { createEffect, Show } from "solid-js";
+import { createEffect, onSettled, Show } from "solid-js";
 import { AnkiReviewer } from "../components/anki/AnkiReviewer";
 import { Collection } from "../components/collection/Collection";
 import { createAnkiReview } from "../containers/anki-review";
+import { hasKeyboardFocus, isCenterVisible } from "../focus";
 import { createRepeatClickGuard } from "../pointer";
 import { webUrl } from "../web-url";
 import styles from "./AnkiPage.module.css";
@@ -44,6 +45,9 @@ export function AnkiPage() {
   const locked = () => busy() || !!view().uncertain;
   const repeated = createRepeatClickGuard();
   let page!: HTMLDivElement;
+  let tools!: HTMLDivElement;
+  let confirmation!: HTMLParagraphElement;
+  let cardError!: HTMLParagraphElement;
   let position!: HTMLDivElement;
   let warning!: HTMLParagraphElement;
 
@@ -84,6 +88,45 @@ export function AnkiPage() {
       }
     },
   );
+
+  // Only restore controls displaced by feedback, not by deliberate scrolling.
+  let visibleFocus: Element | undefined;
+  function rememberFocus() {
+    const focused = document.activeElement;
+    visibleFocus =
+      hasKeyboardFocus(focused) &&
+      page?.contains(focused) &&
+      isCenterVisible(focused)
+        ? focused
+        : undefined;
+  }
+  onSettled(() => {
+    window.addEventListener("scroll", rememberFocus);
+    return () => window.removeEventListener("scroll", rememberFocus);
+  });
+
+  createEffect(view, (next, previous) => {
+    if (!previous || !page?.isConnected) return;
+    const created = next.created && next.created !== previous.created;
+    const failed =
+      next.blockError &&
+      (!previous.blockError || previous.pending === "blocks");
+    if (!created && !failed && next.queueError === previous.queueError) return;
+    const focused = document.activeElement;
+    if (
+      (created || failed) &&
+      (focused === position ||
+        tools.contains(focused) ||
+        focused === document.body)
+    ) {
+      if (!isCenterVisible(tools)) return;
+      (created ? confirmation : cardError).scrollIntoView({ block: "nearest" });
+      if (focused === position) return;
+    }
+    if (focused && focused === visibleFocus && !isCenterVisible(focused)) {
+      focused.scrollIntoView({ block: "nearest" });
+    }
+  });
 
   function restoreCardFocus(event: FocusEvent) {
     const previous = event.target;
@@ -155,6 +198,7 @@ export function AnkiPage() {
           <div
             ref={page}
             class={styles.page}
+            onFocusIn={rememberFocus}
             onFocusOut={restoreCardFocus}
             onClick={(event) => {
               // A grade can be replaced by the next card's editor or file link.
@@ -167,6 +211,7 @@ export function AnkiPage() {
             }}
           >
             <div
+              ref={tools}
               class={styles.tools}
               onKeyDown={(event) => {
                 if (
@@ -231,9 +276,14 @@ export function AnkiPage() {
                 )}
               </Show>
             </div>
+            <Show when={view().blockError}>
+              <p ref={cardError} role="alert" class={styles.error}>
+                Could not load this card. Refresh the card to try again.
+              </p>
+            </Show>
             <Show when={view().created}>
               {(created) => (
-                <p role="status">
+                <p ref={confirmation} role="status">
                   Card created.{" "}
                   <Show when={webUrl(created().url)} keyed>
                     {(url) => (
@@ -287,11 +337,6 @@ export function AnkiPage() {
             >
               <Show when={view().pending === "blocks" && !view().blocks}>
                 <p role="status">Loading card…</p>
-              </Show>
-              <Show when={view().blockError}>
-                <p role="alert" class={styles.error}>
-                  Could not load this card. Refresh the card to try again.
-                </p>
               </Show>
               <Show when={view().blocks} keyed>
                 {(blocks) => (

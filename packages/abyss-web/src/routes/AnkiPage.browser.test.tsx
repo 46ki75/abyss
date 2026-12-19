@@ -62,6 +62,29 @@ test("a quick tap far from the reveal point can intentionally grade Confident", 
   await view.findByText("Second");
 });
 
+test("a second tap just above Show answer cannot grade Incorrect", async () => {
+  await page.viewport(390, 740);
+  using view = review(
+    Response.json(blocks()),
+    graded(),
+    Response.json(blocks("Second")),
+  );
+  const show = await view.findByRole("button", { name: "Show answer" });
+  const rect = show.getBoundingClientRect();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + 4;
+  const start = Date.now() / 1000;
+  await tapAt(x, y, undefined, start);
+  expect(
+    view.button("Incorrect").contains(document.elementFromPoint(x, y - 24)),
+  ).toBe(true);
+  await tapAt(x, y - 24, undefined, start + 0.165);
+  expect(view.requests).toHaveLength(2);
+  expect(view.getByRole("group", { name: "Answer" })).toBe(
+    document.activeElement,
+  );
+});
+
 test("a second tap on the original disclosure still closes it", async () => {
   using view = review(Response.json(fixture));
   const hint = await view.findByRole("button", { name: "Hint" });
@@ -336,6 +359,110 @@ test.each(["load", "rotation"])(
     expect(document.activeElement === create).toBe(true);
   },
 );
+
+test("a failed queue refresh cannot move a focused New behind the grade dock", async () => {
+  await page.viewport(320, 256);
+  const pending = Promise.withResolvers<Response>();
+  using view = review(Response.json(blocks()), pending.promise);
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  const refresh = view.button("Refresh Anki queue");
+  refresh.focus();
+  await userEvent.keyboard("{Enter}{Tab}");
+  const create = view.button("New");
+  expect(document.activeElement === create).toBe(true);
+  expect(
+    isCenterVisible(create),
+    JSON.stringify(create.getBoundingClientRect()),
+  ).toBe(true);
+  pending.resolve(new Response(null, { status: 500 }));
+  await view.findByRole("alert");
+  expect(create.hasAttribute("aria-disabled")).toBe(false);
+  expect(document.activeElement === create).toBe(true);
+  expect(
+    isCenterVisible(create),
+    JSON.stringify(create.getBoundingClientRect()),
+  ).toBe(true);
+});
+
+test.each(["New", "Refresh card"])(
+  "%s shows the result above the landscape grade dock without dropping focus",
+  async (name) => {
+    await page.viewport(844, 390);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const create = name === "New";
+    using view = review(
+      Response.json(blocks()),
+      create
+        ? Response.json(card(3), { status: 201 })
+        : new Response(null, { status: 500 }),
+    );
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}");
+    const button = view.button(name);
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "end" });
+    expect(isCenterVisible(button)).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    const feedback = create
+      ? await view.findByRole("link", { name: "Open new card in Notion" })
+      : await view.findByRole("alert");
+    expect(document.activeElement === button).toBe(true);
+    expect(isCenterVisible(button)).toBe(true);
+    expect(
+      isCenterVisible(feedback),
+      JSON.stringify(feedback.getBoundingClientRect()),
+    ).toBe(true);
+  },
+);
+
+test.each(["New", "Refresh card"])(
+  "delayed %s feedback keeps a focused card link above the grade dock",
+  async (name) => {
+    await page.viewport(844, 390);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const pending = Promise.withResolvers<Response>();
+    using view = review(Response.json(fixture), pending.promise);
+    const link = await view.findByRole("link", { name: "Details" });
+    await userEvent.keyboard("{Enter}");
+    view.button(name).focus();
+    await userEvent.keyboard("{Enter}");
+    link.focus();
+    link.scrollIntoView({ block: "end" });
+    expect(isCenterVisible(link)).toBe(true);
+    pending.resolve(
+      name === "New"
+        ? Response.json(card(3), { status: 201 })
+        : new Response(null, { status: 500 }),
+    );
+    await view.findByRole(name === "New" ? "status" : "alert");
+    expect(document.activeElement === link).toBe(true);
+    expect(
+      isCenterVisible(link),
+      JSON.stringify(link.getBoundingClientRect()),
+    ).toBe(true);
+  },
+);
+
+test("a queue error does not undo intentional scrolling away from New", async () => {
+  await page.viewport(390, 600);
+  const pending = Promise.withResolvers<Response>();
+  using view = review(
+    Response.json(blocks("Long question.\n".repeat(80))),
+    pending.promise,
+  );
+  await view.findByRole("button", { name: "Show answer" });
+  view.button("Refresh Anki queue").focus();
+  await userEvent.keyboard("{Enter}{Tab}");
+  expect(document.activeElement === view.button("New")).toBe(true);
+  window.scrollTo(0, document.documentElement.scrollHeight);
+  await new Promise(requestAnimationFrame);
+  const y = window.scrollY;
+  expect(isCenterVisible(view.button("New"))).toBe(false);
+  pending.resolve(new Response(null, { status: 500 }));
+  await view.findByRole("alert");
+  expect(window.scrollY).toBeGreaterThanOrEqual(y);
+});
 
 test("the image dialog blocks both reveal and grade shortcuts", async () => {
   await page.viewport(600, 720);
