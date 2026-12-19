@@ -171,7 +171,7 @@ overrides:
 
 patchedDependencies:
   '@elmethis/json-render@0.3.0': 59dcc506019dca9b8d254c7b76cb5dbd7f80419cea2544c92c92a7799a5e0194
-  '@elmethis/solid@0.12.0': 5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619
+  '@elmethis/solid@0.12.0': 0017d259171e05c0f34d869f34650a2acdf5cf181cf7213993ee3dc0c9a1d9c5
 
 importers:
 
@@ -222,10 +222,10 @@ importers:
         version: 0.27.0(stylelint@18.2.0)(zod@4.6.7)
       '@elmethis/solid':
         specifier: 0.12.0
-        version: 0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
+        version: 0.12.0(patch_hash=0017d259171e05c0f34d869f34650a2acdf5cf181cf7213993ee3dc0c9a1d9c5)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
       '@elmethis/solid-json-render':
         specifier: 0.1.0
-        version: 0.1.0(@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)
+        version: 0.1.0(@elmethis/solid@0.12.0(patch_hash=0017d259171e05c0f34d869f34650a2acdf5cf181cf7213993ee3dc0c9a1d9c5)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)
       '@formkit/auto-animate':
         specifier: 0.11.0
         version: 0.11.0
@@ -5185,7 +5185,7 @@ snapshots:
       '@json-render/core': 0.24.0(zod@4.6.7)
       zod: 4.6.7
 
-  '@elmethis/solid-json-render@0.1.0(@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)':
+  '@elmethis/solid-json-render@0.1.0(@elmethis/solid@0.12.0(patch_hash=0017d259171e05c0f34d869f34650a2acdf5cf181cf7213993ee3dc0c9a1d9c5)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)':
     dependencies:
       '@elmethis/json-render': 0.3.0(patch_hash=59dcc506019dca9b8d254c7b76cb5dbd7f80419cea2544c92c92a7799a5e0194)(zod@4.6.7)
       '@json-render/core': 0.24.0(zod@4.6.7)
@@ -5193,9 +5193,9 @@ snapshots:
       solid-js: 2.0.5
       zod: 4.6.7
     optionalDependencies:
-      '@elmethis/solid': 0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
+      '@elmethis/solid': 0.12.0(patch_hash=0017d259171e05c0f34d869f34650a2acdf5cf181cf7213993ee3dc0c9a1d9c5)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
 
-  '@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)':
+  '@elmethis/solid@0.12.0(patch_hash=0017d259171e05c0f34d869f34650a2acdf5cf181cf7213993ee3dc0c9a1d9c5)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)':
     dependencies:
       '@46ki75/ikuma-theme': 0.0.10
       '@ag-ui/client': 1.0.5(zod@3.25.76)

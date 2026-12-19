@@ -68,6 +68,26 @@ function renderBlocks(spec: Spec) {
   ));
 }
 
+test("emoji callout icons have distinct accessible names", () => {
+  const icon = (emoji: string) => ({
+    type: "NotionCallout",
+    props: { icon: { kind: "emoji", emoji } },
+    children: ["content"],
+  });
+  const view = renderBlocks({
+    root: "root",
+    elements: {
+      root: { type: "Column", props: {}, children: ["yes", "no"] },
+      yes: icon("✅"),
+      no: icon("❌"),
+      content: { type: "RichText", props: { text: "Example" } },
+    },
+  });
+  for (const name of ["✅", "❌"]) {
+    expect(view.getByRole("img", { name }).textContent).toBe(name);
+  }
+});
+
 test("external file activation uses a native link, not a CORS fetch", async () => {
   using fetch = vi
     .spyOn(window, "fetch")
