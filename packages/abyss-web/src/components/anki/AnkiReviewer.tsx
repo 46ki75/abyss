@@ -5,7 +5,14 @@ import {
   mdiMessageCheckOutline,
   mdiMessageQuestionOutline,
 } from "@mdi/js";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 import { hasKeyboardFocus } from "../../focus";
 import { createPointerHold, createRepeatClickGuard } from "../../pointer";
 import { AnkiBlocks } from "./AnkiBlocks";
@@ -40,15 +47,15 @@ function Section(props: { label: string; icon: string; spec: Spec }) {
 export function AnkiReviewer(props: {
   blocks: { front: Spec; back: Spec; explanation: Spec };
   disabled?: boolean;
+  summary?: HTMLElement;
   /** Share across keyed reviewers so a second tap cannot reveal the next card. */
   isRepeatClick?: (event: MouseEvent) => boolean;
   onRate: (rating: Rating) => void;
 }) {
   const [revealed, setRevealed] = createSignal(false);
   const held = createPointerHold();
-  const localGuard = createRepeatClickGuard();
-  const repeated = (event: MouseEvent) =>
-    (props.isRepeatClick ?? localGuard)(event);
+  const repeated =
+    untrack(() => props.isRepeatClick) ?? createRepeatClickGuard();
   let review!: HTMLDivElement;
   let answer!: HTMLDivElement;
   let dock!: HTMLDivElement;
@@ -115,6 +122,19 @@ export function AnkiReviewer(props: {
     const front = review.firstElementChild;
     if (front && !hasKeyboardFocus(document.activeElement)) {
       front.scrollIntoView({ block: "nearest" });
+      // A tall question aligns with the top of the viewport. Keep the due
+      // warning above it when the dock leaves room for the first line too.
+      const summary = props.summary;
+      const top = summary?.getBoundingClientRect().top;
+      if (
+        summary &&
+        top !== undefined &&
+        top < 0 &&
+        front.getBoundingClientRect().top - top <
+          dock.getBoundingClientRect().top / 2
+      ) {
+        summary.scrollIntoView({ block: "nearest" });
+      }
     }
     const observer = new ResizeObserver(measure);
     observer.observe(dock, { box: "border-box" });

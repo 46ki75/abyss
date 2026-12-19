@@ -283,6 +283,7 @@ export function AnkiPage() {
                 {(blocks) => (
                   <AnkiReviewer
                     blocks={blocks}
+                    summary={position}
                     disabled={locked() || view().blockError}
                     isRepeatClick={repeated}
                     onRate={grade}

@@ -31,26 +31,36 @@ export async function clickThroughUpdate(
   }
 }
 
-// Chromium synthesizes a tap's click at release, unlike a mouse click. CDP
-// expects coordinates in the outer page, not Vitest's test iframe.
-export async function tap(
+export function tap(
   target: HTMLElement,
   update?: () => Promise<void>,
   clientX?: number,
 ) {
-  const frame = window.frameElement!.getBoundingClientRect();
   const rect = target.getBoundingClientRect();
-  const x =
-    frame.left +
-    ((clientX ?? rect.left + rect.width / 2) * frame.width) / window.innerWidth;
-  const y =
-    frame.top +
-    ((rect.top + rect.height / 2) * frame.height) / window.innerHeight;
+  return tapAt(
+    clientX ?? rect.left + rect.width / 2,
+    rect.top + rect.height / 2,
+    update,
+  );
+}
+
+// Chromium synthesizes a tap's click at release, unlike a mouse click. CDP
+// expects coordinates in the outer page, not Vitest's test iframe.
+export async function tapAt(
+  clientX: number,
+  clientY: number,
+  update?: () => Promise<void>,
+  timestamp?: number,
+) {
+  const frame = window.frameElement!.getBoundingClientRect();
+  const x = frame.left + (clientX * frame.width) / window.innerWidth;
+  const y = frame.top + (clientY * frame.height) / window.innerHeight;
   const session = cdp();
   await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   try {
     await session.send("Input.dispatchTouchEvent", {
       type: "touchStart",
+      timestamp,
       touchPoints: [{ x, y }],
     });
     try {
@@ -58,6 +68,7 @@ export async function tap(
     } finally {
       await session.send("Input.dispatchTouchEvent", {
         type: "touchEnd",
+        timestamp: timestamp === undefined ? undefined : timestamp + 0.012,
         touchPoints: [],
       });
     }

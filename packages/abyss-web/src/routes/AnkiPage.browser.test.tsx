@@ -4,7 +4,7 @@ import fixture from "../../../../crates/abyss-http-api-rust/tests/fixtures/anki.
 import { blocks, card } from "../../tests/anki";
 import { queue, renderAnki } from "../../tests/anki-page";
 import { holdActivationKey } from "../../tests/keyboard";
-import { clickThroughUpdate, tap } from "../../tests/pointer";
+import { clickThroughUpdate, tap, tapAt } from "../../tests/pointer";
 import { isCenterVisible } from "../focus";
 
 const first = card(1);
@@ -17,6 +17,103 @@ function review(...responses: (Response | Promise<Response>)[]) {
   view.container.style.paddingTop = "10rem";
   return view;
 }
+
+// A browser can reset its click count before our 500 ms repeat window
+// ends. Keep the second click at the original point, with a fresh count.
+async function repeatTap(target: HTMLElement, update: () => Promise<void>) {
+  const rect = target.getBoundingClientRect();
+  const clientX = Math.round(rect.left + rect.width / 2);
+  const clientY = Math.round(rect.top + rect.height / 2);
+  const start = Date.now() / 1000;
+  await tapAt(clientX, clientY, undefined, start);
+  await update();
+  const click = vi.fn<(event: MouseEvent) => void>();
+  document.addEventListener("click", click, { capture: true, once: true });
+  try {
+    await tapAt(clientX, clientY, undefined, start + 0.421);
+    const [event] = click.mock.calls[0];
+    expect(event.detail).toBe(1);
+    return event.target as Node;
+  } finally {
+    document.removeEventListener("click", click, true);
+  }
+}
+
+test("a repeated tap on Close cannot grade the card underneath the image dialog", async () => {
+  await page.viewport(390, 740);
+  const sample = blocks();
+  sample.back.elements.line = {
+    type: "BlockImage",
+    props: { src: "/tests/anki.svg", alt: "Diagram" },
+  };
+  using view = review(
+    Response.json(sample),
+    graded(),
+    Response.json(blocks("Second")),
+  );
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  await tap(view.button("Zoom image: Diagram"));
+  const dialog = view.getByRole<HTMLDialogElement>("dialog");
+  const image = dialog.querySelector("img")!;
+  // Simulate a portrait image without downloading a second fixture.
+  image.style.aspectRatio = "1 / 2";
+  await image.decode();
+  const grade = view.button("Confident");
+  const next = await repeatTap(view.button("Close"), async () => {
+    expect(dialog.open).toBe(false);
+  });
+  expect(grade.contains(next)).toBe(true);
+  expect(view.requests).toHaveLength(2);
+});
+
+test("a repeated tap on a disabled flag cannot update a replacement card", async () => {
+  await page.viewport(390, 740);
+  const refreshing = Promise.withResolvers<Response>();
+  using view = review(
+    Response.json(blocks()),
+    refreshing.promise,
+    Response.json(blocks("Second")),
+    Response.json({ ...second, is_review_required: true }),
+  );
+  await view.findByText("Question");
+  await userEvent.click(view.button("Refresh Anki queue"));
+  const flag = view.button("Toggle review required");
+  expect(flag.getAttribute("aria-disabled")).toBe("true");
+  const next = await repeatTap(flag, async () => {
+    refreshing.resolve(queue([second]));
+    await view.findByText("Second");
+  });
+  expect(view.button("Toggle review required").contains(next)).toBe(true);
+  expect(view.requests.map((r) => r.method)).toEqual([
+    "GET",
+    "GET",
+    "GET",
+    "GET",
+  ]);
+});
+
+test("tapping New while it is disabled shields the completed request from a second tap", async () => {
+  using open = vi.spyOn(window, "open").mockReturnValue(null);
+  const pending = Promise.withResolvers<Response>();
+  using view = review(
+    Response.json(blocks()),
+    pending.promise,
+    Response.json(card(4), { status: 201 }),
+  );
+  await view.findByText("Question");
+  const create = view.button("New");
+  create.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(create.getAttribute("aria-disabled")).toBe("true");
+  const next = await repeatTap(create, async () => {
+    pending.resolve(Response.json(card(3), { status: 201 }));
+    await view.findByText(/Card created/);
+  });
+  expect(create.contains(next)).toBe(true);
+  expect(view.requests).toHaveLength(3);
+  expect(open).toHaveBeenCalledOnce();
+});
 
 test("a repeat click on Incorrect cannot flag a card whose content failed to load", async () => {
   await page.viewport(480, 320);
@@ -113,15 +210,15 @@ test("the image dialog blocks both reveal and grade shortcuts", async () => {
 });
 
 test.each(["light", "dark"])(
-  "Anki actions have at least 4.5:1 text contrast in %s mode",
+  "Anki actions have at least 4.5:1 text and 3:1 focus contrast in %s mode",
   async (scheme) => {
-    using view = review(Response.json(blocks()));
+    using view = review(Response.json(fixture));
     view.container.style.colorScheme = scheme;
     const show = await view.findByRole("button", { name: "Show answer" });
     const canvas = document
       .createElement("canvas")
       .getContext("2d", { willReadFrequently: true })!;
-    function contrast(button: HTMLElement) {
+    function contrast(button: HTMLElement, surface?: HTMLElement) {
       const style = getComputedStyle(button);
       function luminance(color: string) {
         // Paint over the previous pixel to include translucent text colors.
@@ -138,14 +235,38 @@ test.each(["light", "dark"])(
         );
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
       }
-      const bg = luminance(style.backgroundColor);
-      const fg = luminance(style.color);
+      const bg = luminance(
+        surface
+          ? getComputedStyle(surface).backgroundColor
+          : style.backgroundColor,
+      );
+      const fg = luminance(surface ? style.outlineColor : style.color);
       return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
     }
     const ratios = [contrast(view.button("New")), contrast(show)];
-    await userEvent.keyboard("{Enter}");
+    const indicators: number[] = [];
+    function focus(button: HTMLElement, surface: HTMLElement) {
+      button.focus();
+      expect(button.matches(":focus-visible")).toBe(true);
+      expect(getComputedStyle(button).outlineStyle).not.toBe("none");
+      indicators.push(contrast(button, surface));
+    }
+    await userEvent.tab();
+    focus(view.button("New"), view.container);
+    focus(view.button("Hint"), view.getByRole("region", { name: "Front" }));
     const dock = view.getByRole("group", { name: "Review actions" });
-    ratios.push(...Array.from(dock.querySelectorAll("button"), contrast));
+    focus(show, dock);
+    await userEvent.keyboard("{Enter}");
+    focus(view.button("Confident"), dock);
+    ratios.push(
+      ...Array.from(dock.querySelectorAll("button"), (button) =>
+        contrast(button),
+      ),
+    );
+    expect(
+      Math.min(...indicators),
+      JSON.stringify(indicators),
+    ).toBeGreaterThanOrEqual(3);
     expect(ratios).toHaveLength(8);
     expect(Math.min(...ratios), JSON.stringify(ratios)).toBeGreaterThanOrEqual(
       4.5,
@@ -302,6 +423,41 @@ test.each(["unchanged", "removed"])(
         : view.getByText("Queue: 2").parentElement!;
     expect(document.activeElement === expected).toBe(true);
     expect(isCenterVisible(expected)).toBe(true);
+  },
+);
+
+test.each([
+  [390, 700],
+  [844, 300],
+  [1024, 768],
+])(
+  "the future warning and the start of a long question stay visible at %i × %i",
+  async (width, height) => {
+    await page.viewport(width, height);
+    const long = "Long question.\n".repeat(55);
+    using view = renderAnki(
+      queue([card(1, false), card(2, false)]),
+      Response.json(blocks(long)),
+      graded(),
+      Response.json(blocks("Next\n" + long)),
+    );
+    view.container.className = "home home-content";
+    view.container.style.paddingTop = "10rem";
+    function check() {
+      const warning = view.getByText("Not due yet");
+      const heading = view.getByRole("heading", { name: "Front" });
+      expect(
+        isCenterVisible(warning),
+        JSON.stringify(warning.getBoundingClientRect()),
+      ).toBe(true);
+      expect(isCenterVisible(heading)).toBe(true);
+    }
+    await view.findByRole("button", { name: "Show answer" });
+    check();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(view.button("Correct"));
+    await view.findByText(/Next/);
+    check();
   },
 );
 

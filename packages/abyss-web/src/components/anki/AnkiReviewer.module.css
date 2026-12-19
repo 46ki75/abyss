@@ -15,7 +15,7 @@
   font-family: var(--elmethis-font-family-sans);
 
   :focus-visible {
-    outline: 2px solid var(--elmethis-color-primary);
+    outline: 2px solid var(--elmethis-color-neutral-strong);
     outline-offset: 0.25rem;
     scroll-margin-block: 0.5rem;
   }

@@ -9,17 +9,26 @@ import {
 /** A second tap can hit a replacement control with a fresh click count. */
 export function createRepeatClickGuard() {
   let last: { x: number; y: number; time: number } | undefined;
-  return (event: MouseEvent) => {
-    if (!event.detail) return false; // Keyboard or assistive activation.
-    const { clientX: x, clientY: y, timeStamp: time } = event;
-    const repeat =
-      event.detail > 1 ||
-      (!!last &&
-        time - last.time < 500 &&
-        Math.hypot(x - last.x, y - last.y) < 16);
-    last = { x, y, time };
-    return repeat;
-  };
+  const repeats = new WeakSet<MouseEvent>();
+  // Closing a dialog or tapping an aria-disabled control can be the first
+  // click. Capture it even when no action handler runs.
+  onSettled(() => {
+    function record(event: MouseEvent) {
+      if (!event.detail) return; // Keyboard or assistive activation.
+      const { clientX: x, clientY: y, timeStamp: time } = event;
+      if (
+        event.detail > 1 ||
+        (last &&
+          time - last.time < 500 &&
+          Math.hypot(x - last.x, y - last.y) < 16)
+      )
+        repeats.add(event);
+      last = { x, y, time };
+    }
+    window.addEventListener("click", record, true);
+    return () => window.removeEventListener("click", record, true);
+  });
+  return (event: MouseEvent) => repeats.has(event);
 }
 
 export const PointerHold = createContext<Accessor<Node | null> | null>(null);
