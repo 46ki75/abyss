@@ -181,6 +181,10 @@ test.each([
     try {
       style.fontSize = `${fontSize}%`;
       const view = renderCard(sample);
+      if (layout === "callout") {
+        // Emoji widths differ by platform. Exercise a wide fallback glyph.
+        view.getByRole("img", { name: "✅" }).style.width = "1.25em";
+      }
       const preview = view.getByRole<HTMLImageElement>("img", { name: "Hint" });
       await preview.decode();
       const frame = view.container

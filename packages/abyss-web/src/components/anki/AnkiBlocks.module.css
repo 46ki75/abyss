@@ -16,10 +16,14 @@
   }
 }
 
-/* The callout's last child holds the blocks following its optional icon.
-   Container queries make bookmarks, columns, and players intrinsically narrow. */
-.callout > div > div:last-child {
-  flex: 1;
+/* Wrap the content below the icon in narrow callouts. Bookmarks, columns
+   and players use inline-size containment and can't set a useful basis. */
+.callout > div {
+  flex-wrap: wrap;
+
+  > div:last-child {
+    flex: 1 1 12rem;
+  }
 }
 
 .file {
