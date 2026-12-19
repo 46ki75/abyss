@@ -39,6 +39,9 @@ test("short viewports keep the next phrase and focused link above the recorder",
     await view.findByRole("alert");
     expect(microphone).toHaveBeenCalledOnce();
     await expect.poll(top).toBeLessThan(before);
+    await expect
+      .poll(() => second.getBoundingClientRect().bottom)
+      .toBeLessThanOrEqual(top());
     window.scrollTo(0, 0);
     view
       .getByRole("button", { name: "Refresh English phrases" })

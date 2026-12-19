@@ -101,6 +101,7 @@ function Practice(props: { items: Phrase[] }) {
     const phrase = current();
     if (!phrase) return;
     return {
+      phraseId: phrase.id,
       text: phrase.text,
       spec: phrase.spec,
       tts: webUrl(phrase.tts ?? "", true),

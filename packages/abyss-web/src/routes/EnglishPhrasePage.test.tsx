@@ -117,6 +117,22 @@ test("refresh follows the current page ID and picks the first phrase if it disap
   expect(view.queryByRole("button", { name: "Next phrase" })).toBeNull();
 });
 
+test("autoplay starts a fresh clip when consecutive phrases share one audio URL", async () => {
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  using view = renderPage(
+    Response.json([first, { ...second, tts: first.tts }]),
+  );
+  const next = await view.findByRole("button", { name: "Next phrase" });
+  flush(() => view.getByRole("switch").click());
+  const original = view.container.querySelector("audio");
+  expect(play.mock.contexts).toEqual([original]);
+  flush(() => next.click());
+  const current = view.container.querySelector("audio");
+  expect(current).not.toBe(original);
+  expect(current?.src).toBe(first.tts);
+  expect(current?.autoplay).toBe(true);
+});
+
 test("refreshing another phrase does not pause or restart the current audio", async () => {
   using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   using pause = vi.spyOn(HTMLMediaElement.prototype, "pause");

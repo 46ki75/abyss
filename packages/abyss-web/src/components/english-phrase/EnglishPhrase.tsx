@@ -16,7 +16,9 @@ const replayKeys = ["ArrowUp", "w", "k"];
 const nextKeys = ["ArrowRight", "d", "l"];
 
 export interface EnglishPhraseProps {
+  phraseId?: string;
   text: string;
+  referenceRef?: (element: HTMLDivElement) => void;
   spec?: Spec | null;
   tts?: string | null;
   /** Supply with onAutoplayTtsChange to retain the preference across keyed phrases. */
@@ -30,6 +32,10 @@ export interface EnglishPhraseProps {
 export function EnglishPhrase(props: EnglishPhraseProps) {
   const [localAutoplay, setLocalAutoplay] = createSignal(false);
   const autoplay = createMemo(() => props.autoplayTts ?? localAutoplay());
+  const source = createMemo(
+    () => (props.tts ? { id: props.phraseId, src: props.tts } : undefined),
+    { equals: (a, b) => a?.id === b?.id && a?.src === b?.src },
+  );
   let audio: HTMLAudioElement | undefined;
 
   function playAudio() {
@@ -69,10 +75,11 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       return;
     }
 
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     let action: (() => void) | undefined;
-    if (audio && replayKeys.includes(event.key)) {
+    if (audio && replayKeys.includes(key)) {
       action = replayAudio;
-    } else if (nextKeys.includes(event.key)) {
+    } else if (nextKeys.includes(key)) {
       action = props.onNext;
     }
     if (!action) return;
@@ -102,7 +109,12 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       style={props.style}
       aria-label="English phrase"
     >
-      <div class={styles.reference} role="region" aria-label="Reference text">
+      <div
+        ref={(element) => props.referenceRef?.(element)}
+        class={styles.reference}
+        role="region"
+        aria-label="Reference text"
+      >
         <Show when={props.spec} fallback={<p>{props.text}</p>}>
           {(spec) => (
             <Renderer registry={elmethisBlockRegistry} spec={spec()} />
@@ -124,12 +136,16 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
         Autoplay TTS
       </label>
 
-      <Show when={props.tts} keyed>
-        {(src) => {
+      <Show when={source()} keyed>
+        {({ src }) => {
           const [failed, setFailed] = createSignal(false);
           let clip: HTMLAudioElement | undefined;
           onCleanup(() => {
-            clip?.pause();
+            if (!clip) return;
+            clip.pause();
+            // Pausing alone keeps downloading the previous phrase.
+            clip.removeAttribute("src");
+            clip.load();
             if (audio === clip) audio = undefined;
           });
           return (
@@ -156,7 +172,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       </Show>
 
       <div class={styles.controls}>
-        <Show when={props.tts}>
+        <Show when={source()}>
           <ElmButton
             type="button"
             onClick={replayAudio}
