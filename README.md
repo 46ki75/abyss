@@ -4,7 +4,7 @@ One [Vercel Services](https://vercel.com/docs/services) project with a static So
 
 | Path                                                                                                       | Workspace                      | Stack                           |
 | ---------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------- |
-| `/`, `/english-phrase`, `/docs`, `/openapi.json`                                                           | `packages/abyss-web`           | Solid 2, Elmethis, Vite, Scalar |
+| `/`, `/english-phrase`, `/anki`, `/docs`, `/openapi.json`                                                  | `packages/abyss-web`           | Solid 2, Elmethis, Vite, Scalar |
 | `/api/node/health`, `/api/node/readyz`                                                                     | `packages/abyss-http-api-node` | Node.js, Nitro 3                |
 | `/api/rust/health`, `/api/rust/readyz`, `/api/rust/bookmark`, `/api/rust/english-phrase`, `/api/rust/anki` | `crates/abyss-http-api-rust`   | Rust, Axum                      |
 
@@ -53,6 +53,10 @@ Set `NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID`. After hydration, TanStack Query fetc
 - `TTS` (optional URL or files) supplies `tts`: the URL, the first hosted or external file URL, or `null` when absent or empty.
 
 ### Anki
+
+Open [Anki](http://127.0.0.1:3000/anki/) to review cards in order of their next review, including cards that are not due yet. **Due** counts cards marked due by the server. Press **Enter** or **Space** to reveal the back and explanation. Grade with **Q** (Forgetful), **W** (Incorrect), **E** (Almost), **A** (Lucky), **S** (Correct), or **D** (Confident). The reviewer advances only after the server confirms the grade.
+
+Use **New** to create a blank card, **Edit** to open the current card in Notion, and the flag to mark it for manual review. **Refresh card** reloads the current card's content. **Refresh Anki queue** starts a new pass, including newly created cards. The browser loads the queue after hydration and keeps it in memory only.
 
 The Rust API manages one shared Notion collection. Set `NOTION_ANKI_DATA_SOURCE_ID` and a dedicated `NOTION_ANKI_TOKEN` with read, insert, and update content permissions **only for the Anki database**. The API never falls back to `NOTION_TOKEN`.
 

@@ -1,0 +1,221 @@
+import { ElmButton, ElmMdiIcon } from "@elmethis/solid";
+import {
+  mdiBookEdit,
+  mdiFlag,
+  mdiFlagOutline,
+  mdiPlus,
+  mdiRefresh,
+} from "@mdi/js";
+import { createEffect, Show } from "solid-js";
+import { AnkiReviewer } from "../components/anki/AnkiReviewer";
+import { Collection } from "../components/collection/Collection";
+import { createAnkiReview } from "../containers/anki-review";
+import { createRepeatClickGuard } from "../pointer";
+import { webUrl } from "../web-url";
+import styles from "./AnkiPage.module.css";
+
+const failures = {
+  create: "Could not confirm card creation.",
+  flag: "Could not confirm the review flag.",
+  grade: "Could not confirm the grade.",
+};
+
+export function AnkiPage() {
+  const {
+    view,
+    busy,
+    current,
+    due,
+    refreshQueue,
+    refreshCard,
+    create,
+    toggle,
+    grade,
+  } = createAnkiReview();
+  const locked = () => busy() || !!view().uncertain;
+  const repeatedCreate = createRepeatClickGuard();
+  let page!: HTMLDivElement;
+  let position!: HTMLDivElement;
+  let warning!: HTMLParagraphElement;
+
+  // A grade may have been sent from the end of a long explanation. Bring
+  // the result into view unless the user has already moved to navigation.
+  function showResult(target: HTMLElement, block: ScrollLogicalPosition) {
+    const focused = document.activeElement;
+    if (focused !== document.body && !page.contains(focused)) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block });
+  }
+
+  createEffect(
+    () => view().index,
+    (index) => {
+      if (index) showResult(position, "start");
+    },
+  );
+  createEffect(
+    () => view().uncertain,
+    (failed) => {
+      if (failed) showResult(warning, "nearest");
+    },
+  );
+
+  return (
+    <Collection
+      label="Anki"
+      refreshLabel="Refresh Anki queue"
+      busy={busy()}
+      onRefresh={refreshQueue}
+      error={view().queueError}
+    >
+      <Show when={!view().cards && busy()}>
+        <p role="status">Loading Anki…</p>
+      </Show>
+      <Show when={view().cards}>
+        {(cards) => (
+          <div ref={page} class={styles.page}>
+            <div
+              class={styles.tools}
+              onKeyDown={(event) => {
+                if (
+                  (event.repeat ||
+                    event.target.closest('[aria-disabled="true"]')) &&
+                  (event.key === "Enter" || event.key === " ")
+                )
+                  event.preventDefault();
+              }}
+            >
+              <ElmButton
+                type="button"
+                onClick={(event) => {
+                  if (!locked() && !repeatedCreate(event)) create();
+                }}
+                aria-disabled={locked() ? "true" : undefined}
+              >
+                <ElmMdiIcon path={mdiPlus} />
+                New
+              </ElmButton>
+              <Show when={current()}>
+                {(card) => (
+                  <>
+                    <Show when={webUrl(card().url)} keyed>
+                      {(url) => (
+                        <a
+                          href={url}
+                          aria-label="Edit in Notion"
+                          title="Edit in Notion"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <ElmMdiIcon path={mdiBookEdit} />
+                          Edit
+                        </a>
+                      )}
+                    </Show>
+                    <ElmButton
+                      type="button"
+                      aria-label="Toggle review required"
+                      title="Toggle review required"
+                      aria-pressed={
+                        card().is_review_required ? "true" : "false"
+                      }
+                      aria-disabled={locked() ? "true" : undefined}
+                      onClick={toggle}
+                    >
+                      <ElmMdiIcon
+                        path={
+                          card().is_review_required ? mdiFlag : mdiFlagOutline
+                        }
+                      />
+                    </ElmButton>
+                    <ElmButton
+                      type="button"
+                      aria-label="Refresh card"
+                      title="Refresh card"
+                      aria-disabled={busy() ? "true" : undefined}
+                      onClick={refreshCard}
+                    >
+                      <ElmMdiIcon path={mdiRefresh} />
+                    </ElmButton>
+                  </>
+                )}
+              </Show>
+            </div>
+            <Show when={view().created}>
+              {(created) => (
+                <p role="status">
+                  Card created.{" "}
+                  <Show when={webUrl(created().url)} keyed>
+                    {(url) => (
+                      <a href={url} target="_blank" rel="noopener noreferrer">
+                        Open new card in Notion
+                      </a>
+                    )}
+                  </Show>
+                </p>
+              )}
+            </Show>
+            <Show when={view().uncertain}>
+              {(failed) => (
+                <p
+                  ref={warning}
+                  class={styles.error}
+                  tabindex={-1}
+                  role="alert"
+                >
+                  {failures[failed()]} Check Notion and refresh the queue before
+                  submitting again.
+                </p>
+              )}
+            </Show>
+            <div
+              ref={position}
+              tabindex={-1}
+              class={styles.summary}
+              aria-live="polite"
+            >
+              <span>Due: {due()}</span>
+              <span>Queue: {cards().length}</span>
+              <Show when={current()}>
+                {(card) => (
+                  <span>
+                    Card {view().index + 1}{" "}
+                    <Show when={!card().is_due}>
+                      <span class={styles.future}>Not due yet</span>
+                    </Show>
+                  </span>
+                )}
+              </Show>
+            </div>
+            <Show
+              when={current()}
+              fallback={
+                <p role="status">
+                  {cards().length ? "Review complete." : "No Anki cards yet."}
+                </p>
+              }
+            >
+              <Show when={view().pending === "blocks" && !view().blocks}>
+                <p role="status">Loading card…</p>
+              </Show>
+              <Show when={view().blockError}>
+                <p role="alert" class={styles.error}>
+                  Could not load this card. Refresh the card to try again.
+                </p>
+              </Show>
+              <Show when={view().blocks} keyed>
+                {(blocks) => (
+                  <AnkiReviewer
+                    blocks={blocks}
+                    disabled={locked() || view().blockError}
+                    onRate={grade}
+                  />
+                )}
+              </Show>
+            </Show>
+          </div>
+        )}
+      </Show>
+    </Collection>
+  );
+}

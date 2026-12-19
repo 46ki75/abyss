@@ -1,0 +1,203 @@
+import { ElmButton, ElmMdiIcon } from "@elmethis/solid";
+import { Renderer, type Spec } from "@elmethis/solid-json-render";
+import { elmethisBlockRegistry } from "@elmethis/solid-json-render/blocks";
+import {
+  mdiMessageAlertOutline,
+  mdiMessageCheckOutline,
+  mdiMessageQuestionOutline,
+} from "@mdi/js";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { hasKeyboardFocus } from "../../focus";
+import { createPointerHold, createRepeatClickGuard } from "../../pointer";
+import styles from "./AnkiReviewer.module.css";
+
+const grades = [
+  { rating: 0, label: "Forgetful", key: "q" },
+  { rating: 1, label: "Incorrect", key: "w" },
+  { rating: 2, label: "Almost", key: "e" },
+  { rating: 3, label: "Lucky", key: "a" },
+  { rating: 4, label: "Correct", key: "s" },
+  { rating: 5, label: "Confident", key: "d" },
+] as const;
+
+export type Rating = (typeof grades)[number]["rating"];
+
+function Section(props: { label: string; icon: string; spec: Spec }) {
+  return (
+    <section class={styles.section} aria-label={props.label}>
+      <h3>
+        <ElmMdiIcon path={props.icon} />
+        {props.label}
+      </h3>
+      <div class={styles.content}>
+        <Renderer registry={elmethisBlockRegistry} spec={props.spec} />
+      </div>
+    </section>
+  );
+}
+
+/** Mount a fresh reviewer for each loaded card, including content refreshes. */
+export function AnkiReviewer(props: {
+  blocks: { front: Spec; back: Spec; explanation: Spec };
+  disabled?: boolean;
+  onRate: (rating: Rating) => void;
+}) {
+  const [revealed, setRevealed] = createSignal(false);
+  const held = createPointerHold();
+  const repeated = createRepeatClickGuard();
+  let review!: HTMLDivElement;
+  let answer!: HTMLDivElement;
+  let dock!: HTMLDivElement;
+
+  function reveal() {
+    if (!props.disabled) setRevealed(true);
+  }
+
+  function shortcut(event: KeyboardEvent) {
+    if (
+      props.disabled ||
+      held() ||
+      event.defaultPrevented ||
+      event.repeat ||
+      event.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      (event.target instanceof Element &&
+        event.target.closest(
+          'a, button, input, textarea, select, summary, audio, video, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="textbox"], [role="slider"]',
+        ))
+    )
+      return;
+
+    if (!revealed()) {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      reveal();
+      return;
+    }
+    const grade = grades.find(({ key }) => key === event.key.toLowerCase());
+    if (!grade) return;
+    event.preventDefault();
+    props.onRate(grade.rating);
+  }
+
+  function measure() {
+    document.documentElement.style.setProperty(
+      "--abyss-grade-height",
+      `${dock.getBoundingClientRect().height}px`,
+    );
+  }
+
+  onSettled(() => {
+    measure();
+    // On short screens the dock can cover the entire first question. Don't
+    // move a keyboard user away from navigation while the card loads.
+    const front = review.firstElementChild;
+    if (front && !hasKeyboardFocus(document.activeElement)) {
+      front.scrollIntoView({ block: "nearest" });
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock, { box: "border-box" });
+    document.addEventListener("keydown", shortcut);
+    return () => {
+      document.removeEventListener("keydown", shortcut);
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--abyss-grade-height");
+    };
+  });
+
+  createEffect(revealed, (visible) => {
+    if (!visible) return;
+    // The new grade grid is taller. Make the answer readable before the
+    // observer fires, without focusing a button that Enter could submit.
+    measure();
+    answer.focus({ preventScroll: true });
+    answer.scrollIntoView({ block: "start" });
+  });
+
+  return (
+    <div ref={review} class={styles.review}>
+      <Section
+        label="Front"
+        icon={mdiMessageQuestionOutline}
+        spec={props.blocks.front}
+      />
+      <Show when={revealed()}>
+        <div
+          ref={answer}
+          class={styles.answer}
+          tabindex={-1}
+          role="group"
+          aria-label="Answer"
+        >
+          <Section
+            label="Back"
+            icon={mdiMessageAlertOutline}
+            spec={props.blocks.back}
+          />
+          <Section
+            label="Explanation"
+            icon={mdiMessageCheckOutline}
+            spec={props.blocks.explanation}
+          />
+        </div>
+      </Show>
+      <div
+        ref={dock}
+        class={styles.dock}
+        role="group"
+        aria-label="Review actions"
+        onKeyDown={(event) => {
+          if (
+            (event.repeat || props.disabled) &&
+            (event.key === "Enter" || event.key === " ")
+          )
+            event.preventDefault();
+        }}
+      >
+        <Show
+          when={revealed()}
+          fallback={
+            <ElmButton
+              type="button"
+              block
+              aria-keyshortcuts="Enter Space"
+              aria-disabled={props.disabled ? "true" : undefined}
+              onClick={(event) => {
+                repeated(event);
+                reveal();
+              }}
+            >
+              <kbd aria-hidden="true">Enter</kbd>Show answer
+            </ElmButton>
+          }
+        >
+          <div class={styles.grades}>
+            <For each={grades}>
+              {({ key, rating, label }) => (
+                <ElmButton
+                  type="button"
+                  block
+                  primary={rating >= 3}
+                  aria-keyshortcuts={key}
+                  aria-disabled={props.disabled ? "true" : undefined}
+                  onClick={(event) => {
+                    if (props.disabled) return;
+                    // A double click on Show answer lands on a grade button.
+                    if (repeated(event)) answer.focus({ preventScroll: true });
+                    else props.onRate(rating);
+                  }}
+                >
+                  <kbd aria-hidden="true">{key.toUpperCase()}</kbd>
+                  {label}
+                </ElmButton>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+    </div>
+  );
+}

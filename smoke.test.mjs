@@ -10,6 +10,7 @@ test("the static home page has a bookmark placeholder and links to both APIs and
   assert.ok(html.includes("Loading bookmarks"));
   assert.ok(!html.includes('title="Edit in Notion"'));
   assert.ok(html.includes('href="/english-phrase/"'));
+  assert.ok(html.includes('href="/anki/"'));
   assert.ok(html.includes('href="/api/node/health"'));
   assert.ok(html.includes('href="/api/rust/health"'));
   assert.ok(html.includes('href="/docs/"'));
@@ -26,6 +27,25 @@ test("English practice prerenders a placeholder without private records", async 
   assert.ok(html.includes("Loading English phrases"));
   assert.ok(!html.includes("Loading bookmarks"));
   assert.ok(!html.includes('aria-label="Reference text"'));
+});
+
+test("Anki prerenders only a loading placeholder without cards or review controls", async () => {
+  const response = await fetch(`${origin}/anki/`, {
+    headers: { accept: "text/html" },
+    redirect: "error",
+  });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.ok(/<title\b[^>]*>Anki \| Abyss<\/title>/.test(html));
+  assert.ok(!html.includes("next_review_at"));
+  const main = html.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1];
+  assert.ok(main);
+  // Ignore only the main navigation and Solid hydration markers.
+  const content = main
+    .replace(/<!--.*?-->/gs, "")
+    .replace(/^\s*<nav\b[^>]*aria-label="Main"[^>]*>.*?<\/nav>/s, "")
+    .trim();
+  assert.ok(/^<p\b[^>]*>Loading Anki(?:…|&#8230;)<\/p>$/.test(content));
 });
 
 test("the API reference serves one same-origin contract for both services", async () => {

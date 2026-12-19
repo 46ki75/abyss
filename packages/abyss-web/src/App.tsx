@@ -7,7 +7,17 @@ import { createPointerHold, PointerHold } from "./pointer";
 import "@elmethis/core/tokens.css";
 import "./style.css";
 
-// Private phrases must never enter the prerenderer's query cache or HTML.
+// Private records must never enter the prerenderer's query cache or HTML.
+const AnkiPage = clientOnly(
+  () =>
+    import("./routes/AnkiPage").catch(() => ({
+      AnkiPage: () => (
+        <p role="alert">Could not load Anki. Reload to try again.</p>
+      ),
+    })),
+  { lazy: true, export: "AnkiPage" },
+);
+
 const EnglishPhrasePage = clientOnly(
   () =>
     import("./routes/EnglishPhrasePage").catch(() => ({
@@ -47,9 +57,11 @@ export default function App() {
   // Navigation can be pressed before the practice bundle finishes loading.
   const held = createPointerHold();
   const practice = path === "/english-phrase";
+  const anki = path === "/anki";
+  const title = practice ? "English phrases" : anki ? "Anki" : undefined;
   useHead({
     tag: "title",
-    props: { children: practice ? "English phrases | Abyss" : "Abyss" },
+    props: { children: title ? `${title} | Abyss` : "Abyss" },
   });
 
   return (
@@ -57,7 +69,7 @@ export default function App() {
       <Header />
       <main class="home-content">
         <nav class="page-links" aria-label="Main">
-          <a href="/" aria-current={practice ? undefined : "page"}>
+          <a href="/" aria-current={title ? undefined : "page"}>
             Bookmarks
           </a>
           <a
@@ -66,12 +78,17 @@ export default function App() {
           >
             English phrases
           </a>
+          <a href="/anki/" aria-current={anki ? "page" : undefined}>
+            Anki
+          </a>
         </nav>
         <PointerHold value={held}>
           {practice ? (
             <EnglishPhrasePage
               fallback={<p role="status">Loading English phrases…</p>}
             />
+          ) : anki ? (
+            <AnkiPage fallback={<p role="status">Loading Anki…</p>} />
           ) : (
             <Home />
           )}

@@ -6,6 +6,22 @@ import {
   useContext,
 } from "solid-js";
 
+/** A second tap can hit a replacement control with a fresh click count. */
+export function createRepeatClickGuard() {
+  let last: { x: number; y: number; time: number } | undefined;
+  return (event: MouseEvent) => {
+    if (!event.detail) return false; // Keyboard or assistive activation.
+    const { clientX: x, clientY: y, timeStamp: time } = event;
+    const repeat =
+      event.detail > 1 ||
+      (!!last &&
+        time - last.time < 500 &&
+        Math.hypot(x - last.x, y - last.y) < 16);
+    last = { x, y, time };
+    return repeat;
+  };
+}
+
 export const PointerHold = createContext<Accessor<Node | null> | null>(null);
 
 /** The original press target through click dispatch. Touch can retarget on release. */
