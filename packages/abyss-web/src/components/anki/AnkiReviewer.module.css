@@ -91,6 +91,16 @@
     position: static;
   }
 
+  /* Preserve Shiki's token hues, but bound lightness and remove the
+     theme's transparency on punctuation. Elmethis sets color !important. */
+  pre:global(.shiki),
+  pre:global(.shiki) span {
+    color: light-dark(
+      oklch(from var(--shiki-light) min(l, 0.5) c h / 1),
+      oklch(from var(--shiki-dark) max(l, 0.8) c h / 1)
+    ) !important;
+  }
+
   /* Let ElmCodeBlock's caption row grow when it wraps. */
   figure:has(> hr + div pre) {
     grid-template-rows: minmax(2.75rem, auto) 1px 1fr;

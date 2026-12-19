@@ -102,6 +102,34 @@ test("a wide row header cannot cover a focused answer in a scrolling table", asy
   expect(isCenterVisible(answer)).toBe(true);
 });
 
+test.each(["light", "dark"])(
+  "highlighted syntax tokens have 4.5:1 contrast in %s mode",
+  async (scheme) => {
+    const sample = blocks();
+    sample.front.elements.line = {
+      type: "CodeBlock",
+      props: {
+        code: '// Example\nconst answer = "World";\nconsole.log(42);',
+        language: "javascript",
+      },
+    };
+    const view = renderCard(sample, scheme);
+    // Wait for Shiki to replace the unhighlighted fallback.
+    await view.findByText("World");
+    const tokens = view.container.querySelectorAll<HTMLElement>(
+      "pre.shiki span[style]",
+    );
+    const colors = new Set<string>();
+    for (const token of tokens) {
+      colors.add(getComputedStyle(token).color);
+      expect
+        .soft(contrast(token), token.textContent ?? "")
+        .toBeGreaterThanOrEqual(4.5);
+    }
+    expect(colors.size).toBeGreaterThan(1);
+  },
+);
+
 test("a multiline code caption ends above the first source line", async () => {
   await page.viewport(375, 740);
   const sample = blocks();
