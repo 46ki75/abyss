@@ -138,6 +138,19 @@ async fn paginates_in_due_order_and_returns_normalized_metadata() -> Result<(), 
     }).await
 }
 
+#[test]
+fn trims_metadata_like_the_original_javascript_api() -> Result<(), NotionError> {
+    let mut row = page();
+    row["properties"]["title"]["title"] = json!([{"plain_text":"\u{feff}Card\u{85}"}]);
+    row["properties"]["description"]["rich_text"] = json!([{"plain_text":" \u{feff}"}]);
+    let card = serde_json::from_value::<Page>(row)
+        .expect("valid page")
+        .into_card(ID.parse().expect("source ID"), None)?;
+    assert_eq!(card.title.as_deref(), Some("Card\u{85}"));
+    assert_eq!(card.description, None);
+    Ok(())
+}
+
 #[tokio::test]
 async fn normalizes_named_notion_time_zones_in_the_queue() -> Result<(), NotionError> {
     let stub = Router::new().route(
@@ -173,19 +186,30 @@ async fn normalizes_named_notion_time_zones_in_the_queue() -> Result<(), NotionE
 }
 
 #[test]
-fn resolves_clock_changes_in_the_stored_zone_not_the_host_zone() -> Result<(), NotionError> {
-    for (start, expected) in [
-        ("2025-03-09T02:30", "2025-03-09T10:30:00Z"),
-        ("2025-11-02T01:30:00", "2025-11-02T08:30:00Z"),
+fn resolves_clock_changes_in_the_stored_zone_not_the_host_zone() -> Result<(), jiff::Error> {
+    for (zone, start, expected) in [
+        (
+            "America/Los_Angeles",
+            "2025-03-09T02:30",
+            "2025-03-09T10:30:00Z",
+        ),
+        (
+            "America/Los_Angeles",
+            "2025-11-02T01:30:00",
+            "2025-11-02T08:30:00Z",
+        ),
+        // British Columbia ended seasonal clock changes in 2026.
+        (
+            "America/Vancouver",
+            "2026-12-01T09:00:00",
+            "2026-12-01T16:00:00Z",
+        ),
     ] {
         let date = Date {
             start: start.into(),
-            time_zone: Some("America/Los_Angeles".into()),
+            time_zone: Some(zone.into()),
         };
-        assert_eq!(
-            date.due_at()?,
-            expected.parse::<DateTime<Utc>>().expect("valid time")
-        );
+        assert_eq!(date.due_at()?, expected.parse::<Timestamp>()?);
     }
     Ok(())
 }
@@ -221,12 +245,14 @@ async fn creates_a_due_card_with_the_original_template() -> Result<(), NotionErr
         }),
     );
     with_api(stub, async |api| {
-        let start = crate::anki::use_case::now().timestamp_millis();
+        let start = Timestamp::now().as_millisecond();
         let created = api.request(Method::POST, "", json!({}), 201).await?;
-        let due =
-            DateTime::parse_from_rfc3339(created["next_review_at"].as_str().expect("timestamp"))
-                .expect("RFC 3339");
-        assert!(due.timestamp_millis() >= start);
+        let due = created["next_review_at"]
+            .as_str()
+            .expect("timestamp")
+            .parse::<Timestamp>()
+            .expect("RFC 3339");
+        assert!(due.as_millisecond() >= start);
         assert_eq!(created["is_due"], true);
         assert_eq!(created["repetition_count"], 0);
         Ok(())
@@ -249,7 +275,7 @@ async fn grades_from_the_stored_state_and_returns_only_the_confirmed_write()
         Json(saved)
     }));
     with_api(stub, async |api| {
-        let before = crate::anki::use_case::now().timestamp_millis();
+        let before = Timestamp::now().as_millisecond();
         let result = api
             .request(
                 Method::POST,
@@ -258,12 +284,14 @@ async fn grades_from_the_stored_state_and_returns_only_the_confirmed_write()
                 200,
             )
             .await?;
-        let after = crate::anki::use_case::now().timestamp_millis();
-        let due =
-            DateTime::parse_from_rfc3339(result["next_review_at"].as_str().expect("timestamp"))
-                .expect("RFC 3339");
+        let after = Timestamp::now().as_millisecond();
+        let due = result["next_review_at"]
+            .as_str()
+            .expect("timestamp")
+            .parse::<Timestamp>()
+            .expect("RFC 3339");
         // 2.5² × 1.5 days = 225 hours.
-        assert!((before..=after).contains(&(due.timestamp_millis() - 225 * 3_600_000)));
+        assert!((before..=after).contains(&(due.as_millisecond() - 225 * 3_600_000)));
         assert_eq!(result["repetition_count"], 2);
         assert_eq!(result["is_due"], false);
         assert_eq!(result["is_review_required"], true);
@@ -553,7 +581,17 @@ async fn rejects_malformed_schedules_and_mismatched_page_ids_before_grading()
     invalid_date["properties"]["nextReviewAt"]["date"]["start"] = json!("not a date");
     let mut missing_number = page();
     missing_number["properties"]["repetitionCount"]["number"] = Value::Null;
-    for row in [wrong_id, invalid_date, missing_number] {
+    let mut missing_zone = page();
+    missing_zone["properties"]["nextReviewAt"]["date"]["start"] = json!("2026-01-01T09:00:00");
+    let mut invalid_zone = missing_zone.clone();
+    invalid_zone["properties"]["nextReviewAt"]["date"]["time_zone"] = json!("Unknown/Zone");
+    for row in [
+        wrong_id,
+        invalid_date,
+        missing_number,
+        missing_zone,
+        invalid_zone,
+    ] {
         let writes = Arc::new(AtomicUsize::new(0));
         let count = writes.clone();
         let stub = Router::new().route(

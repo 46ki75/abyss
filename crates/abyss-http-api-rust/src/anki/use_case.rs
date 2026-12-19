@@ -1,6 +1,4 @@
-use std::time::SystemTime;
-
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use nia::BlockTree;
 use uuid::Uuid;
 
@@ -15,10 +13,6 @@ pub(super) enum Error {
     NotFound,
     TooDeep,
     Unavailable,
-}
-
-pub(super) fn now() -> DateTime<Utc> {
-    SystemTime::now().into()
 }
 
 impl<R: AnkiRepository> Anki<R> {
@@ -62,7 +56,7 @@ impl<R: AnkiRepository> Anki<R> {
             return Err(Error::InvalidInput);
         }
         self.repository
-            .create(title, Schedule::new(now()))
+            .create(title, Schedule::new(Timestamp::now()))
             .await
             .map_err(|_| Error::Unavailable)
     }
@@ -97,7 +91,7 @@ impl<R: AnkiRepository> Anki<R> {
         let card = self.get(id).await?;
         let schedule = card
             .schedule
-            .review(rating, now())
+            .review(rating, Timestamp::now())
             .ok_or(Error::Unavailable)?;
         self.repository
             .update(&card, Change::Review(schedule))

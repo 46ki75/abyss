@@ -1,7 +1,6 @@
 use std::{env, time::Duration};
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Offset, Utc};
-use chrono_tz::{GapInfo, Tz};
+use jiff::{Timestamp, civil, tz::TimeZone};
 use nia::{BlockKind, BlockTree, ChildBlock, ChildrenPage, FetchLimits, SendBlockSource};
 use reqwest::{Method, Url};
 use serde::Deserialize;
@@ -231,42 +230,22 @@ struct Date {
 
 fn text(fragments: Vec<PlainText>) -> Option<String> {
     let text: String = fragments.into_iter().map(|t| t.plain_text).collect();
-    let trimmed = text.trim();
+    let trimmed = crate::anki::trim_js(&text);
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 impl Date {
-    fn due_at(&self) -> Result<DateTime<Utc>, NotionError> {
+    fn due_at(&self) -> Result<Timestamp, jiff::Error> {
         // As in the original JavaScript client, date-only values start at UTC midnight.
-        if let Ok(date) = self.start.parse::<NaiveDate>() {
-            return Ok(date.and_time(chrono::NaiveTime::MIN).and_utc());
+        if let Ok(date) = civil::Date::strptime("%Y-%m-%d", &self.start) {
+            return TimeZone::UTC.to_timestamp(date.into());
         }
-        if let Ok(time) = DateTime::parse_from_rfc3339(&self.start) {
-            return Ok(time.to_utc());
+        // Notion omits the offset for named zones. Jiff's compatible resolution
+        // matches JS Date for skipped and repeated clock times.
+        if let Some(zone) = &self.time_zone {
+            return TimeZone::get(zone)?.to_timestamp(self.start.parse()?);
         }
-        // Notion omits the UTC offset when it supplies a named time zone.
-        let zone = self
-            .time_zone
-            .as_ref()
-            .and_then(|name| name.parse::<Tz>().ok())
-            .ok_or(NotionError::InvalidResponse)?;
-        let local = self
-            .start
-            .parse::<NaiveDateTime>()
-            .or_else(|_| NaiveDateTime::parse_from_str(&self.start, "%Y-%m-%dT%H:%M"))
-            .map_err(|_| NotionError::InvalidResponse)?;
-        // Match JS Date at DST transitions: choose the first occurrence of
-        // a repeated time and use the pre-transition offset for a skipped time.
-        if let Some(time) = local.and_local_timezone(zone).earliest() {
-            return Ok(time.to_utc());
-        }
-        let (_, offset) = GapInfo::new(&local, &zone)
-            .and_then(|gap| gap.begin)
-            .ok_or(NotionError::InvalidResponse)?;
-        local
-            .checked_sub_offset(offset.fix())
-            .map(|time| time.and_utc())
-            .ok_or(NotionError::InvalidResponse)
+        self.start.parse()
     }
 }
 
@@ -306,7 +285,7 @@ impl Page {
             schedule: Schedule {
                 ease_factor,
                 repetition_count: count as u32,
-                next_review_at: date.due_at()?,
+                next_review_at: date.due_at().map_err(|_| NotionError::InvalidResponse)?,
             },
             created_at: self.created_time,
             updated_at: self.last_edited_time,

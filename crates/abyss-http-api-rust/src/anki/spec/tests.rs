@@ -63,7 +63,8 @@ fn only_top_level_h1_markers_switch_sections_and_their_children_stay_in_order() 
             label("intro", "paragraph", "Before markers"),
             label("front", "heading_1", " FRONT "),
             label("question", "paragraph", "Question"),
-            block("back", "heading_1", json!({"rich_text":[text(" B"), text("aCk\n")], "is_toggleable":true})),
+            // The Kelvin sign lowercases to k in JavaScript.
+            block("back", "heading_1", json!({"rich_text":[text(" B"), text("aC\u{212a}\n")], "is_toggleable":true})),
             label("nested", "toggle", "Nested"),
             label("h2", "heading_2", "front"),
             label("notes", "heading_1", "Notes"),

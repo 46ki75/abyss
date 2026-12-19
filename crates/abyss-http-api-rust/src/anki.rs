@@ -18,6 +18,11 @@ mod use_case;
 pub use repository::{AnkiRepository, Card, CardPage, Change, NotionAnkiRepository, Tag};
 pub use scheduler::Schedule;
 
+// JavaScript trim() treats the BOM as whitespace, but not U+0085.
+fn trim_js(value: &str) -> &str {
+    value.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
+}
+
 pub(crate) fn router<R: AnkiRepository>(repository: R) -> OpenApiRouter {
     OpenApiRouter::default()
         .routes(routes!(controller::list_anki, controller::create_anki))

@@ -9,7 +9,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{MapAccess, Visitor, value::MapAccessDeserializer},
@@ -26,7 +26,7 @@ use uuid::Uuid;
 use super::{
     AnkiRepository, Card,
     spec::{AnkiBlocks, sections},
-    use_case::{Anki, Error, now},
+    use_case::{Anki, Error},
 };
 use crate::collection::{ErrorResponse, INTERNAL_ERROR, TagResponse};
 
@@ -84,7 +84,7 @@ pub(super) struct AnkiResponse {
 }
 
 impl AnkiResponse {
-    fn from_card(card: Card, at: DateTime<Utc>) -> Self {
+    fn from_card(card: Card, at: Timestamp) -> Self {
         Self {
             page_id: card.page_id.to_string(),
             title: card.title,
@@ -218,7 +218,7 @@ pub(super) async fn list_anki<R: AnkiRepository>(
     let page = anki
         .list(query.page_size.unwrap_or(100), query.next_cursor.as_deref())
         .await?;
-    let at = now();
+    let at = Timestamp::now();
     Ok(Json(AnkiPage {
         items: page
             .items
@@ -244,7 +244,7 @@ pub(super) async fn get_anki<R: AnkiRepository>(
     id: PageId,
 ) -> Result<Json<AnkiResponse>, Error> {
     let card = anki.get(page_id(id)?).await?;
-    Ok(Json(AnkiResponse::from_card(card, now())))
+    Ok(Json(AnkiResponse::from_card(card, Timestamp::now())))
 }
 
 /// Read front, back and explanation as independent Elmethis JSON Render documents.
@@ -284,7 +284,7 @@ pub(super) async fn create_anki<R: AnkiRepository>(
     let card = anki.create(input(body)?.title.as_deref()).await?;
     Ok((
         StatusCode::CREATED,
-        Json(AnkiResponse::from_card(card, now())),
+        Json(AnkiResponse::from_card(card, Timestamp::now())),
     ))
 }
 
@@ -307,7 +307,7 @@ pub(super) async fn update_anki<R: AnkiRepository>(
     let card = anki
         .set_flags(page_id(id)?, request.is_review_required, request.in_trash)
         .await?;
-    Ok(Json(AnkiResponse::from_card(card, now())))
+    Ok(Json(AnkiResponse::from_card(card, Timestamp::now())))
 }
 
 /// Grade once using the current stored schedule and server clock. Do not retry automatically.
@@ -326,5 +326,5 @@ pub(super) async fn review_anki<R: AnkiRepository>(
     body: Input<ReviewAnkiRequest>,
 ) -> Result<Json<AnkiResponse>, Error> {
     let card = anki.review(page_id(id)?, input(body)?.rating).await?;
-    Ok(Json(AnkiResponse::from_card(card, now())))
+    Ok(Json(AnkiResponse::from_card(card, Timestamp::now())))
 }

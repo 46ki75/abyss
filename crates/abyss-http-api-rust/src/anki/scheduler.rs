@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Server-owned state stored on the Notion card.
 #[derive(Debug, PartialEq)]
@@ -8,11 +8,11 @@ pub struct Schedule {
     /// Consecutive successful reviews.
     pub repetition_count: u32,
     /// Due instant, in UTC.
-    pub next_review_at: DateTime<Utc>,
+    pub next_review_at: Timestamp,
 }
 
 impl Schedule {
-    pub(super) fn new(now: DateTime<Utc>) -> Self {
+    pub(super) fn new(now: Timestamp) -> Self {
         Self {
             ease_factor: 2.5,
             repetition_count: 0,
@@ -21,11 +21,10 @@ impl Schedule {
     }
 
     pub(super) fn timestamp(&self) -> String {
-        self.next_review_at
-            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+        format!("{:.3}", self.next_review_at)
     }
 
-    pub(super) fn review(&self, rating: u8, now: DateTime<Utc>) -> Option<Self> {
+    pub(super) fn review(&self, rating: u8, now: Timestamp) -> Option<Self> {
         // Internal's modified SM-2 resets repetitions *before* computing the
         // interval for grade 2. The 1.3 floor applies only to failed grades.
         let (ease_factor, repetition_count, days) = match rating {
@@ -44,11 +43,11 @@ impl Schedule {
             _ => return None,
         };
         // Match JavaScript Date's truncation of the final timestamp, not the interval.
-        let millis = now.timestamp_millis() as f64 + days * 24.0 * 60.0 * 60.0 * 1000.0;
+        let millis = now.as_millisecond() as f64 + days * 24.0 * 60.0 * 60.0 * 1000.0;
         Some(Self {
             ease_factor,
             repetition_count,
-            next_review_at: DateTime::from_timestamp_millis(millis as i64)?,
+            next_review_at: Timestamp::from_millisecond(millis as i64).ok()?,
         })
     }
 }
@@ -58,7 +57,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn matches_the_original_client_for_every_grade() -> Result<(), chrono::ParseError> {
+    fn matches_the_original_client_for_every_grade() -> Result<(), jiff::Error> {
         let now = "2026-09-22T12:34:56.789Z".parse()?;
         let card = Schedule {
             repetition_count: 2,
@@ -85,8 +84,8 @@ mod tests {
     }
 
     #[test]
-    fn repeated_lucky_grades_never_make_the_next_review_immediately_due()
-    -> Result<(), chrono::ParseError> {
+    fn repeated_lucky_grades_never_make_the_next_review_immediately_due() -> Result<(), jiff::Error>
+    {
         let mut card = Schedule::new("2026-09-22T12:34:56.789Z".parse()?);
         for _ in 0..5 {
             card = card.review(2, card.next_review_at).expect("valid grade");
@@ -95,7 +94,7 @@ mod tests {
             let reviewed_at = card.next_review_at;
             card = card.review(3, reviewed_at).expect("valid grade");
             assert!(
-                card.next_review_at >= reviewed_at + chrono::Days::new(1),
+                card.next_review_at >= reviewed_at + std::time::Duration::from_hours(24),
                 "{card:?}"
             );
         }
@@ -105,8 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn preserves_the_failure_floor_and_success_cap_without_overflow()
-    -> Result<(), chrono::ParseError> {
+    fn preserves_the_failure_floor_and_success_cap_without_overflow() -> Result<(), jiff::Error> {
         let now = "2026-09-22T12:34:56.789Z".parse()?;
         let mut card = Schedule {
             ease_factor: 1.3,
@@ -116,13 +114,13 @@ mod tests {
         assert_eq!(card.review(2, now).expect("valid grade").ease_factor, 1.3);
         assert_eq!(
             card.review(3, now).expect("valid grade").next_review_at,
-            "2026-09-24T14:59:26.308Z".parse::<DateTime<Utc>>()?
+            "2026-09-24T14:59:26.308Z".parse::<Timestamp>()?
         );
         card.repetition_count = u32::MAX - 1;
         let capped = card.review(5, now).expect("valid grade");
         assert_eq!(
             capped.next_review_at,
-            "2026-12-22T18:34:56.789Z".parse::<DateTime<Utc>>()?
+            "2026-12-22T18:34:56.789Z".parse::<Timestamp>()?
         );
         assert!(capped.review(5, now).is_none());
         assert!(card.review(6, now).is_none());

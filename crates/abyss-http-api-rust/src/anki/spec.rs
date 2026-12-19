@@ -95,9 +95,7 @@ fn marker(child: &ChildBlock) -> String {
             _ => Some(run.plain_text.as_str()),
         })
         .collect();
-    // JavaScript trim() treats the BOM as whitespace, but not U+0085.
-    text.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
-        .to_ascii_lowercase()
+    super::trim_js(&text).to_lowercase()
 }
 
 // Group before splitting sections: returning to a section starts a new list.
