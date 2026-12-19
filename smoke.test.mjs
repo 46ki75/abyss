@@ -40,12 +40,17 @@ test("Anki prerenders only a loading placeholder without cards or review control
   assert.ok(!html.includes("next_review_at"));
   const main = html.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1];
   assert.ok(main);
-  // Ignore only the main navigation and Solid hydration markers.
-  const content = main
-    .replace(/<!--.*?-->/gs, "")
-    .replace(/^\s*<nav\b[^>]*aria-label="Main"[^>]*>.*?<\/nav>/s, "")
-    .trim();
-  assert.ok(/^<p\b[^>]*>Loading Anki(?:…|&#8230;)<\/p>$/.test(content));
+  const navigation = main.match(
+    /^\s*<nav\b[^>]*aria-label="Main"[^>]*>.*?<\/nav>/s,
+  );
+  assert.ok(navigation);
+  // Accept Solid's hydration markers, not arbitrary comments containing data.
+  const content = main.slice(navigation[0].length).trim();
+  assert.ok(
+    /^<!--\$-->\s*<p\b[^>]*>Loading Anki(?:…|&#8230;)<\/p>\s*<!--\/-->$/.test(
+      content,
+    ),
+  );
 });
 
 test("the API reference serves one same-origin contract for both services", async () => {
