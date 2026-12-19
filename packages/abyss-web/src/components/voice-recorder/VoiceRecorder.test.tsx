@@ -85,6 +85,24 @@ test("allows manual playback and releases the old clip and active capture on ret
   expect(stopTrack).toHaveBeenCalledTimes(2);
 });
 
+test("a denied replacement recording leaves the previous clip available", async () => {
+  const { recorders, getUserMedia } = mockMicrophone();
+  using revoke = vi.spyOn(URL, "revokeObjectURL");
+  const view = render(() => <VoiceRecorder />);
+  const start = view.getByRole("button", { name: "Start recording" });
+  start.click();
+  (await view.findByRole("button", { name: "Stop recording" })).click();
+  flush(() => recorders[0].finish("sample"));
+  const audio = view.getByLabelText("Recorded audio");
+  getUserMedia.mockRejectedValueOnce(
+    new DOMException("Denied", "NotAllowedError"),
+  );
+  start.click();
+  await view.findByRole("alert");
+  expect(view.queryByLabelText("Recorded audio")).toBe(audio);
+  expect(revoke).not.toHaveBeenCalled();
+});
+
 test("releases permission granted after unmount without starting capture", async () => {
   const { getUserMedia, stream, stopTrack, recorders } = mockMicrophone();
   const permission = Promise.withResolvers<typeof stream>();

@@ -4,6 +4,7 @@ import { elmethisBlockRegistry } from "@elmethis/solid-json-render/blocks";
 import type { JSX } from "@solidjs/web";
 import {
   createEffect,
+  createMemo,
   createSignal,
   onCleanup,
   onSettled,
@@ -28,7 +29,7 @@ export interface EnglishPhraseProps {
 
 export function EnglishPhrase(props: EnglishPhraseProps) {
   const [localAutoplay, setLocalAutoplay] = createSignal(false);
-  const autoplay = () => props.autoplayTts ?? localAutoplay();
+  const autoplay = createMemo(() => props.autoplayTts ?? localAutoplay());
   let audio: HTMLAudioElement | undefined;
 
   function playAudio() {

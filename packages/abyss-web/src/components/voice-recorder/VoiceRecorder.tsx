@@ -51,7 +51,6 @@ export function VoiceRecorder() {
       return;
     }
 
-    setRecording(undefined);
     setError(undefined);
     setPhase("requesting");
     try {
@@ -78,6 +77,7 @@ export function VoiceRecorder() {
       };
       recorder.onerror = () => fail("Recording failed. Try again.");
       recorder.start();
+      setRecording(undefined);
       setPhase("recording");
     } catch {
       if (!disposed) {

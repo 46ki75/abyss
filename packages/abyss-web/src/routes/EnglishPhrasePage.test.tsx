@@ -117,6 +117,26 @@ test("refresh follows the current page ID and picks the first phrase if it disap
   expect(view.queryByRole("button", { name: "Next phrase" })).toBeNull();
 });
 
+test("refreshing another phrase does not pause or restart the current audio", async () => {
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  using pause = vi.spyOn(HTMLMediaElement.prototype, "pause");
+  using view = renderPage(
+    Response.json([first, second]),
+    Response.json([{ ...second, tts: "https://example.test/b.mp3" }, first]),
+    Response.json([first, second]),
+  );
+  const refresh = view.getByRole("button", { name: "Refresh English phrases" });
+  (await view.findByRole("button", { name: "Replay audio" })).click();
+  refresh.click();
+  await view.findByText("Phrase 2 of 2");
+  expect(pause).not.toHaveBeenCalled();
+  flush(() => view.getByRole("switch").click());
+  play.mockClear();
+  refresh.click();
+  await view.findByText("Phrase 1 of 2");
+  expect(play).not.toHaveBeenCalled();
+});
+
 test("restoring a removed phrase does not override the new selection", async () => {
   const third = phrase("c", "Welcome!");
   using view = renderPage(
