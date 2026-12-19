@@ -4,6 +4,7 @@ import {
   type EnglishPhraseProps,
 } from "../components/english-phrase/EnglishPhrase";
 import { VoiceRecorder } from "../components/voice-recorder/VoiceRecorder";
+import { hasKeyboardFocus } from "../focus";
 import styles from "./EnglishPhraseContainer.module.css";
 
 export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
@@ -19,8 +20,7 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
     function keyboardControl() {
       const focused = document.activeElement;
       if (
-        focused?.matches(":focus-visible") &&
-        focused !== document.body &&
+        hasKeyboardFocus(focused) &&
         !dock.contains(focused) &&
         focused !== reference
       )

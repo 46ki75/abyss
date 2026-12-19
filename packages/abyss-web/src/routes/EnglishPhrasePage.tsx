@@ -1,6 +1,7 @@
 import {
   QueryClient,
   QueryClientProvider,
+  replaceEqualDeep,
   useQuery,
 } from "@tanstack/solid-query";
 import {
@@ -11,7 +12,9 @@ import {
   Show,
 } from "solid-js";
 import { Collection } from "../components/collection/Collection";
+import type { EnglishPhraseProps } from "../components/english-phrase/EnglishPhrase";
 import { EnglishPhraseContainer } from "../containers/EnglishPhraseContainer";
+import { hasKeyboardFocus } from "../focus";
 import { api, loadCollection } from "../openapi/client";
 import type { components } from "../openapi/schema";
 import { webUrl } from "../web-url";
@@ -119,9 +122,7 @@ function Practice(props: { items: Phrase[] }) {
     (id ? position : empty)?.scrollIntoView({ block: "nearest" });
     // Only an explicit shortcut should interrupt navigation outside practice.
     if (
-      focused &&
-      focused !== document.body &&
-      focused.matches(":focus-visible") &&
+      hasKeyboardFocus(focused) &&
       !practice.contains(focused) &&
       focused.getBoundingClientRect().top < 0
     ) {
@@ -136,7 +137,7 @@ function Practice(props: { items: Phrase[] }) {
   }
 
   const current = () => props.items[index()];
-  const phraseProps = createMemo(() => {
+  const phraseProps = createMemo<EnglishPhraseProps | undefined>((previous) => {
     const phrase = current();
     if (!phrase) return;
     return {
@@ -145,7 +146,12 @@ function Practice(props: { items: Phrase[] }) {
         reference = element;
       },
       text: phrase.text,
-      spec: phrase.spec,
+      // Query shares arrays by index. Keep unchanged links mounted when the
+      // selected phrase moves to a different index during refresh.
+      spec:
+        previous?.phraseId === phrase.id
+          ? replaceEqualDeep(previous.spec, phrase.spec)
+          : phrase.spec,
       tts: webUrl(phrase.tts ?? "", true),
       onNext: props.items.length > 1 ? next : undefined,
     };

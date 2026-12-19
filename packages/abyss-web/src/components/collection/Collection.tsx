@@ -1,6 +1,7 @@
 import { ElmHeading, ElmMdiIcon } from "@elmethis/solid";
 import { mdiRefresh } from "@mdi/js";
 import { createEffect, createSignal, type ParentProps, Show } from "solid-js";
+import { isCenterVisible } from "../../focus";
 import styles from "./Collection.module.css";
 
 export function Collection(
@@ -15,11 +16,13 @@ export function Collection(
 ) {
   // Native disabled would drop keyboard focus during a retry.
   const [focused, setFocused] = createSignal(false);
+  let refresh!: HTMLButtonElement;
   let alert!: HTMLParagraphElement;
   createEffect(
     () => focused() && props.error,
     (error) => {
-      if (error) alert.scrollIntoView({ block: "nearest" });
+      if (error && isCenterVisible(refresh))
+        alert.scrollIntoView({ block: "nearest" });
     },
   );
 
@@ -28,6 +31,7 @@ export function Collection(
       <div class={styles.header}>
         <ElmHeading level={2}>{props.heading ?? props.label}</ElmHeading>
         <button
+          ref={refresh}
           type="button"
           aria-label={props.refreshLabel}
           title={props.refreshLabel}

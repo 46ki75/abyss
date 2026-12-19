@@ -10,6 +10,7 @@ import {
   onSettled,
   Show,
 } from "solid-js";
+import { hasKeyboardFocus, isCenterVisible } from "../../focus";
 import styles from "./EnglishPhrase.module.css";
 
 const replayKeys = ["ArrowUp", "w", "k"];
@@ -50,23 +51,13 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     reference.focus({ preventScroll: true });
   }
 
-  function hasKeyboardFocus(focused: Element | null): focused is Element {
-    return (
-      focused !== null &&
-      focused !== document.body &&
-      focused.matches(":focus-visible")
-    );
-  }
-
-  // Snapshot the button before an alert moves it, including any fixed overlays.
+  // Snapshot the button before an alert moves it.
   function visibleButton() {
     const focused = document.activeElement;
-    if (!hasKeyboardFocus(focused) || !controls.contains(focused)) return;
-    const { left, top, width, height } = focused.getBoundingClientRect();
     if (
-      focused.contains(
-        document.elementFromPoint(left + width / 2, top + height / 2),
-      )
+      hasKeyboardFocus(focused) &&
+      controls.contains(focused) &&
+      isCenterVisible(focused)
     )
       return focused;
   }
@@ -161,13 +152,14 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     }
     if (!action) return;
 
-    // Widths round to whole CSS pixels; at high DPI the gap can be 1 at the end.
-    // Let the reference pan while more remains. D/L still advance.
+    // The two widths round to CSS pixels; scrollLeft also snaps to device pixels.
+    // Allow for both at the end of a native pan. D/L still advance anywhere.
     if (
       key === "ArrowRight" &&
       event.target instanceof Node &&
       reference.contains(event.target) &&
-      reference.scrollWidth - reference.clientWidth - reference.scrollLeft > 1
+      reference.scrollWidth - reference.clientWidth - reference.scrollLeft >
+        1 + 1 / window.devicePixelRatio
     ) {
       return;
     }

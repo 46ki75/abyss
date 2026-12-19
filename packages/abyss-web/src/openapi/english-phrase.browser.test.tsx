@@ -1,6 +1,6 @@
 import { render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import spec from "../../../../crates/abyss-http-api-rust/tests/fixtures/equation.json";
 import { EnglishPhrase } from "../components/english-phrase/EnglishPhrase";
@@ -100,9 +100,14 @@ test.each(["reference", "link"])(
     await expect.poll(() => reference.scrollLeft).toBeGreaterThan(0);
     reference.scrollLeft = reference.scrollWidth;
     if (focus === "link") {
-      // At 2× scale Chromium reports a one-pixel gap at the physical limit.
-      Object.defineProperty(reference, "scrollWidth", {
-        value: reference.clientWidth + reference.scrollLeft + 1,
+      // Chromium at 1.5×: both widths are integers, but scrollLeft is not.
+      using _scale = vi
+        .spyOn(window, "devicePixelRatio", "get")
+        .mockReturnValue(1.5);
+      Object.defineProperties(reference, {
+        scrollWidth: { value: 360 },
+        clientWidth: { value: 278 },
+        scrollLeft: { value: 80.666664 },
       });
       await userEvent.keyboard("{ArrowRight}");
     } else {

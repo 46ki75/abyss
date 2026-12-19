@@ -411,6 +411,60 @@ test("a global shortcut moves focus to the phrase if it scrolls the header out o
   );
 });
 
+test("a late refresh failure does not undo End while reading a long phrase", async () => {
+  await page.viewport(360, 640);
+  const pending = Promise.withResolvers<Response>();
+  const nav = render(() => <a href="/">Bookmarks</a>);
+  using view = renderPractice(
+    Response.json([phrase("a", "Long phrase. ".repeat(150))]),
+    pending.promise,
+  );
+  await view.findByRole("switch");
+  nav.getByRole("link").focus();
+  await userEvent.tab();
+  const refresh = view.getByRole("button", { name: "Refresh English phrases" });
+  expect(document.activeElement).toBe(refresh);
+  await userEvent.keyboard("{Enter}{End}");
+  await expect
+    .poll(
+      () =>
+        document.documentElement.scrollHeight -
+        window.innerHeight -
+        window.scrollY,
+    )
+    .toBeLessThan(1);
+  const before = window.scrollY;
+  expect(before).toBeGreaterThan(window.innerHeight);
+  pending.resolve(new Response(null, { status: 500 }));
+  await view.findByRole("alert");
+  window.dispatchEvent(new Event("resize"));
+  expect(document.activeElement).toBe(refresh);
+  expect(window.scrollY).toBeGreaterThanOrEqual(before);
+});
+
+test("reordering unchanged phrases keeps focus on the same inline link", async () => {
+  const linked = phrase("a", "One Two");
+  linked.spec.elements = {
+    root: { type: "Paragraph", props: {}, children: ["one", "two"] },
+    one: { type: "LinkText", props: { text: "One ", href: "/one" } },
+    two: { type: "LinkText", props: { text: "Two", href: "/two" } },
+  };
+  const pending = Promise.withResolvers<Response>();
+  using view = renderPractice(Response.json([linked, second]), pending.promise);
+  const link = await view.findByRole("link", { name: "Two" });
+  await userEvent.click(
+    view.getByRole("button", { name: "Refresh English phrases" }),
+  );
+  view.getByRole("link", { name: "One" }).focus();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(link);
+  pending.resolve(Response.json([phrase("c", "Third."), linked, second]));
+  await view.findByText("Phrase 2 of 3");
+  expect(document.activeElement).toBe(link);
+  await userEvent.tab();
+  expect(document.activeElement).toBe(view.getByRole("switch"));
+});
+
 test("a delayed refresh cannot cover the focused Next button", async () => {
   await page.viewport(360, 480);
   const pending = Promise.withResolvers<Response>();
