@@ -115,6 +115,26 @@ test("replays from the start and advances by button or shortcut, even after play
   expect(fireEvent.keyDown(document.body, { key: "d" })).toBe(true);
 });
 
+test("reports failed audio, reloads it on replay and scopes errors to the current clip", () => {
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  using load = vi
+    .spyOn(HTMLMediaElement.prototype, "load")
+    .mockImplementation(() => {});
+  const [source, setSource] = createSignal(tts);
+  const view = render(() => <EnglishPhrase text="Hello" tts={source()} />);
+  const audio = view.container.querySelector("audio")!;
+  Object.defineProperty(audio, "error", { value: { code: 4 } });
+  flush(() => fireEvent.error(audio));
+  expect(view.getByRole("alert").textContent).toContain("Could not play");
+  fireEvent.keyDown(document.body, { key: "k" });
+  expect(load).toHaveBeenCalledBefore(play);
+  flush(() => fireEvent.playing(audio));
+  expect(view.queryByRole("alert")).toBeNull();
+  flush(() => fireEvent.error(audio));
+  flush(() => setSource("https://example.test/second.mp3"));
+  expect(view.queryByRole("alert")).toBeNull();
+});
+
 test("respects editor and media controls, modifiers, repeats, composition and handled keys", () => {
   using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   const onNext = vi.fn();

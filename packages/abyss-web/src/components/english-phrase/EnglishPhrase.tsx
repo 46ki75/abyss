@@ -32,6 +32,8 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
   let audio: HTMLAudioElement | undefined;
 
   function playAudio() {
+    // A media element with a failed source won't retry on play() alone.
+    if (audio?.error) audio.load();
     void audio?.play().catch(() => {
       // Browsers can block autoplay. Manual replay is still available.
     });
@@ -123,21 +125,31 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
 
       <Show when={props.tts} keyed>
         {(src) => {
+          const [failed, setFailed] = createSignal(false);
           let clip: HTMLAudioElement | undefined;
           onCleanup(() => {
             clip?.pause();
             if (audio === clip) audio = undefined;
           });
           return (
-            <audio
-              ref={(element) => {
-                clip = audio = element;
-              }}
-              src={src}
-              autoplay={autoplay()}
-              preload="none"
-              hidden
-            />
+            <>
+              <audio
+                ref={(element) => {
+                  clip = audio = element;
+                }}
+                src={src}
+                autoplay={autoplay()}
+                preload="none"
+                hidden
+                onError={() => setFailed(true)}
+                onPlaying={() => setFailed(false)}
+              />
+              <Show when={failed()}>
+                <p role="alert">
+                  Could not play audio. Try replaying or refresh the phrases.
+                </p>
+              </Show>
+            </>
           );
         }}
       </Show>
