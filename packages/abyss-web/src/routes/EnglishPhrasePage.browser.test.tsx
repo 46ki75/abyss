@@ -442,28 +442,45 @@ test("a late refresh failure does not undo End while reading a long phrase", asy
   expect(window.scrollY).toBeGreaterThanOrEqual(before);
 });
 
-test("reordering unchanged phrases keeps focus on the same inline link", async () => {
-  const linked = phrase("a", "One Two");
-  linked.spec.elements = {
-    root: { type: "Paragraph", props: {}, children: ["one", "two"] },
-    one: { type: "LinkText", props: { text: "One ", href: "/one" } },
-    two: { type: "LinkText", props: { text: "Two", href: "/two" } },
-  };
-  const pending = Promise.withResolvers<Response>();
-  using view = renderPractice(Response.json([linked, second]), pending.promise);
-  const link = await view.findByRole("link", { name: "Two" });
-  await userEvent.click(
-    view.getByRole("button", { name: "Refresh English phrases" }),
-  );
-  view.getByRole("link", { name: "One" }).focus();
-  await userEvent.tab();
-  expect(document.activeElement).toBe(link);
-  pending.resolve(Response.json([phrase("c", "Third."), linked, second]));
-  await view.findByText("Phrase 2 of 3");
-  expect(document.activeElement).toBe(link);
-  await userEvent.tab();
-  expect(document.activeElement).toBe(view.getByRole("switch"));
-});
+test.each(["reorder", "edit trailing text"])(
+  "refresh keeps focus on an unchanged inline link (%s)",
+  async (change) => {
+    const linked = phrase("a", "One Two before.");
+    linked.spec.elements = {
+      root: { type: "Paragraph", props: {}, children: ["one", "two", "tail"] },
+      one: { type: "LinkText", props: { text: "One ", href: "/one" } },
+      two: { type: "LinkText", props: { text: "Two", href: "/two" } },
+      tail: { type: "RichText", props: { text: " before." } },
+    };
+    const pending = Promise.withResolvers<Response>();
+    using view = renderPractice(
+      Response.json([linked, second]),
+      pending.promise,
+    );
+    const link = await view.findByRole("link", { name: "Two" });
+    await userEvent.click(
+      view.getByRole("button", { name: "Refresh English phrases" }),
+    );
+    view.getByRole("link", { name: "One" }).focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(link);
+    if (change === "reorder") {
+      pending.resolve(Response.json([phrase("c", "Third."), linked, second]));
+      await view.findByText("Phrase 2 of 3");
+    } else {
+      linked.text = "One Two after.";
+      linked.spec.elements.tail = {
+        type: "RichText",
+        props: { text: " after." },
+      };
+      pending.resolve(Response.json([linked, second]));
+      await view.findByText("after.");
+    }
+    expect(document.activeElement).toBe(link);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(view.getByRole("switch"));
+  },
+);
 
 test("a delayed refresh cannot cover the focused Next button", async () => {
   await page.viewport(360, 480);

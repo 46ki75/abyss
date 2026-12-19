@@ -5,6 +5,7 @@ import type { JSX } from "@solidjs/web";
 import {
   createEffect,
   createMemo,
+  createProjection,
   createSignal,
   onCleanup,
   onSettled,
@@ -94,9 +95,11 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
         aria-label="Reference text"
       >
         <Show when={props.spec} fallback={<p>{props.text}</p>}>
-          {(spec) => (
-            <Renderer registry={elmethisBlockRegistry} spec={spec()} />
-          )}
+          {(spec) => {
+            // Track each element by key so edits to sibling runs don't replace focused links.
+            const content = createProjection(() => spec());
+            return <Renderer registry={elmethisBlockRegistry} spec={content} />;
+          }}
         </Show>
       </div>
     );

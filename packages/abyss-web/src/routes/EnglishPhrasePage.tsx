@@ -1,7 +1,6 @@
 import {
   QueryClient,
   QueryClientProvider,
-  replaceEqualDeep,
   useQuery,
 } from "@tanstack/solid-query";
 import {
@@ -12,7 +11,6 @@ import {
   Show,
 } from "solid-js";
 import { Collection } from "../components/collection/Collection";
-import type { EnglishPhraseProps } from "../components/english-phrase/EnglishPhrase";
 import { EnglishPhraseContainer } from "../containers/EnglishPhraseContainer";
 import { hasKeyboardFocus } from "../focus";
 import { api, loadCollection } from "../openapi/client";
@@ -104,7 +102,13 @@ function Practice(props: { items: Phrase[] }) {
 
   function handleFocusOut(event: FocusEvent) {
     const previous = event.target;
-    if (event.relatedTarget || !(previous instanceof Element)) return;
+    // The recorder owns focus when replacing its playback controls.
+    if (
+      event.relatedTarget ||
+      !(previous instanceof Element) ||
+      previous instanceof HTMLMediaElement
+    )
+      return;
     // Navigation or a delayed refresh can remove a focused link or control.
     // Wait for the new content and don't override an existing focus transfer.
     queueMicrotask(() => {
@@ -137,7 +141,7 @@ function Practice(props: { items: Phrase[] }) {
   }
 
   const current = () => props.items[index()];
-  const phraseProps = createMemo<EnglishPhraseProps | undefined>((previous) => {
+  const phraseProps = createMemo(() => {
     const phrase = current();
     if (!phrase) return;
     return {
@@ -146,12 +150,7 @@ function Practice(props: { items: Phrase[] }) {
         reference = element;
       },
       text: phrase.text,
-      // Query shares arrays by index. Keep unchanged links mounted when the
-      // selected phrase moves to a different index during refresh.
-      spec:
-        previous?.phraseId === phrase.id
-          ? replaceEqualDeep(previous.spec, phrase.spec)
-          : phrase.spec,
+      spec: phrase.spec,
       tts: webUrl(phrase.tts ?? "", true),
       onNext: props.items.length > 1 ? next : undefined,
     };

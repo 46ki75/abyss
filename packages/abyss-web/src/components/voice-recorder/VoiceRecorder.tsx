@@ -15,6 +15,8 @@ export function VoiceRecorder() {
   const [recording, setRecording] = createSignal<Blob>();
   const [autoplay, setAutoplay] = createSignal(true);
   const [error, setError] = createSignal<string>();
+  let button!: HTMLButtonElement;
+  let playback: HTMLAudioElement | undefined;
   let recorder: MediaRecorder | undefined;
   let stream: MediaStream | undefined;
   let disposed = false;
@@ -77,6 +79,7 @@ export function VoiceRecorder() {
       };
       recorder.onerror = () => fail("Recording failed. Try again.");
       recorder.start();
+      if (document.activeElement === playback) button.focus();
       setRecording(undefined);
       setPhase("recording");
     } catch {
@@ -106,6 +109,7 @@ export function VoiceRecorder() {
   return (
     <section class={styles.recorder} aria-label="Voice recorder">
       <ElmButton
+        ref={button}
         class={styles.record}
         type="button"
         primary
@@ -134,14 +138,14 @@ export function VoiceRecorder() {
       <Show when={recording()} keyed>
         {(clip) => {
           const src = URL.createObjectURL(clip);
-          let audio!: HTMLAudioElement;
           onCleanup(() => {
-            audio.pause();
+            playback?.pause();
+            playback = undefined;
             URL.revokeObjectURL(src);
           });
           return (
             <audio
-              ref={audio}
+              ref={playback}
               src={src}
               controls
               autoplay={autoplay()}
