@@ -110,7 +110,8 @@ export function AnkiPage() {
     const created = next.created && next.created !== previous.created;
     const failed =
       next.blockError &&
-      (!previous.blockError || previous.pending === "blocks");
+      (previous.blockError !== next.blockError ||
+        previous.pending === "blocks");
     if (!created && !failed && next.queueError === previous.queueError) return;
     const focused = document.activeElement;
     if (
@@ -278,7 +279,7 @@ export function AnkiPage() {
             </div>
             <Show when={view().blockError}>
               <p ref={cardError} role="alert" class={styles.error}>
-                Could not load this card. Refresh the card to try again.
+                {view().blockError}
               </p>
             </Show>
             <Show when={view().created}>
@@ -343,7 +344,7 @@ export function AnkiPage() {
                   <AnkiReviewer
                     blocks={blocks}
                     summary={position}
-                    disabled={locked() || view().blockError}
+                    disabled={locked() || !!view().blockError}
                     isRepeatClick={repeated}
                     onRate={grade}
                   />

@@ -281,6 +281,39 @@ test.each(["HTML", "JSON"])(
   },
 );
 
+test.each([
+  [500, "Card exceeds the renderer nesting limit", /Reduce.*nesting.*Notion/i],
+  [404, "Card not found", /refresh the queue/i],
+] as const)(
+  "a %i block failure explains recovery without grading a missing answer",
+  async (status, message, guidance) => {
+    const missing = status === 404;
+    using view = renderAnki(
+      queue([first, second]),
+      Response.json({ error: message }, { status }),
+      ...(missing ? [queue([second])] : []),
+      Response.json(blocks("Recovered")),
+    );
+    const alert = await view.findByRole("alert");
+    expect(alert.textContent).toMatch(guidance);
+    expect(
+      view.getByRole("link", { name: "Edit in Notion" }).getAttribute("href"),
+    ).toBe(first.url);
+    key("Enter");
+    key("s");
+    expect(view.requests).toHaveLength(2);
+    view.button(missing ? "Refresh Anki queue" : "Refresh card").click();
+    await view.findByText("Recovered");
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(view.requests.every((request) => request.method === "GET")).toBe(
+      true,
+    );
+    expect(new URL(view.requests.at(-1)!.url).pathname).toBe(
+      `/api/rust/anki/${missing ? second.page_id : first.page_id}/blocks`,
+    );
+  },
+);
+
 test("rejects incomplete or cyclic queues, and recovers from a block failure without submitting blind grades", async () => {
   using view = renderAnki(
     queue([first], "cursor"),

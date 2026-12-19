@@ -9,6 +9,8 @@ export type Change =
   | { type: "grade"; page_id: string; rating: number };
 
 export class IncompleteQueue extends Error {}
+export class CardNotFound extends Error {}
+export class CardTooDeep extends Error {}
 
 // Rust may retry one rate-limited read (8 s + 1 s + 8 s). Leave 5 s for
 // transport, then add the block traversal or single write where applicable.
@@ -57,7 +59,7 @@ export async function loadQueue({ signal }: { signal: AbortSignal }) {
 }
 
 export async function loadBlocks(page_id: string, signal: AbortSignal) {
-  const { data } = await loadCollection(
+  const { data, error, response } = await loadCollection(
     signal,
     (options) =>
       api.GET("/api/rust/anki/{page_id}/blocks", {
@@ -66,6 +68,13 @@ export async function loadBlocks(page_id: string, signal: AbortSignal) {
       }),
     readDeadline + 30_000,
   );
+  if (response.status === 404 && error?.error === "Card not found")
+    throw new CardNotFound();
+  if (
+    response.status === 500 &&
+    error?.error === "Card exceeds the renderer nesting limit"
+  )
+    throw new CardTooDeep();
   if (
     !data ||
     ![data.front, data.back, data.explanation].every(

@@ -3,6 +3,8 @@ import { createMemo, createSignal, onCleanup, onSettled } from "solid-js";
 import {
   type Blocks,
   type Card,
+  CardNotFound,
+  CardTooDeep,
   type Change,
   IncompleteQueue,
   loadBlocks,
@@ -18,7 +20,7 @@ interface Review {
   blocks?: Blocks;
   pending?: "queue" | "blocks" | Change["type"];
   queueError?: string;
-  blockError?: boolean;
+  blockError?: string;
   uncertain?: Change["type"];
   created?: Card;
 }
@@ -75,9 +77,15 @@ export function createAnkiReview() {
         queryKey: ["anki", card.page_id, "blocks"],
         queryFn: ({ signal }) => loadBlocks(card.page_id, signal),
       });
-      setState({ ...next, blocks, blockError: false });
-    } catch {
-      setState({ ...next, blockError: true });
+      setState({ ...next, blocks, blockError: undefined });
+    } catch (error) {
+      const blockError =
+        error instanceof CardTooDeep
+          ? "Reduce the block nesting in Notion, then refresh this card."
+          : error instanceof CardNotFound
+            ? "Card not found. Refresh the queue to reload the available cards."
+            : "Could not load this card. Refresh the card to try again.";
+      setState({ ...next, blockError });
     }
   }
 
