@@ -106,9 +106,22 @@ export function VoiceRecorder() {
     phase() === "idle" && held() && previous ? previous : snapshot(),
   );
 
+  // Enter clicks on every keydown. Space clicks on keyup, by which time
+  // a stream ending on its own may have changed Stop back to Start.
+  let keyPhase: keyof typeof statuses | undefined;
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!event.repeat) keyPhase = display().phase;
+    else if (event.key === "Enter") event.preventDefault();
+  }
+
   function toggleRecording(event: MouseEvent) {
-    // Keyboard and assistive clicks have no pointer press (detail is zero).
-    if (event.detail && !button.contains(held())) return;
+    const intended = keyPhase;
+    keyPhase = undefined;
+    // Let Space release normally; canceling keyup leaves the button pressed.
+    if (event.detail) {
+      if (!button.contains(held())) return;
+    } else if (intended && intended !== phase()) return;
     if (display().phase !== phase()) return;
     if (phase() === "idle") {
       void start();
@@ -134,6 +147,10 @@ export function VoiceRecorder() {
         aria-label={label()}
         title={label()}
         onClick={toggleRecording}
+        onKeyDown={handleKeyDown}
+        onBlur={() => {
+          keyPhase = undefined;
+        }}
         isLoading={busy()}
         aria-disabled={busy() ? "true" : undefined}
       >
