@@ -1,0 +1,159 @@
+import { ElmButton, ElmMdiIcon } from "@elmethis/solid";
+import { mdiMicrophone, mdiStop } from "@mdi/js";
+import { createSignal, onCleanup, Show } from "solid-js";
+import styles from "./VoiceRecorder.module.css";
+
+const statuses = {
+  idle: "",
+  requesting: "Waiting for microphone access…",
+  recording: "Recording…",
+  stopping: "Preparing playback…",
+};
+
+export function VoiceRecorder() {
+  const [phase, setPhase] = createSignal<keyof typeof statuses>("idle");
+  const [recording, setRecording] = createSignal<Blob>();
+  const [autoplay, setAutoplay] = createSignal(true);
+  const [error, setError] = createSignal<string>();
+  let recorder: MediaRecorder | undefined;
+  let stream: MediaStream | undefined;
+  let disposed = false;
+
+  function releaseMicrophone() {
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      recorder.onerror = null;
+      if (recorder.state !== "inactive") recorder.stop();
+      recorder = undefined;
+    }
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = undefined;
+  }
+
+  onCleanup(() => {
+    disposed = true;
+    releaseMicrophone();
+  });
+
+  function fail(message: string) {
+    releaseMicrophone();
+    setPhase("idle");
+    setError(message);
+  }
+
+  async function start() {
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setError("Recording requires a supported browser on HTTPS or localhost.");
+      return;
+    }
+
+    setRecording(undefined);
+    setError(undefined);
+    setPhase("requesting");
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Permission may arrive after the recorder has unmounted.
+      if (disposed) {
+        releaseMicrophone();
+        return;
+      }
+
+      recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = ({ data }) => {
+        if (data.size) chunks.push(data);
+      };
+      recorder.onstop = () => {
+        releaseMicrophone();
+        setPhase("idle");
+        if (chunks.length) {
+          setRecording(new Blob(chunks, { type: chunks[0].type }));
+        } else {
+          setError("No audio was captured. Try recording again.");
+        }
+      };
+      recorder.onerror = () => fail("Recording failed. Try again.");
+      recorder.start();
+      setPhase("recording");
+    } catch {
+      if (!disposed) {
+        fail(
+          stream
+            ? "Recording failed. Try again."
+            : "Could not access the microphone. Check microphone permissions and make sure a microphone is connected.",
+        );
+      }
+    }
+  }
+
+  function toggleRecording() {
+    if (phase() === "idle") {
+      void start();
+    } else if (phase() === "recording" && recorder?.state === "recording") {
+      setPhase("stopping");
+      recorder.stop();
+    }
+  }
+
+  const showStop = () => phase() === "recording" || phase() === "stopping";
+  const label = () => (showStop() ? "Stop recording" : "Start recording");
+
+  return (
+    <section class={styles.recorder} aria-label="Voice recorder">
+      <ElmButton
+        class={styles.record}
+        type="button"
+        primary
+        aria-label={label()}
+        title={label()}
+        onClick={toggleRecording}
+        disabled={phase() === "requesting" || phase() === "stopping"}
+      >
+        <ElmMdiIcon
+          path={showStop() ? mdiStop : mdiMicrophone}
+          size="1.25rem"
+        />
+      </ElmButton>
+      <label>
+        <input
+          type="checkbox"
+          checked={autoplay()}
+          onChange={(event) => setAutoplay(event.currentTarget.checked)}
+        />
+        Autoplay recording
+      </label>
+      <p class={styles.status} aria-live="polite">
+        {statuses[phase()]}
+      </p>
+      <Show when={recording()} keyed>
+        {(clip) => {
+          const src = URL.createObjectURL(clip);
+          let audio!: HTMLAudioElement;
+          onCleanup(() => {
+            audio.pause();
+            URL.revokeObjectURL(src);
+          });
+          return (
+            <audio
+              ref={audio}
+              src={src}
+              controls
+              autoplay={autoplay()}
+              aria-label="Recorded audio"
+              onError={() =>
+                setError("Could not play the recording. Try recording again.")
+              }
+            />
+          );
+        }}
+      </Show>
+      <Show when={error()}>
+        <p role="alert">{error()}</p>
+      </Show>
+    </section>
+  );
+}

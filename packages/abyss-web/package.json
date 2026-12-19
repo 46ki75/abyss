@@ -10,6 +10,7 @@
   "dependencies": {
     "@elmethis/core": "0.27.0",
     "@elmethis/solid": "0.12.0",
+    "@elmethis/solid-json-render": "0.1.0",
     "@formkit/auto-animate": "0.11.0",
     "@mdi/js": "7.4.47",
     "@scalar/api-reference": "1.88.0",
@@ -19,7 +20,6 @@
     "solid-js": "2.0.5"
   },
   "devDependencies": {
-    "@elmethis/solid-json-render": "0.1.0",
     "@scalar/openapi-parser": "0.29.35",
     "@solidjs/testing-library": "1.0.0-rc.2",
     "@solidjs/vite-plugin": "3.0.1",

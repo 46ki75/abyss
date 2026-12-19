@@ -1,13 +1,10 @@
-import { Renderer } from "@elmethis/solid-json-render";
-import { elmethisBlockRegistry } from "@elmethis/solid-json-render/blocks";
 import { render } from "@solidjs/testing-library";
 import { expect, test } from "vitest";
 import spec from "../../../../crates/abyss-http-api-rust/tests/fixtures/equation.json";
+import { EnglishPhrase } from "../components/english-phrase/EnglishPhrase";
 
 function renderPhrase() {
-  return render(() => (
-    <Renderer registry={elmethisBlockRegistry} spec={spec} />
-  ));
+  return render(() => <EnglishPhrase text="Unknown x² here." spec={spec} />);
 }
 
 test("Notion text and highlight tokens render distinct from plain text", () => {
@@ -27,10 +24,12 @@ test("display math does not introduce gaps inside formatted words", () => {
 });
 
 test("text, display math and the following link survive HTML parsing in order", () => {
-  const { container } = renderPhrase();
+  const reference = renderPhrase().getByRole("region", {
+    name: "Reference text",
+  });
   // Block math inside a paragraph would implicitly close it during SSR parsing.
   const parsed = document.createElement("template");
-  parsed.innerHTML = container.innerHTML;
+  parsed.innerHTML = reference.innerHTML;
   const phrase = parsed.content.firstElementChild!.firstElementChild!;
   expect(phrase.children).toHaveLength(3);
   expect(phrase.children[0].textContent).toBe("Unknown ");

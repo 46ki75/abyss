@@ -222,6 +222,9 @@ importers:
       '@elmethis/solid':
         specifier: 0.12.0
         version: 0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2)
+      '@elmethis/solid-json-render':
+        specifier: 0.1.0
+        version: 0.1.0(@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)
       '@formkit/auto-animate':
         specifier: 0.11.0
         version: 0.11.0
@@ -244,9 +247,6 @@ importers:
         specifier: 2.0.5
         version: 2.0.5
     devDependencies:
-      '@elmethis/solid-json-render':
-        specifier: 0.1.0
-        version: 0.1.0(@elmethis/solid@0.12.0(patch_hash=5123555a667434163d38825b3f3f81884427d189806157c6214cb84c78ffe619)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(stylelint@18.2.0)(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(zod@4.6.7)
       '@scalar/openapi-parser':
         specifier: 0.29.35
         version: 0.29.35
