@@ -17,7 +17,8 @@ export const Question: Story = {};
 
 export const Answer: Story = {
   play: async ({ canvas, userEvent, args }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Show answer" }));
+    canvas.getByRole("button", { name: "Show answer" }).focus();
+    await userEvent.keyboard("{Enter}");
     await expect(canvas.getByRole("region", { name: "Back" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Correct" }));
     await expect(args.onRate).toHaveBeenCalledWith(4);

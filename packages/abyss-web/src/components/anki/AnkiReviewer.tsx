@@ -84,6 +84,9 @@ export function AnkiReviewer(props: {
       reveal();
       return;
     }
+    // The answer receives focus on reveal. Single-letter commands must not
+    // write a grade once the user has left the reviewer.
+    if (!review.contains(document.activeElement)) return;
     const grade = grades.find(({ key }) => key === event.key.toLowerCase());
     if (!grade) return;
     event.preventDefault();

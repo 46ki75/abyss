@@ -56,6 +56,34 @@ export function AnkiPage() {
     if (!locked() && !repeated(event)) write();
   }
 
+  let pointerRefresh: Element | null = null;
+  function clearRefreshFocus() {
+    pointerRefresh = null;
+  }
+  function refreshFromButton(event: MouseEvent, refresh: () => void) {
+    if (busy()) return;
+    const focused = document.activeElement;
+    pointerRefresh =
+      event.detail && event.currentTarget === focused ? focused : null;
+    pointerRefresh?.addEventListener("blur", clearRefreshFocus, { once: true });
+    refresh();
+  }
+
+  // Leave focus on Refresh for retries and keyboard users. A successful
+  // pointer refresh can scroll the button out of sight behind a long card.
+  createEffect(
+    () => view().blocks,
+    (blocks) => {
+      if (
+        blocks &&
+        pointerRefresh &&
+        pointerRefresh === document.activeElement
+      ) {
+        position.focus({ preventScroll: true });
+      }
+    },
+  );
+
   function restoreCardFocus(event: FocusEvent) {
     const previous = event.target;
     if (event.relatedTarget || !(previous instanceof HTMLElement)) return;
@@ -115,7 +143,7 @@ export function AnkiPage() {
       label="Anki"
       refreshLabel="Refresh Anki queue"
       busy={busy()}
-      onRefresh={refreshQueue}
+      onRefresh={(event) => refreshFromButton(event, refreshQueue)}
       error={view().queueError}
     >
       <Show when={!view().cards && busy()}>
@@ -181,7 +209,7 @@ export function AnkiPage() {
                       aria-label="Refresh card"
                       title="Refresh card"
                       aria-disabled={busy() ? "true" : undefined}
-                      onClick={refreshCard}
+                      onClick={(event) => refreshFromButton(event, refreshCard)}
                     >
                       <ElmMdiIcon path={mdiRefresh} />
                     </ElmButton>

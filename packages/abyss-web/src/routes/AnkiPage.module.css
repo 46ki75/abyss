@@ -42,7 +42,7 @@
   }
 
   button {
-    color: contrast-color(var(--elmethis-color-neutral-strong));
+    color: light-dark(white, black);
   }
 
   button:not([aria-disabled="true"]) {
@@ -51,7 +51,7 @@
 
   button[aria-pressed="true"] {
     background-color: var(--elmethis-color-primary-weak);
-    color: contrast-color(var(--elmethis-color-primary-weak));
+    color: black;
   }
 
   button[aria-disabled="true"] {

@@ -176,6 +176,55 @@ test.each(["New", "Toggle review required"])(
   },
 );
 
+test("single-letter grades only apply while the reviewer has focus", async () => {
+  using view = review(
+    Response.json(blocks()),
+    graded(),
+    Response.json(blocks("Next")),
+  );
+  const outside = document.createElement("h1");
+  outside.textContent = "Abyss";
+  view.container.prepend(outside);
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  await userEvent.click(outside);
+  await userEvent.keyboard("s");
+  expect(view.requests).toHaveLength(2);
+  view.getByRole("group", { name: "Answer" }).focus();
+  await userEvent.keyboard("s");
+  await view.findByText("Next");
+  expect(await view.requests[2].json()).toEqual({ rating: 4 });
+});
+
+test.each(["Refresh card", "Refresh Anki queue"])(
+  "pointer activation of %s leaves Enter available for reveal, while keyboard activation retains focus",
+  async (name) => {
+    await page.viewport(375, 640);
+    const load = (text: string) => [
+      ...(name === "Refresh Anki queue" ? [queue([first, second])] : []),
+      Response.json(blocks(`${text}\n${"Long question.\n".repeat(60)}`)),
+    ];
+    using view = review(
+      Response.json(blocks()),
+      ...load("Refreshed"),
+      ...load("Keyboard"),
+    );
+    await view.findByText("Question");
+    const button = view.button(name);
+    await userEvent.click(button);
+    await view.findByText(/Refreshed/);
+    const before = view.requests.length;
+    await userEvent.keyboard("{Enter}");
+    expect(view.requests).toHaveLength(before);
+    expect(view.getByText("Answer text")).toBeTruthy();
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    await view.findByText(/Keyboard/);
+    expect(document.activeElement === button).toBe(true);
+    expect(isCenterVisible(button)).toBe(true);
+  },
+);
+
 test("keyboard activation inside card disclosures and tabs never reveals or grades the card", async () => {
   using view = review(Response.json(fixture));
   const hint = await view.findByRole("button", { name: "Hint" });

@@ -68,11 +68,11 @@
   background-color: var(--elmethis-color-surface-base);
 
   button {
-    color: contrast-color(var(--elmethis-color-neutral-strong));
+    color: light-dark(white, black);
   }
 
   button.primary {
-    color: contrast-color(var(--elmethis-color-primary-weak));
+    color: black;
   }
 
   button:not([aria-disabled="true"]) {
