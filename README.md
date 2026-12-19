@@ -69,9 +69,9 @@ Use these exact Notion property names: `title` (title), `description` (rich text
 | PATCH  | `/{page_id}`                | Set `is_review_required`, `in_trash`, or both. `in_trash: true` moves the page to Notion Trash, not the archive. Use `false` to restore it.                                      |
 | POST   | `/{page_id}/reviews`        | Send `{ "rating": 4 }`. The server reads the stored schedule, computes and saves the new one, and returns the saved metadata.                                                    |
 
-Edit content in Notion. Top-level Heading 1 blocks named `front`, `back`, and `explanation` switch sections, ignoring case and surrounding whitespace. Content before the first marker belongs to the front. Nested headings do not switch sections. Fetch the blocks again to refresh expiring file URLs.
+Edit content in Notion. Top-level Heading 1 blocks named `front`, `back`, and `explanation` switch sections, ignoring case and surrounding whitespace. Content before the first marker belongs to the front. Nested headings do not switch sections. Fetch the blocks again to refresh expiring file URLs. If any section exceeds Elmethis’s 64-level nesting limit (including generated list and layout elements), the blocks endpoint returns HTTP 500 rather than a partially visible card.
 
-Ratings 0–2 reset the repetition count and schedule a review in 12 hours. Ratings 3–5 advance the count and use the updated ease factor, with a maximum interval of 91.25 days. Submit one review at a time. Creation and grading are not idempotent: if a response is lost, check Notion or reload the card before submitting again.
+Ratings 0–2 reset the repetition count and schedule a review in 12 hours. Ratings 3–5 advance the count and use the updated ease factor, with a maximum interval of 91.25 days. Unlike the original client, the server keeps the ease factor at or above 1.0 on successful reviews so repeated grade 3s cannot schedule a review in the past. Submit one review at a time. Creation and grading are not idempotent: if a response is lost, check Notion or reload the card before submitting again.
 
 ## Contributing
 

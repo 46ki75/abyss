@@ -379,6 +379,41 @@ async fn reads_paginated_blocks_and_nested_children_after_checking_the_parent()
 }
 
 #[tokio::test]
+async fn rejects_answers_beyond_the_renderers_depth_limit_including_generated_lists()
+-> Result<(), NotionError> {
+    for (levels, status) in [(31, 200), (32, 500)] {
+        let mut stub = Router::new().route(PAGE_PATH, get(async || Json(page())));
+        let mut parent = CARD.to_owned();
+        for level in 1..=levels {
+            let id = Uuid::from_u128(100 + level).to_string();
+            let item = json!({"object":"block", "id":id, "type":"bulleted_list_item", "has_children":level < levels,
+                "bulleted_list_item":{"rich_text":[{"type":"text", "text":{"content":"Answer"}, "plain_text":"Answer"}]}});
+            stub = stub.route(
+                &format!("/v1/blocks/{parent}/children"),
+                get(async move || Json(json!({"results":[item], "has_more":false}))),
+            );
+            parent = id;
+        }
+        with_api(stub, async |api| {
+            let body = api
+                .request(Method::GET, &format!("/{CARD}/blocks"), Value::Null, status)
+                .await?;
+            if status == 200 {
+                assert_eq!(body["front"]["elements"][&parent]["type"], "ListItem");
+            } else {
+                assert_eq!(
+                    body,
+                    json!({"error":"Card exceeds the renderer nesting limit"})
+                );
+            }
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn keeps_child_pages_and_databases_as_links_without_reading_their_contents()
 -> Result<(), NotionError> {
     let stub = Router::new().route(PAGE_PATH, get(async || Json(page())))

@@ -32,7 +32,10 @@ impl Schedule {
             0..=2 => ((self.ease_factor * 0.85).max(1.3), 0, 0.5),
             3..=5 => {
                 let misses = f64::from(5 - rating);
-                let ease = self.ease_factor + 0.1 - misses * (0.08 + misses * 0.02);
+                // Unlike the original client, keep the exponential base at least
+                // one. Repeated grade 3s otherwise shrink the interval to zero,
+                // then alternate between future and past dates as ease goes negative.
+                let ease = (self.ease_factor + 0.1 - misses * (0.08 + misses * 0.02)).max(1.0);
                 let count = self.repetition_count.checked_add(1)?;
                 let multiplier = [1.0, 1.5, 2.0][usize::from(rating - 3)];
                 let days = (ease.powf(f64::from(count)) * multiplier).min(91.25);
@@ -78,6 +81,26 @@ mod tests {
                 })
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn repeated_lucky_grades_never_make_the_next_review_immediately_due()
+    -> Result<(), chrono::ParseError> {
+        let mut card = Schedule::new("2026-09-22T12:34:56.789Z".parse()?);
+        for _ in 0..5 {
+            card = card.review(2, card.next_review_at).expect("valid grade");
+        }
+        for _ in 0..17 {
+            let reviewed_at = card.next_review_at;
+            card = card.review(3, reviewed_at).expect("valid grade");
+            assert!(
+                card.next_review_at >= reviewed_at + chrono::Days::new(1),
+                "{card:?}"
+            );
+        }
+        assert_eq!(card.repetition_count, 17);
+        assert_eq!(card.ease_factor, 1.0);
         Ok(())
     }
 

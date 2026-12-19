@@ -13,6 +13,7 @@ pub(super) struct Anki<R> {
 pub(super) enum Error {
     InvalidInput,
     NotFound,
+    TooDeep,
     Unavailable,
 }
 

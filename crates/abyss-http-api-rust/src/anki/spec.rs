@@ -22,6 +22,14 @@ pub(super) struct AnkiBlocks {
     explanation: AnkiSpec,
 }
 
+impl AnkiBlocks {
+    pub(super) fn fits_renderer(&self) -> bool {
+        [&self.front, &self.back, &self.explanation]
+            .into_iter()
+            .all(|spec| spec.fits_renderer(spec.root, 0))
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 struct AnkiSpec {
     root: &'static str,
@@ -106,6 +114,21 @@ fn kind(child: &ChildBlock) -> &BlockKind {
 }
 
 impl AnkiSpec {
+    // @elmethis/solid-json-render omits nodes with 64 or more ancestors.
+    // Count the rendered hierarchy, including generated wrappers and named slots.
+    fn fits_renderer(&self, id: &str, ancestors: usize) -> bool {
+        if ancestors >= 64 {
+            return false;
+        }
+        let element = &self.elements[id];
+        element
+            .children
+            .iter()
+            .chain(element.slots.values())
+            .flatten()
+            .all(|child| self.fits_renderer(child, ancestors + 1))
+    }
+
     fn new(tree: &BlockTree, groups: Vec<&[ChildBlock]>) -> Self {
         let mut spec = Self {
             root: "root",

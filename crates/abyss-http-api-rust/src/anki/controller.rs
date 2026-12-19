@@ -45,6 +45,12 @@ impl IntoResponse for Error {
                     error: "Card not found",
                 },
             ),
+            Self::TooDeep => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ErrorResponse {
+                    error: "Card exceeds the renderer nesting limit",
+                },
+            ),
             Self::Unavailable => (StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_ERROR),
         };
         (status, Json(error)).into_response()
@@ -248,7 +254,7 @@ pub(super) async fn get_anki<R: AnkiRepository>(
         (status = 200, description = "Three JSON Render sections", body = AnkiBlocks, headers(("Cache-Control" = String, description = "private, no-store"))),
         (status = 400, description = "Invalid page ID", body = ErrorResponse),
         (status = 404, description = "Card not found", body = ErrorResponse),
-        (status = 500, description = "Card content unavailable", body = ErrorResponse)
+        (status = 500, description = "Card content unavailable or exceeds 64 JSON Render levels", body = ErrorResponse)
     )
 )]
 pub(super) async fn anki_blocks<R: AnkiRepository>(
@@ -256,7 +262,11 @@ pub(super) async fn anki_blocks<R: AnkiRepository>(
     id: PageId,
 ) -> Result<Json<AnkiBlocks>, Error> {
     let tree = anki.blocks(page_id(id)?).await?;
-    Ok(Json(sections(&tree)))
+    let blocks = sections(&tree);
+    if !blocks.fits_renderer() {
+        return Err(Error::TooDeep);
+    }
+    Ok(Json(blocks))
 }
 
 /// Create an immediately due card with the three blank sections.
