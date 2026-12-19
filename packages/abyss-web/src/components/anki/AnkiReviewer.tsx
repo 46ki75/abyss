@@ -100,16 +100,23 @@ export function AnkiReviewer(props: {
     props.onRate(grade.rating);
   }
 
-  // Capture before registry actions such as Copy to clipboard run on a
-  // new card under a double tap. Always allow closing an open dialog.
+  // A late image can move a different link or button under a single tap.
+  // Capture before registry actions such as Copy to clipboard run.
   function guardReplacement(event: MouseEvent) {
-    if (!(event.target instanceof Element) || dock.contains(event.target))
-      return;
-    const button = event.target.closest("button");
-    if (!button || button.closest("dialog") || !repeated(event, button)) return;
+    if (!event.detail || !(event.target instanceof Element)) return;
+    const control = event.target.closest("button, a[href]");
+    if (!control || control.closest("dialog")) return;
+    const pressed = held();
+    const moved = pressed && !control.contains(pressed);
+    // The dock and page links have their own double-tap handling.
+    const repeat =
+      control instanceof HTMLButtonElement &&
+      !dock.contains(control) &&
+      repeated(event, control);
+    if (!moved && !repeat) return;
     event.preventDefault();
     event.stopPropagation();
-    if (button === document.activeElement)
+    if (control === document.activeElement)
       props.summary?.focus({ preventScroll: true });
   }
 
@@ -126,6 +133,41 @@ export function AnkiReviewer(props: {
       if (rect.height <= top && rect.bottom > top)
         focused.scrollIntoView({ block: "nearest" });
     }
+  }
+
+  // Store document coordinates: scrolling away changes the viewport but
+  // not the anchor. Late media can move it without resizing the dock.
+  let anchor: { target: Element; top: number } | undefined;
+  function rememberAnchor() {
+    const target = document.activeElement;
+    anchor =
+      target &&
+      review.contains(target) &&
+      !dock.contains(target) &&
+      (target === answer || hasKeyboardFocus(target))
+        ? { target, top: target.getBoundingClientRect().top + window.scrollY }
+        : undefined;
+  }
+
+  function reflow(entries: ResizeObserverEntry[]) {
+    if (entries.some(({ target }) => target === dock)) measure();
+    const before = anchor;
+    rememberAnchor();
+    if (
+      !before ||
+      !anchor ||
+      before.target !== anchor.target ||
+      before.top === anchor.top
+    )
+      return;
+    const edge = dock.getBoundingClientRect().top;
+    const oldTop = before.top - window.scrollY;
+    if (oldTop < 0 || oldTop >= edge) return;
+    const rect = anchor.target.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > edge)
+      anchor.target.scrollIntoView({
+        block: anchor.target === answer ? "start" : "nearest",
+      });
   }
 
   onSettled(() => {
@@ -153,8 +195,9 @@ export function AnkiReviewer(props: {
         summary.scrollIntoView({ block: "nearest" });
       }
     }
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(reflow);
     observer.observe(dock, { box: "border-box" });
+    observer.observe(review);
     review.addEventListener("click", guardReplacement, true);
     document.addEventListener("keydown", shortcut);
     window.addEventListener("resize", measure);
@@ -177,7 +220,7 @@ export function AnkiReviewer(props: {
   });
 
   return (
-    <div ref={review} class={styles.review}>
+    <div ref={review} class={styles.review} onFocusIn={rememberAnchor}>
       <Section
         label="Front"
         icon={mdiMessageQuestionOutline}

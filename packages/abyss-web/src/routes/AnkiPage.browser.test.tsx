@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import fixture from "../../../../crates/abyss-http-api-rust/tests/fixtures/anki.json";
 import { blocks, card } from "../../tests/anki";
 import { queue, renderAnki } from "../../tests/anki-page";
@@ -39,6 +39,141 @@ async function repeatTap(target: HTMLElement, update: () => Promise<void>) {
     document.removeEventListener("click", click, true);
   }
 }
+
+// Stop the fixture before Chromium learns its intrinsic dimensions.
+async function delayImage(name: string, portrait: boolean) {
+  const src = `/tests/anki${portrait ? "-portrait" : ""}.svg?delayed=${name}`;
+  const session = cdp();
+  await session.send("Fetch.enable", {
+    patterns: [{ urlPattern: `*${src}`, resourceType: "Image" }],
+  });
+  let active = true;
+  async function release() {
+    if (active) await session.send("Fetch.disable");
+    active = false;
+  }
+  return {
+    block: { type: "BlockImage", props: { src, alt: "Delayed" } },
+    async finish(image: HTMLImageElement) {
+      await release();
+      await image.decode();
+    },
+    [Symbol.asyncDispose]: release,
+  };
+}
+
+const file = (name: string) => ({
+  type: "File",
+  props: { src: `https://files.example.test/${name}.pdf`, name },
+});
+
+test.each(["attachment", "clipboard"])(
+  "an image loading under a held tap cannot activate the wrong %s action",
+  async (action) => {
+    await page.viewport(390, 740);
+    using write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    await using pending = await delayImage(action, action === "clipboard");
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.root.children = ["image", "replacement", "original"];
+    elements.image = {
+      ...pending.block,
+      props: { ...pending.block.props, width: 64 },
+    };
+    elements.replacement =
+      action === "attachment"
+        ? file("First")
+        : { type: "CodeBlock", props: { code: "Example", language: "text" } };
+    elements.original = file("Second");
+    using view = review(Response.json(sample));
+    const original = await view.findByRole("link", { name: "Second" });
+    const replacement =
+      action === "attachment"
+        ? view.getByRole("link", { name: "First" })
+        : view.button("Copy to clipboard");
+    const image = view.getByRole<HTMLImageElement>("img", { name: "Delayed" });
+    const before = original.getBoundingClientRect();
+    const rect = replacement.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = before.top + before.height / 2;
+    expect(
+      original.contains(document.elementFromPoint(x, y)),
+      JSON.stringify({ before, rect, x, y }),
+    ).toBe(true);
+    const opened: string[] = [];
+    view.container.addEventListener("click", (event) => {
+      const link = event.target instanceof Element && event.target.closest("a");
+      if (link && !event.defaultPrevented) opened.push(link.href);
+      event.preventDefault();
+    });
+    await tapAt(x, y, async () => {
+      await pending.finish(image);
+      expect(
+        replacement.contains(document.elementFromPoint(x, y)),
+        JSON.stringify({ x, y, after: replacement.getBoundingClientRect() }),
+      ).toBe(true);
+    });
+    expect(opened).toEqual([]);
+    expect(write).not.toHaveBeenCalled();
+    expect(document.activeElement === replacement).toBe(false);
+    replacement.focus();
+    await userEvent.keyboard("{Enter}");
+    if (action === "attachment")
+      expect(opened).toEqual(["https://files.example.test/First.pdf"]);
+    else expect(write).toHaveBeenCalledOnce();
+  },
+);
+
+test.each(["link", "answer", "touch", "scrolled"])(
+  "late media respects the reader's position (%s)",
+  async (mode) => {
+    await page.viewport(390, 740);
+    await using pending = await delayImage(mode, true);
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.image = pending.block;
+    elements.link = file("Notes");
+    elements.root.children = ["image", "link"];
+    if (mode === "scrolled") {
+      elements.root.children.push("line");
+      elements.word.props.text = "Long question.\n".repeat(60);
+    }
+    using view = review(Response.json(sample));
+    const link = await view.findByRole("link", { name: "Notes" });
+    const image = view.getByRole<HTMLImageElement>("img", { name: "Delayed" });
+    if (mode === "answer") await userEvent.keyboard("{Enter}");
+    else if (mode === "touch")
+      await tap(view.button("Show answer"), undefined, 80);
+    else {
+      view.button("Zoom image: Delayed").focus();
+      await userEvent.tab();
+    }
+    const target =
+      mode === "answer" || mode === "touch"
+        ? view.getByRole("group", { name: "Answer" })
+        : link;
+    expect(document.activeElement === target).toBe(true);
+    expect(isCenterVisible(target)).toBe(true);
+    if (mode === "scrolled")
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    await new Promise(requestAnimationFrame);
+    const scroll = window.scrollY;
+    await pending.finish(image);
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    expect(document.activeElement === target).toBe(true);
+    if (mode === "scrolled")
+      expect(window.scrollY).toBeGreaterThanOrEqual(scroll);
+    else
+      expect(
+        isCenterVisible(target),
+        JSON.stringify(target.getBoundingClientRect()),
+      ).toBe(true);
+  },
+);
 
 test("a quick tap far from the reveal point can intentionally grade Confident", async () => {
   await page.viewport(390, 740);
