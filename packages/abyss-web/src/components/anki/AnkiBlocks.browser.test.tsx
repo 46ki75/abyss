@@ -262,6 +262,73 @@ test.each([
   );
 });
 
+test.each(["disclosure", "tab panel"])(
+  "hiding a %s pauses nested audio and video without resetting the disclosure",
+  async (container) => {
+    const view = renderBlocks({
+      ...tabs,
+      elements: {
+        ...tabs.elements,
+        ...hint.elements,
+        first: { ...tabs.elements.first, children: ["hint"] },
+        hint: { ...hint.elements.hint, children: ["audio", "video"] },
+        audio: { type: "Audio", props: { src: "/clip.wav" } },
+        video: { type: "Video", props: { src: "/clip.webm" } },
+      },
+    });
+    const audio = view.container.querySelector("audio")!;
+    const video = view.container.querySelector("video")!;
+    const context = new AudioContext();
+    try {
+      const { stream } = context.createMediaStreamDestination();
+      audio.srcObject = video.srcObject = stream;
+      const toggle = view.getByRole("button", { name: /^Hint/ });
+      await userEvent.click(toggle);
+      await Promise.all([audio.play(), video.play()]);
+      expect([audio.paused, video.paused]).toEqual([false, false]);
+
+      if (container === "disclosure") {
+        await userEvent.click(toggle);
+      } else {
+        view.getByRole("tab", { name: "Question" }).focus();
+        await userEvent.keyboard("{ArrowRight}");
+      }
+      expect([audio.paused, video.paused]).toEqual([true, true]);
+
+      if (container === "tab panel") await userEvent.keyboard("{ArrowLeft}");
+      expect(
+        view.getByRole("button", {
+          name: /^Hint/,
+          expanded: container === "tab panel",
+        }),
+      ).toBe(toggle);
+    } finally {
+      await context.close();
+    }
+  },
+);
+
+test.each([
+  { children: [], name: "Details" },
+  { children: ["icon"], name: "Diagram" },
+])(
+  "a heading without text names its disclosure $name",
+  ({ children, name }) => {
+    const view = renderBlocks({
+      ...hint,
+      elements: {
+        ...hint.elements,
+        heading: { ...hint.elements.heading, children },
+        icon: {
+          type: "Icon",
+          props: { src: "/tests/anki.svg", alt: "Diagram" },
+        },
+      },
+    });
+    expect(view.getByRole("button", { name })).toBeTruthy();
+  },
+);
+
 test("a linked heading names the disclosure without nesting or disabling its link", async () => {
   const view = renderBlocks(hint);
   const heading = view.getByRole("heading", { level: 3 });
@@ -298,6 +365,40 @@ test("a linked heading names the disclosure without nesting or disabling its lin
   expect(view.queryByRole("link", { name: "Clue" })).toBeNull();
   await tap(view.getByText("Hint"));
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("whitespace-only rich text gives the tab and panel their fallback name", () => {
+  const view = renderBlocks({
+    ...tabs,
+    elements: {
+      ...tabs.elements,
+      prompt: { type: "RichText", props: { text: " \t\n " } },
+    },
+  });
+  expect(view.getByRole("tab", { name: "Tab 1" })).toBeTruthy();
+  expect(view.getByRole("tabpanel", { name: "Tab 1" })).toBeTruthy();
+});
+
+test("a space between differently formatted tab label runs has visible width", () => {
+  const view = renderBlocks({
+    ...tabs,
+    elements: {
+      ...tabs.elements,
+      question: { ...tabs.elements.question, children: ["now", "here"] },
+      now: { type: "RichText", props: { text: "Now " } },
+      here: { type: "RichText", props: { text: "here", decoration: ["bold"] } },
+    },
+  });
+  const run = view.getByText("Now").firstChild!;
+  const space = document.createRange();
+  space.setStart(run, 3);
+  space.setEnd(run, 4);
+  const { width, right } = space.getBoundingClientRect();
+  expect(width).toBeGreaterThan(1);
+  expect(view.getByText("here").getBoundingClientRect().left).toBeCloseTo(
+    right,
+    0,
+  );
 });
 
 test("rich tab labels select one named panel with roving focus and keep their links independent", async () => {

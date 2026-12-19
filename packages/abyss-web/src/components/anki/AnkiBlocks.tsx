@@ -17,8 +17,10 @@ import type { JSX } from "@solidjs/web";
 import {
   type Accessor,
   createContext,
+  createEffect,
   createSignal,
   createUniqueId,
+  onSettled,
   Show,
   useContext,
 } from "solid-js";
@@ -128,9 +130,47 @@ function BlockImage(ctx: ComponentContext) {
   );
 }
 
+function pauseWhenHidden(
+  visible: Accessor<boolean>,
+  container: () => HTMLElement,
+) {
+  createEffect(visible, (shown, wasShown) => {
+    if (shown || !wasShown) return;
+    for (const media of container().querySelectorAll<HTMLMediaElement>(
+      "audio, video",
+    )) {
+      if (!media.paused) media.pause();
+    }
+  });
+}
+
+function RichLabel(props: {
+  id: string;
+  fallback: string;
+  children: JSX.Element;
+}) {
+  let label!: HTMLDivElement;
+  const [empty, setEmpty] = createSignal(false);
+  // A summary can render an empty heading, or just an icon named by its alt text.
+  onSettled(() => {
+    if (label.textContent?.trim()) return;
+    for (const image of label.querySelectorAll("img")) {
+      if (image.alt.trim()) return;
+    }
+    setEmpty(true);
+  });
+  return (
+    <div ref={label} id={props.id} class={styles.label}>
+      {empty() ? props.fallback : props.children}
+    </div>
+  );
+}
+
 function Toggle(ctx: ComponentContext) {
   const id = createUniqueId();
   const [open, setOpen] = createSignal(() => ctx.props.open === true);
+  let content!: HTMLDivElement;
+  pauseWhenHidden(open, () => content);
   return (
     <div>
       <div class={styles.summary}>
@@ -144,14 +184,16 @@ function Toggle(ctx: ComponentContext) {
           <ElmMdiIcon path={mdiChevronRight} size="1rem" />
           <ElmMdiIcon path={mdiPlus} size="1rem" />
         </button>
-        <div id={`${id}-summary`} class={styles.label}>
-          {text(ctx.props.summary) ||
-            (ctx.element.slots?.summary?.length
-              ? ctx.slot("summary")
-              : "Details")}
-        </div>
+        <RichLabel id={`${id}-summary`} fallback="Details">
+          {text(ctx.props.summary).trim() || ctx.slot("summary")}
+        </RichLabel>
       </div>
-      <div id={`${id}-content`} class={styles.content} hidden={!open()}>
+      <div
+        ref={content}
+        id={`${id}-content`}
+        class={styles.content}
+        hidden={!open()}
+      >
         {ctx.children}
       </div>
     </div>
@@ -251,11 +293,13 @@ function ContentTabLabel(ctx: ComponentContext) {
         tabindex={tab.selected() ? 0 : -1}
         onClick={tab.select}
       />
-      <div id={`${tab.id()}-label`} class={styles.label}>
-        {text(ctx.props.text) ||
-          (!ctx.element.children?.length && `Tab ${(ctx.index ?? 0) + 1}`)}
+      <RichLabel
+        id={`${tab.id()}-label`}
+        fallback={`Tab ${(ctx.index ?? 0) + 1}`}
+      >
+        {text(ctx.props.text)}
         {ctx.children}
-      </div>
+      </RichLabel>
     </div>
   );
 }
@@ -263,9 +307,12 @@ function ContentTabLabel(ctx: ComponentContext) {
 function ContentTab(ctx: ComponentContext) {
   const tab = useTab(ctx);
   if (!tab) return null;
+  let panel!: HTMLDivElement;
+  pauseWhenHidden(tab.selected, () => panel);
   // aria-labelledby doesn't chain: reference the tab and its rich label directly.
   return (
     <div
+      ref={panel}
       role="tabpanel"
       class={styles.panel}
       id={`${tab.id()}-panel`}

@@ -98,7 +98,7 @@
   }
 
   > button:focus-visible {
-    outline: 2px solid var(--elmethis-color-primary);
+    outline: 2px solid var(--elmethis-color-neutral-strong);
     outline-offset: -4px;
   }
 }
@@ -189,6 +189,11 @@
   .label {
     display: flex;
     align-items: center;
+
+    &,
+    > span {
+      white-space: pre-wrap;
+    }
   }
 
   > button {
