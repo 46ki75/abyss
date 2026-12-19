@@ -1,0 +1,26 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index f6908eccf68aa1372e2bd1d4cd6dfffb5a40c777ac32d3950517f6a09983ccdc..f5f4d9c0f3967ff7c8bf75691e817310e223653a70d584fb510335d4ef7424f7 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -11,2 +11,6 @@ function createBlockCatalog() {
+-		const parsed = URL.parse(value, "https://example.org/");
+-		return parsed?.protocol === "https:" || parsed?.protocol === "http:";
++		try {
++			const parsed = new URL(value, "https://example.org/");
++			return parsed.protocol === "https:" || parsed.protocol === "http:";
++		} catch {
++			return false;
++		}
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 3629f8498dda2f99a13b1595198604c9cf591b87fd8424ae06241ed732403790..91872a79832fc06714d62388b17de1f217215ffc2cb8d0325ca69733ef3a504c 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -10,2 +10,6 @@ function createBlockCatalog() {
+-		const parsed = URL.parse(value, "https://example.org/");
+-		return parsed?.protocol === "https:" || parsed?.protocol === "http:";
++		try {
++			const parsed = new URL(value, "https://example.org/");
++			return parsed.protocol === "https:" || parsed.protocol === "http:";
++		} catch {
++			return false;
++		}

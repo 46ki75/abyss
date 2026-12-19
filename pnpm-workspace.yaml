@@ -1,7 +1,7 @@
 packages:
   - packages/*
 
-# Remove these exclusions and the patch when Elmethis splits out its legacy
+# Remove these exclusions and the Solid patch when Elmethis splits out its legacy
 # catalog. The Solid patch also uses the generic code icon because the language
 # icon imports Core's entire catalog.
 overrides:
@@ -20,6 +20,8 @@ allowBuilds:
   lefthook: false
   vue-demi: false
 patchedDependencies:
+  # Keep rich links working in browsers without URL.parse.
+  "@elmethis/json-render@0.3.0": patches/@elmethis__json-render@0.3.0.patch
   "@elmethis/solid@0.12.0": patches/@elmethis__solid@0.12.0.patch
 # Verified against the Elmethis builds. Remove after 2026-12-19 UTC.
 minimumReleaseAgeExclude:

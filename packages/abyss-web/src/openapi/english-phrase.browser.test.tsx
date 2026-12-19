@@ -7,6 +7,18 @@ function renderPhrase() {
   return render(() => <EnglishPhrase text="Unknown x² here." spec={spec} />);
 }
 
+test("rich links render without the URL.parse browser API", () => {
+  const parse = Object.getOwnPropertyDescriptor(URL, "parse");
+  try {
+    Reflect.deleteProperty(URL, "parse");
+    expect(renderPhrase().getByRole("link").getAttribute("href")).toBe(
+      "/notes",
+    );
+  } finally {
+    if (parse) Object.defineProperty(URL, "parse", parse);
+  }
+});
+
 test("Notion text and highlight tokens render distinct from plain text", () => {
   const { getByText } = renderPhrase();
   const plain = getComputedStyle(getByText("."));
