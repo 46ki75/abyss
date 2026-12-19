@@ -244,7 +244,9 @@ function ContentTabs(ctx: ComponentContext) {
     }
     event.preventDefault();
     select(next.value);
-    next.focus();
+    // Native focus can leave a partially visible label clipped.
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
   return (

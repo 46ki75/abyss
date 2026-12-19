@@ -1,7 +1,7 @@
 import type { Spec } from "@elmethis/solid-json-render";
 import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { tap } from "../../../tests/pointer";
 import { AnkiBlocks } from "./AnkiBlocks";
 
@@ -418,6 +418,56 @@ test("a space between differently formatted tab label runs has visible width", (
     0,
   );
 });
+
+test.each([320, 1024])(
+  "keyboard navigation exposes the whole rich tab label at %i px",
+  async (width) => {
+    await page.viewport(width, 568);
+    const view = renderBlocks({
+      ...tabs,
+      elements: {
+        ...tabs.elements,
+        question: {
+          ...tabs.elements.question,
+          children: ["prompt", "emphasis"],
+        },
+        prompt: {
+          type: "RichText",
+          props: { text: "Read the whole paragraph. ".repeat(5) },
+        },
+        emphasis: {
+          type: "RichText",
+          props: { text: "Including the end.", decoration: ["bold"] },
+        },
+        source: {
+          ...tabs.elements.source,
+          props: { href: "/source", text: "long".repeat(19) },
+        },
+      },
+    });
+    const bar = view.getByRole("tablist").parentElement!;
+    const [first, second, last] = view.getAllByRole("tab");
+    first.focus();
+    for (const [key, tab] of [
+      ["Home", first],
+      ["ArrowRight", second],
+      ["End", last],
+      ["Home", first],
+    ] as const) {
+      await userEvent.keyboard(`{${key}}`);
+      expect(document.activeElement === tab).toBe(true);
+      const label = document.getElementById(
+        tab.getAttribute("aria-labelledby")!,
+      )!;
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const box = bar.getBoundingClientRect();
+      const content = range.getBoundingClientRect();
+      expect(content.left, key).toBeGreaterThanOrEqual(box.left - 1);
+      expect(content.right, key).toBeLessThanOrEqual(box.right + 1);
+    }
+  },
+);
 
 test("rich tab labels select one named panel with roving focus and keep their links independent", async () => {
   const view = renderBlocks(tabs);
