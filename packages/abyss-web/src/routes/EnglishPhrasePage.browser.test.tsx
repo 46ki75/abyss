@@ -185,6 +185,54 @@ test("preserving the reference on rotation does not hide the focused Notion link
   expect(view.clearance(link)).toBeGreaterThanOrEqual(0);
 });
 
+test.each(["visible", "scrolled past"])(
+  "rotation respects a focused inline link that was %s",
+  async (state) => {
+    await page.viewport(320, 568);
+    const linked = phrase("a", "Here");
+    linked.spec.elements = {
+      root: {
+        type: "Paragraph",
+        props: {},
+        children: ["before", "link", "after"],
+      },
+      before: {
+        type: "RichText",
+        props: { text: "Here is a sentence. ".repeat(20) },
+      },
+      link: { type: "LinkText", props: { text: linked.text, href: "/notes" } },
+      after: {
+        type: "RichText",
+        props: { text: " More text for the reader.".repeat(20) },
+      },
+    };
+    using view = renderPractice(Response.json([linked]));
+    (await view.findByRole("link", { name: "Open in Notion" })).focus();
+    await userEvent.tab();
+    const link = view.getByRole("link", { name: linked.text });
+    expect(document.activeElement).toBe(link);
+    expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    if (state === "scrolled past") {
+      const scrolled = new Promise<void>((resolve) =>
+        window.addEventListener("scroll", () => resolve(), { once: true }),
+      );
+      window.scrollBy(0, 380);
+      await scrolled;
+      expect(link.getBoundingClientRect().bottom).toBeLessThan(0);
+    }
+    await page.viewport(568, 320);
+    expect(document.activeElement).toBe(link);
+    if (state === "visible") {
+      await expect
+        .poll(() => link.getBoundingClientRect().top)
+        .toBeGreaterThanOrEqual(0);
+      expect(view.clearance(link)).toBeGreaterThanOrEqual(0);
+    } else {
+      expect(link.getBoundingClientRect().bottom).toBeLessThan(0);
+    }
+  },
+);
+
 test("keyboard navigation keeps Next visible or focuses the start of a long phrase", async () => {
   await page.viewport(360, 480);
   using view = renderPractice(

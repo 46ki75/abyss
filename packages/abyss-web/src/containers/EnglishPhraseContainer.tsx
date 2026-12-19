@@ -14,6 +14,32 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
     // The dock can also cover focused controls outside the practice area.
     const root = document.documentElement;
     let previous: { edge: number; referenceY: number } | undefined;
+    let visibleFocus: Element | undefined;
+
+    function keyboardControl() {
+      const focused = document.activeElement;
+      if (
+        focused?.matches(":focus-visible") &&
+        focused !== document.body &&
+        !dock.contains(focused) &&
+        focused !== reference
+      )
+        return focused;
+    }
+
+    // Reflow can move a link above the viewport. Don't pull it back if the
+    // user had already scrolled past it before the layout changed.
+    function rememberFocus() {
+      const focused = keyboardControl();
+      const bounds = focused?.getBoundingClientRect();
+      visibleFocus =
+        bounds &&
+        bounds.top >= 0 &&
+        bounds.bottom <= dock.getBoundingClientRect().top
+          ? focused
+          : undefined;
+    }
+
     function updateLayout() {
       const { height, top: edge } = dock.getBoundingClientRect();
       root.style.setProperty("--abyss-recorder-height", `${height}px`);
@@ -25,14 +51,13 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
       const before = previous;
       previous = rect && { edge, referenceY: rect.top + window.scrollY };
       let available = rect?.top ?? 0;
-      const focused = document.activeElement;
-      if (
-        focused?.matches(":focus-visible") &&
-        !dock.contains(focused) &&
-        focused !== reference
-      ) {
+      const focused = keyboardControl();
+      if (focused) {
         const bounds = focused.getBoundingClientRect();
-        if (bounds.bottom > edge) {
+        if (
+          bounds.bottom > edge ||
+          (focused === visibleFocus && bounds.top < 0)
+        ) {
           focused.scrollIntoView({ block: "nearest" });
           return;
         }
@@ -57,8 +82,12 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
     });
     observer.observe(dock, { box: "border-box" });
     observer.observe(root);
+    document.addEventListener("focusin", rememberFocus);
+    window.addEventListener("scroll", rememberFocus);
     window.addEventListener("resize", updateLayout);
     return () => {
+      document.removeEventListener("focusin", rememberFocus);
+      window.removeEventListener("scroll", rememberFocus);
       window.removeEventListener("resize", updateLayout);
       cancelAnimationFrame(frame);
       observer.disconnect();
