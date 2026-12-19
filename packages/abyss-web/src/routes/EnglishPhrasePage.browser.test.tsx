@@ -6,6 +6,10 @@ import { Header } from "../components/header/Header";
 
 const first = phrase("a", "First.");
 const second = phrase("b", "Second.");
+const sevenLines = phrase(
+  "b",
+  "One.\nTwo.\nThree.\nFour.\nFive.\nSix.\nSeven.",
+);
 
 function renderPractice(...responses: (Response | Promise<Response>)[]) {
   const view = renderPage(...responses);
@@ -60,6 +64,23 @@ test("rotation and a refresh error do not push visible text behind the recorder"
   );
   await view.findByRole("alert");
   await expect.poll(() => view.clearance(text)).toBeGreaterThanOrEqual(0);
+});
+
+test("preserving the reference on rotation does not hide the focused Notion link", async () => {
+  await page.viewport(320, 568);
+  using view = renderPractice(Response.json([sevenLines]));
+  const link = await view.findByRole("link", { name: "Open in Notion" });
+  view.getByRole("button", { name: "Refresh English phrases" }).focus();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(link);
+  await page.viewport(568, 320);
+  const reference = view.getByRole("region", { name: "Reference text" });
+  await expect
+    .poll(() => reference.getBoundingClientRect().top)
+    .toBeLessThan(view.dockTop());
+  expect(document.activeElement).toBe(link);
+  expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  expect(view.clearance(link)).toBeGreaterThanOrEqual(0);
 });
 
 test("keyboard navigation keeps Next visible or focuses the start of a long phrase", async () => {
@@ -128,6 +149,43 @@ test("an autoplay failure keeps keyboard focus and the start of the new phrase v
   expect(view.clearance(document.activeElement!)).toBeGreaterThanOrEqual(0);
   expect(reference.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 });
+
+test.each(["Autoplay TTS", "Replay audio", "Next phrase"])(
+  "a late autoplay failure respects focus moved to %s",
+  async (name) => {
+    await page.viewport(568, 320);
+    using view = renderPractice(
+      Response.json([
+        first,
+        { ...sevenLines, tts: new URL("/invalid-audio", location.href).href },
+      ]),
+    );
+    // Delay the native error until after the user tabs down.
+    const holdError = (event: Event) => event.stopPropagation();
+    view.container.addEventListener("error", holdError, true);
+    (await view.findByRole("switch")).click();
+    await userEvent.keyboard("{ArrowRight}");
+    await view.findByText("Phrase 2 of 2");
+    const audio = view.container.querySelector("audio")!;
+    expect(audio.autoplay).toBe(true);
+    view.getByRole("link", { name: "Open in Notion" }).focus();
+    await userEvent.tab();
+    if (name !== "Autoplay TTS") await userEvent.tab();
+    if (name === "Next phrase") await userEvent.tab();
+    const control = view.getByRole(
+      name === "Autoplay TTS" ? "switch" : "button",
+      { name },
+    );
+    expect(document.activeElement).toBe(control);
+    const before = window.scrollY;
+    view.container.removeEventListener("error", holdError, true);
+    audio.dispatchEvent(new Event("error"));
+    await view.findByRole("alert");
+    expect(document.activeElement).toBe(control);
+    expect(window.scrollY).toBeGreaterThanOrEqual(before);
+    await expect.poll(() => view.clearance(control)).toBeGreaterThanOrEqual(0);
+  },
+);
 
 test("a global shortcut moves focus to the phrase if it scrolls the header out of view", async () => {
   await page.viewport(568, 320);
@@ -242,6 +300,36 @@ test.each(["switch", "link"])(
     }
   },
 );
+
+test("a replay failure cannot leave focus on just the padding of a navigation link", async () => {
+  await page.viewport(640, 350);
+  const nav = render(() => (
+    <nav class="home page-links" style={{ "min-height": "auto" }}>
+      <a href="/">Bookmarks</a>
+    </nav>
+  ));
+  using view = renderPractice(
+    Response.json([
+      { ...first, tts: new URL("/invalid-audio", location.href).href },
+    ]),
+  );
+  view.container.classList.add("home");
+  view.container.style.paddingTop = "0";
+  await view.findByText(first.text);
+  view.getByRole("button", { name: "Refresh English phrases" }).focus();
+  await userEvent.tab({ shift: true });
+  const link = nav.getByRole("link", { name: "Bookmarks" });
+  expect(document.activeElement).toBe(link);
+  await userEvent.keyboard("{ArrowUp}");
+  const alert = await view.findByRole("alert");
+  expect(view.clearance(alert)).toBeGreaterThanOrEqual(0);
+  expect(
+    document.activeElement!.getBoundingClientRect().top,
+  ).toBeGreaterThanOrEqual(0);
+  expect(document.activeElement).toBe(
+    view.getByRole("button", { name: "Replay audio" }),
+  );
+});
 
 test("a focused practice button stays visible after rotation", async () => {
   await page.viewport(320, 568);

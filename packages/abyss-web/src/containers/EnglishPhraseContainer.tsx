@@ -27,23 +27,28 @@ export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
       const before = previous;
       previous = { edge, referenceY: rect.top + window.scrollY };
       if (!before) return;
+      let available = rect.top;
       const focused = document.activeElement;
       if (
         focused?.matches(":focus-visible") &&
         !dock.contains(focused) &&
-        focused !== reference &&
-        focused.getBoundingClientRect().bottom > edge
+        focused !== reference
       ) {
-        focused.scrollIntoView({ block: "nearest" });
-        return;
+        const bounds = focused.getBoundingClientRect();
+        if (bounds.bottom > edge) {
+          focused.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        // Don't scroll a focused link above the viewport to reveal more text.
+        available = Math.min(available, Math.floor(bounds.top));
       }
-      if (rect.top <= 0) return;
+      if (available <= 0) return;
       const oldTop = before.referenceY - window.scrollY;
       if (oldTop < 0 || oldTop >= before.edge) return;
       const visible = Math.min(rect.height, before.edge - oldTop);
       const covered = rect.top + visible - edge;
       if (covered > 0)
-        window.scrollBy(0, Math.min(rect.top, Math.ceil(covered)));
+        window.scrollBy(0, Math.min(available, Math.ceil(covered)));
     }
     updateLayout();
     // Recorder clearance also changes the document's height. Apply it outside

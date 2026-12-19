@@ -56,16 +56,10 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     );
   }
 
-  function keepKeyboardFocusVisible() {
-    const focused = document.activeElement;
-    if (!hasKeyboardFocus(focused)) return;
-    if (focused !== toggle && !controls.contains(focused)) {
-      if (focused.getBoundingClientRect().bottom <= 0) focusReference();
-      return;
-    }
+  function revealControl(focused: Element, preserveStart: boolean) {
     focused.scrollIntoView({ block: "nearest" });
-    // If both don't fit, keep the start of the phrase readable.
-    if (reference.getBoundingClientRect().top < 0) {
+    // If both don't fit, keep the start of a newly displayed phrase readable.
+    if (preserveStart && reference.getBoundingClientRect().top < 0) {
       reference.scrollIntoView({ block: "start" });
       focusReference();
     }
@@ -75,8 +69,14 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
   function Reference() {
     const refocus = reference?.contains(document.activeElement);
     onSettled(() => {
-      if (refocus) focusReference();
-      else keepKeyboardFocusVisible();
+      if (refocus) return focusReference();
+      const focused = document.activeElement;
+      if (!hasKeyboardFocus(focused)) return;
+      if (focused === toggle || controls.contains(focused)) {
+        revealControl(focused, true);
+      } else if (focused.getBoundingClientRect().top < 0) {
+        focusReference();
+      }
     });
     return (
       <div
@@ -203,16 +203,27 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
         {({ src }) => {
           const [failed, setFailed] = createSignal(false, { equals: false });
           let alert!: HTMLParagraphElement;
+          let initialFocus: Element | null;
           createEffect(failed, (showError) => {
             if (!showError) return;
-            if (!requestedPlayback) return keepKeyboardFocusVisible();
             const focused = document.activeElement;
+            if (!requestedPlayback) {
+              // Only buttons below the alert move. Don't undo later tabbing or scrolling.
+              if (hasKeyboardFocus(focused) && controls.contains(focused)) {
+                revealControl(
+                  focused,
+                  focused === initialFocus &&
+                    reference.getBoundingClientRect().top >= 0,
+                );
+              }
+              return;
+            }
             const target =
               focused && controls.contains(focused) ? focused : alert;
             target.scrollIntoView({ block: "nearest" });
             if (
               hasKeyboardFocus(focused) &&
-              focused.getBoundingClientRect().bottom <= 0
+              focused.getBoundingClientRect().top < 0
             ) {
               replay.focus({ preventScroll: true });
               replay.scrollIntoView({ block: "nearest" });
@@ -232,6 +243,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
               <audio
                 ref={(element) => {
                   clip = audio = element;
+                  initialFocus = document.activeElement;
                   requestedPlayback = false;
                 }}
                 src={src}
