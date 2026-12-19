@@ -220,7 +220,8 @@
   pointer-events: none;
 
   .label {
-    /* Arrow keys move between tabs; the entire selected label must fit. */
+    /* Wrap text within the visible bar, but let unbreakable math expand
+       its tab rather than spilling into the neighboring labels. */
     box-sizing: border-box;
     min-width: min(6rem, 100cqi);
     max-width: 100cqi;
@@ -233,6 +234,10 @@
     padding: 1rem;
     border-right: 1px dashed
       oklch(from var(--elmethis-color-primary) l c h / 20%);
+
+    &:has(math) {
+      min-width: min-content;
+    }
 
     &,
     > span {

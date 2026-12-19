@@ -213,6 +213,26 @@ function ContentTabs(ctx: ComponentContext) {
     () => text(ctx.props.value) || text(ctx.props.defaultValue) || "0",
   );
 
+  // Tabs consume arrow keys. Make the bar independently focusable for
+  // native keyboard scrolling only when an equation won't fit.
+  const [pan, setPan] = createSignal(false);
+  onSettled(() => {
+    if (!labels) return;
+    const equations = Array.from(
+      labels.querySelectorAll(":scope > :has(math)"),
+    );
+    if (!equations.length) return;
+    const bar = labels.parentElement!;
+    function measure() {
+      setPan(equations.some((label) => label.clientWidth > bar.clientWidth));
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    for (const label of equations) observer.observe(label);
+    return () => observer.disconnect();
+  });
+
   const navigate: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
     if (
       !(event.target instanceof HTMLButtonElement) ||
@@ -253,7 +273,13 @@ function ContentTabs(ctx: ComponentContext) {
     <Show when={labelCount()}>
       <Tabs value={{ id, selected, select, labels: () => labels }}>
         <div class={styles.tabs}>
-          <div class={styles.tabBar} style={{ "--tab-count": labelCount() }}>
+          <div
+            class={styles.tabBar}
+            style={{ "--tab-count": labelCount() }}
+            tabindex={pan() ? 0 : undefined}
+            role={pan() ? "group" : undefined}
+            aria-label={pan() ? "Tab labels" : undefined}
+          >
             <div
               class={styles.tablist}
               role="tablist"

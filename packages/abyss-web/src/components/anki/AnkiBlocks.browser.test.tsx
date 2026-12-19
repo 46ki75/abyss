@@ -419,6 +419,44 @@ test("a space between differently formatted tab label runs has visible width", (
   );
 });
 
+test("a wide tab equation can be panned by keyboard without overlapping the next label", async () => {
+  await page.viewport(320, 568);
+  const view = renderBlocks({
+    ...tabs,
+    elements: {
+      ...tabs.elements,
+      prompt: {
+        type: "Katex",
+        props: {
+          expression:
+            "(a+b)^5 = a^5 + 5a^4b + 10a^3b^2 + 10a^2b^3 + 5ab^4 + b^5",
+        },
+      },
+    },
+  });
+  view.container.style.paddingInline = "1.5rem";
+  const [first, second] = view.getAllByRole("tab");
+  const bar = await view.findByRole("group", { name: "Tab labels" });
+  const math = view.container.querySelector("math")!;
+  const start = math.getBoundingClientRect();
+  expect(start.width).toBeGreaterThan(bar.clientWidth);
+  expect(start.left).toBeGreaterThanOrEqual(bar.getBoundingClientRect().left);
+  expect(start.right).toBeLessThanOrEqual(second.getBoundingClientRect().left);
+  first.focus();
+  await userEvent.tab({ shift: true });
+  expect(document.activeElement === bar).toBe(true);
+  await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
+  await expect
+    .poll(() => math.getBoundingClientRect().right)
+    .toBeLessThanOrEqual(bar.getBoundingClientRect().right);
+  expect(first.getAttribute("aria-selected")).toBe("true");
+  await userEvent.tab();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(document.activeElement === second).toBe(true);
+  await page.viewport(1024, 568);
+  await expect.poll(() => bar.tabIndex).toBe(-1);
+});
+
 test.each([320, 1024])(
   "keyboard navigation exposes the whole rich tab label at %i px",
   async (width) => {
