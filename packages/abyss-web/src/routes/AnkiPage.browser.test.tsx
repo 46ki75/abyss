@@ -403,6 +403,61 @@ test.each(["editor", "attachment"])(
   },
 );
 
+test.each(["Refresh Anki queue", "Refresh card", "Bookmarks"])(
+  "a second tap after dismissing zoom cannot activate %s or clear an uncertain grade",
+  async (name) => {
+    await page.viewport(390, 740);
+    const sample = blocks("Question", "Long answer.\n".repeat(40));
+    sample.front.elements.line = {
+      type: "BlockImage",
+      props: { src: "/tests/anki.svg", alt: "Diagram", width: 64, height: 64 },
+    };
+    const queueRefresh = name === "Refresh Anki queue";
+    using view = review(
+      Response.json(sample),
+      new Response(null, { status: 500 }),
+      ...(queueRefresh ? [queue([first])] : []),
+      Response.json(blocks("Refreshed")),
+    );
+    const nav = document.createElement("a");
+    nav.href = "/";
+    nav.textContent = "Bookmarks";
+    const navigate = vi.fn();
+    nav.addEventListener("click", (event) => {
+      if (!event.defaultPrevented) navigate();
+      event.preventDefault();
+    });
+    view.container.prepend(nav);
+    await view.findByRole("button", { name: "Show answer" });
+    await userEvent.keyboard("{Enter}s");
+    const warning = await view.findByRole("alert");
+    const target = name === "Bookmarks" ? nav : view.button(name);
+    view.button("Zoom image: Diagram").focus();
+    await userEvent.keyboard("{Enter}");
+    const dialog = await view.findByRole<HTMLDialogElement>("dialog");
+    await dialog.querySelector("img")!.decode();
+    window.scrollBy(0, target.getBoundingClientRect().top - 78);
+    const rect = target.getBoundingClientRect();
+    const x = rect.left + rect.width / 2,
+      y = rect.top + rect.height / 2;
+    expect(document.elementFromPoint(x, y) === dialog).toBe(true);
+    const secondTap = await repeatTap(target, async () => {
+      expect(dialog.open).toBe(false);
+      expect(target.contains(document.elementFromPoint(x, y))).toBe(true);
+    });
+    expect(target.contains(secondTap)).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(view.requests).toHaveLength(3);
+    expect(warning.isConnected).toBe(true);
+    expect(view.button("New").getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement === target).toBe(false);
+    target.focus();
+    await userEvent.keyboard("{Enter}");
+    if (target === nav) expect(navigate).toHaveBeenCalledOnce();
+    else await view.findByText("Refreshed");
+  },
+);
+
 test.each(["Close", "image", "backdrop"])(
   "repeated taps on the dialog's %s cannot grade the card underneath",
   async (target) => {

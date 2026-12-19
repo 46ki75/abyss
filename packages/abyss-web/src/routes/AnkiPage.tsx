@@ -68,6 +68,16 @@ export function AnkiPage() {
   function refreshFromButton(event: MouseEvent, refresh: () => void) {
     if (busy()) return;
     const focused = document.activeElement;
+    // A second tap through a dismissed dialog must not clear an uncertain
+    // write. Still allow intentional retries on the same refresh button.
+    if (
+      event.currentTarget instanceof Element &&
+      repeated(event, event.currentTarget)
+    ) {
+      if (event.currentTarget === focused)
+        position?.focus({ preventScroll: true });
+      return;
+    }
     pointerRefresh =
       event.detail && event.currentTarget === focused ? focused : null;
     pointerRefresh?.addEventListener("blur", clearRefreshFocus, { once: true });
@@ -105,17 +115,26 @@ export function AnkiPage() {
   // Media can resize the card during a touch. The synthesized click can
   // land outside the reviewer, even on a toolbar write or navigation link.
   function guardRedirectedTap(event: MouseEvent) {
-    const pressed = held();
-    if (!event.detail || !pressed || !(event.target instanceof Element)) return;
-    const control = event.target.closest("button, a[href]");
     if (
-      !control ||
-      control.contains(pressed) ||
-      (!page?.contains(pressed) && !page?.contains(control))
+      !event.detail ||
+      !page?.isConnected ||
+      !(event.target instanceof Element)
     )
       return;
+    const control = event.target.closest("button, a[href]");
+    if (!control) return;
+    const pressed = held();
+    if (
+      pressed &&
+      !control.contains(pressed) &&
+      (page.contains(pressed) || page.contains(control))
+    ) {
+      event.stopPropagation();
+    } else if (!(control instanceof HTMLAnchorElement && repeated(event))) {
+      return;
+    }
+    // A replacement link can be in the card, toolbar or main navigation.
     event.preventDefault();
-    event.stopPropagation();
     if (control === document.activeElement)
       position.focus({ preventScroll: true });
   }
@@ -232,15 +251,6 @@ export function AnkiPage() {
             class={styles.page}
             onFocusIn={rememberFocus}
             onFocusOut={restoreCardFocus}
-            onClick={(event) => {
-              // A grade can be replaced by the next card's editor or file link.
-              if (!repeated(event)) return;
-              const link = event.target.closest("a[href]");
-              if (!link) return;
-              event.preventDefault();
-              if (link === document.activeElement)
-                position.focus({ preventScroll: true });
-            }}
           >
             <div
               ref={tools}
