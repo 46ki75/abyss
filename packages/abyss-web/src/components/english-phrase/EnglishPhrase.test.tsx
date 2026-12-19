@@ -140,6 +140,22 @@ test("reports failed audio, reloads it on replay and scopes errors to the curren
   expect(view.queryByRole("alert")).toBeNull();
 });
 
+test("autoplay errors preserve the reading position but explicit replay errors are revealed", () => {
+  using scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const view = render(() => (
+    <EnglishPhrase text="Hello" tts={tts} autoplayTts />
+  ));
+  const audio = view.container.querySelector("audio")!;
+  flush(() => fireEvent.error(audio));
+  const alert = view.getByRole("alert");
+  expect(scroll).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: "w" });
+  expect(play).toHaveBeenCalledOnce();
+  flush(() => fireEvent.error(audio));
+  expect(scroll.mock.contexts).toEqual([alert]);
+});
+
 test("respects editor and media controls, modifiers, repeats, composition and handled keys", () => {
   using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   const onNext = vi.fn();

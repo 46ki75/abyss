@@ -114,7 +114,9 @@ test("advancing from the bottom of a long phrase reveals the start of the next o
   expect(reference.getBoundingClientRect().top).toBeLessThan(0);
   await userEvent.click(next);
   await view.findByText("Phrase 2 of 2");
-  const top = reference.getBoundingClientRect().top;
+  const top = view
+    .getByRole("region", { name: "Reference text" })
+    .getBoundingClientRect().top;
   expect(top).toBeGreaterThanOrEqual(0);
   expect(top).toBeLessThan(view.dockTop());
 });

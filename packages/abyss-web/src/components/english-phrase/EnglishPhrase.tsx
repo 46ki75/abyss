@@ -37,7 +37,34 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     { equals: (a, b) => a?.id === b?.id && a?.src === b?.src },
   );
   let audio: HTMLAudioElement | undefined;
+  let manualReplay = false;
   let controls!: HTMLDivElement;
+  let reference!: HTMLDivElement;
+
+  // A new scroll container also cancels any in-flight native keyboard pan.
+  function Reference() {
+    const refocus = reference && document.activeElement === reference;
+    onSettled(() => {
+      if (refocus) reference.focus({ preventScroll: true });
+    });
+    return (
+      <div
+        ref={(element) => {
+          reference = element;
+          props.referenceRef?.(element);
+        }}
+        class={styles.reference}
+        role="region"
+        aria-label="Reference text"
+      >
+        <Show when={props.spec} fallback={<p>{props.text}</p>}>
+          {(spec) => (
+            <Renderer registry={elmethisBlockRegistry} spec={spec()} />
+          )}
+        </Show>
+      </div>
+    );
+  }
 
   function playAudio() {
     // A media element with a failed source won't retry on play() alone.
@@ -49,6 +76,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
 
   function replayAudio() {
     if (!audio) return;
+    manualReplay = true;
     audio.currentTime = 0;
     playAudio();
   }
@@ -57,6 +85,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
   createEffect(
     autoplay,
     (enabled) => {
+      manualReplay = false;
       if (enabled) playAudio();
       else audio?.pause();
     },
@@ -85,6 +114,16 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     }
     if (!action) return;
 
+    // Let the focused reference pan across wide equations. D/L still advance.
+    if (
+      key === "ArrowRight" &&
+      event.target instanceof Node &&
+      reference.contains(event.target) &&
+      reference.scrollLeft + reference.clientWidth < reference.scrollWidth
+    ) {
+      return;
+    }
+
     // Leave text editing, selection and native media seeking to the focused control.
     if (
       event.target instanceof Element &&
@@ -110,18 +149,9 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       style={props.style}
       aria-label="English phrase"
     >
-      <div
-        ref={(element) => props.referenceRef?.(element)}
-        class={styles.reference}
-        role="region"
-        aria-label="Reference text"
-      >
-        <Show when={props.spec} fallback={<p>{props.text}</p>}>
-          {(spec) => (
-            <Renderer registry={elmethisBlockRegistry} spec={spec()} />
-          )}
-        </Show>
-      </div>
+      <Show when={props.phraseId || true} keyed>
+        <Reference />
+      </Show>
 
       <label class={styles.preference}>
         <input
@@ -139,10 +169,11 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
 
       <Show when={source()} keyed>
         {({ src }) => {
-          const [failed, setFailed] = createSignal(false);
+          const [failed, setFailed] = createSignal(false, { equals: false });
           let alert!: HTMLParagraphElement;
           createEffect(failed, (showError) => {
-            if (!showError) return;
+            // An automatic failure must not scroll away from a new phrase.
+            if (!showError || !manualReplay) return;
             const focused = document.activeElement;
             const target =
               focused && controls.contains(focused) ? focused : alert;
@@ -162,6 +193,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
               <audio
                 ref={(element) => {
                   clip = audio = element;
+                  manualReplay = false;
                 }}
                 src={src}
                 autoplay={autoplay()}

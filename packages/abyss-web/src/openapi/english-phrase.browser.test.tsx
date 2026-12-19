@@ -1,6 +1,7 @@
 import { render } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import spec from "../../../../crates/abyss-http-api-rust/tests/fixtures/equation.json";
 import { EnglishPhrase } from "../components/english-phrase/EnglishPhrase";
 
@@ -34,13 +35,29 @@ test("wide equations scroll within the reference instead of widening the page", 
   const wide = structuredClone(spec);
   wide.elements["math::Text/2"].props.expression =
     "(a+b)^4=a^4+4a^3 b+6a^2 b^2+4ab^3+b^4";
-  const view = render(() => <EnglishPhrase text="Expansion" spec={wide} />);
+  const [id, setId] = createSignal("a");
+  const view = render(() => (
+    <EnglishPhrase
+      phraseId={id()}
+      text="Expansion"
+      spec={wide}
+      onNext={() => setId("b")}
+    />
+  ));
   const reference = view.getByRole("region", { name: "Reference text" });
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
     window.innerWidth,
   );
-  reference.scrollLeft = 30;
-  expect(reference.scrollLeft).toBeGreaterThan(0);
+  reference.focus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(id()).toBe("a");
+  await expect.poll(() => reference.scrollLeft).toBeGreaterThan(0);
+  reference.scrollLeft = reference.scrollWidth;
+  await userEvent.keyboard("d");
+  expect(id()).toBe("b");
+  const next = view.getByRole("region", { name: "Reference text" });
+  expect(next.scrollLeft).toBe(0);
+  expect(document.activeElement).toBe(next);
 });
 
 test("display math does not introduce gaps inside formatted words", () => {
