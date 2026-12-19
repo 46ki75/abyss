@@ -30,6 +30,12 @@
   p span {
     white-space: pre-wrap;
   }
+
+  /* A multiline link must share its last line with the following text. */
+  p a {
+    display: inline;
+    padding-inline: 0;
+  }
 }
 
 .preference {

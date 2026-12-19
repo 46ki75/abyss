@@ -30,10 +30,10 @@ test("Notion text and highlight tokens render distinct from plain text", () => {
   );
 });
 
-test("link runs preserve the word separators in selected text", () => {
-  const view = render(() => (
+function renderLink(text: string) {
+  return render(() => (
     <EnglishPhrase
-      text="Please come home."
+      text={`Please${text}home.`}
       spec={{
         root: "phrase",
         elements: {
@@ -43,12 +43,23 @@ test("link runs preserve the word separators in selected text", () => {
             children: ["before", "link", "after"],
           },
           before: { type: "RichText", props: { text: "Please" } },
-          link: { type: "LinkText", props: { text: " come ", href: "/notes" } },
+          link: { type: "LinkText", props: { text, href: "/notes" } },
           after: { type: "RichText", props: { text: "home." } },
         },
       }}
     />
   ));
+}
+
+test("text following a multiline link continues on the last line", () => {
+  const view = renderLink(" come\nback ");
+  const first = view.getByText("Please").getBoundingClientRect();
+  const last = view.getByText("home.").getBoundingClientRect();
+  expect(last.top).toBeGreaterThan(first.top);
+});
+
+test("link runs preserve the word separators in selected text", () => {
+  const view = renderLink(" come ");
   const reference = view.getByRole("region", { name: "Reference text" });
   const range = document.createRange();
   range.selectNodeContents(reference);
