@@ -1,9 +1,10 @@
 import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
-import { cdp, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
+import { holdActivationKey } from "../../../tests/keyboard";
 import { VoiceRecorder } from "./VoiceRecorder";
 
-test.each(["Enter", "Space"])(
+test.each(["Enter", "Space"] as const)(
   "holding %s on Stop cannot restart capture after playback becomes available",
   async (key) => {
     const context = new AudioContext();
@@ -22,40 +23,14 @@ test.each(["Enter", "Space"])(
       await userEvent.keyboard("{Enter}");
       await view.findByRole("button", { name: "Stop recording" });
 
-      // Dispatch a native repeat only after the asynchronous stop has finished.
-      const session = cdp();
-      const input =
-        key === "Enter"
-          ? {
-              key: "Enter",
-              code: "Enter",
-              windowsVirtualKeyCode: 13,
-              text: "\r",
-            }
-          : { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " };
-      await session.send("Input.dispatchKeyEvent", {
-        type: "keyDown",
-        ...input,
-      });
-      try {
+      await holdActivationKey(key, async () => {
         // Space clicks on release. End the stream while it is held.
         if (key === "Space")
           source.stream.getTracks().forEach((track) => track.stop());
         await view.findByLabelText("Recorded audio");
         expect(source.stream.active).toBe(false);
         expect(document.activeElement).toBe(button);
-        if (key === "Enter")
-          await session.send("Input.dispatchKeyEvent", {
-            type: "keyDown",
-            ...input,
-            autoRepeat: true,
-          });
-      } finally {
-        await session.send("Input.dispatchKeyEvent", {
-          type: "keyUp",
-          ...input,
-        });
-      }
+      });
       expect(microphone).toHaveBeenCalledOnce();
       expect(view.getByLabelText("Recorded audio")).toBeTruthy();
       expect(button.getAttribute("aria-label")).toBe("Start recording");

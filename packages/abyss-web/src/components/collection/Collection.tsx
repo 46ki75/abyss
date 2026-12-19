@@ -21,6 +21,11 @@ export function Collection(
     held() ? previous : props.error,
   );
 
+  // Enabling Refresh under a held pointer can start a second request on
+  // release, before the first result has been displayed.
+  const [disabled] = createSignal<boolean>(
+    (previous) => props.busy || (previous === true && !!held()),
+  );
   // Native disabled would drop keyboard focus during a retry.
   const [focused, setFocused] = createSignal(false);
   let refresh!: HTMLButtonElement;
@@ -42,12 +47,19 @@ export function Collection(
           type="button"
           aria-label={props.refreshLabel}
           title={props.refreshLabel}
-          disabled={props.busy && !focused()}
-          aria-disabled={props.busy ? "true" : undefined}
+          disabled={disabled() && !focused()}
+          aria-disabled={disabled() ? "true" : undefined}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          onKeyDown={(event) => {
+            if (
+              (event.key === "Enter" || event.key === " ") &&
+              (disabled() || event.repeat)
+            )
+              event.preventDefault();
+          }}
           onClick={() => {
-            if (!props.busy) props.onRefresh();
+            if (!disabled()) props.onRefresh();
           }}
         >
           <ElmMdiIcon path={mdiRefresh} />

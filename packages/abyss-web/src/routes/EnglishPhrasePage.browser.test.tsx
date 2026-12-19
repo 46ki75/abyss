@@ -2,6 +2,7 @@ import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { phrase, renderPage } from "../../tests/english-phrase";
+import { holdActivationKey } from "../../tests/keyboard";
 import { Header } from "../components/header/Header";
 
 const first = phrase("a", "First.");
@@ -181,6 +182,78 @@ test.each(["mouse", "touch"])(
     expect(
       view.getByRole("link", { name: "Open in Notion" }).getAttribute("href"),
     ).toBe(second.url);
+  },
+);
+
+test.each([
+  ["initial load", "mouse"],
+  ["initial load", "touch"],
+  ["refresh", "mouse"],
+  ["refresh", "touch"],
+])(
+  "%s survives a %s press begun on disabled Refresh",
+  async (phase, pointer) => {
+    await page.viewport(360, 640);
+    const pending = Promise.withResolvers<Response>();
+    const initial = phase === "initial load";
+    using view = renderPractice(
+      ...(initial ? [] : [Response.json([first])]),
+      pending.promise,
+      new Response(null, { status: 500 }),
+    );
+    const refresh = view.getByRole<HTMLButtonElement>("button", {
+      name: "Refresh English phrases",
+    });
+    if (!initial) {
+      await view.findByText(first.text);
+      await userEvent.click(refresh);
+    }
+    const collection = view.getByRole("region", { name: "English phrases" });
+    const press = pointer === "touch" ? tap : clickThroughUpdate;
+    expect(refresh.getAttribute("aria-disabled")).toBe("true");
+    await press(refresh, async () => {
+      pending.resolve(Response.json([second]));
+      await expect
+        .poll(() => collection.getAttribute("aria-busy"))
+        .toBe("false");
+      expect(refresh.getAttribute("aria-disabled")).toBe("true");
+      expect(refresh.disabled).toBe(initial);
+    });
+    await view.findByText(second.text);
+    expect(view.requests).toHaveLength(initial ? 1 : 2);
+    expect(view.getByRole("region", { name: "Voice recorder" })).toBeTruthy();
+    await expect.poll(() => refresh.getAttribute("aria-disabled")).toBeNull();
+    await userEvent.click(refresh);
+    await view.findByRole("alert");
+    expect(view.getByText(second.text)).toBeTruthy();
+  },
+);
+
+test.each(["Enter", "Space"] as const)(
+  "holding %s on a busy Refresh button does not start a second refresh",
+  async (key) => {
+    const pending = Promise.withResolvers<Response>();
+    using view = renderPractice(
+      Response.json([first]),
+      pending.promise,
+      new Response(null, { status: 500 }),
+    );
+    await view.findByText(first.text);
+    const refresh = view.getByRole("button", {
+      name: "Refresh English phrases",
+    });
+    refresh.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(refresh.getAttribute("aria-disabled")).toBe("true");
+    await holdActivationKey(key, async () => {
+      pending.resolve(Response.json([second]));
+      await view.findByText(second.text);
+    });
+    expect(document.activeElement).toBe(refresh);
+    expect(view.requests).toHaveLength(2);
+    await userEvent.keyboard(`[${key}]`);
+    await view.findByRole("alert");
+    expect(view.requests).toHaveLength(3);
   },
 );
 
