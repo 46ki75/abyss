@@ -24,6 +24,88 @@ function renderPractice(...responses: (Response | Promise<Response>)[]) {
   return { ...view, dockTop, clearance };
 }
 
+test.each(["initial load", "refresh", "empty refresh"])(
+  "a delayed %s leaves keyboard navigation outside practice alone",
+  async (phase) => {
+    await page.viewport(568, 260);
+    const nav = render(() => (
+      <nav class="page-links">
+        <a href="/">Bookmarks</a>
+        <a href="/english-phrase/">English phrases</a>
+      </nav>
+    ));
+    const pending = Promise.withResolvers<Response>();
+    using view =
+      phase === "initial load"
+        ? renderPractice(pending.promise)
+        : renderPractice(Response.json([first]), pending.promise);
+    if (phase !== "initial load") {
+      await view.findByText(first.text);
+      await userEvent.click(
+        view.getByRole("button", { name: "Refresh English phrases" }),
+      );
+    }
+    nav.getByRole("link", { name: "English phrases" }).focus();
+    await userEvent.tab({ shift: true });
+    const bookmarks = nav.getByRole("link", { name: "Bookmarks" });
+    expect(document.activeElement).toBe(bookmarks);
+    const before = window.scrollY;
+    const empty = phase === "empty refresh";
+    pending.resolve(Response.json(empty ? [] : [second]));
+    await view.findByText(empty ? "No English phrases yet." : second.text);
+    expect(document.activeElement).toBe(bookmarks);
+    expect(window.scrollY).toBe(before);
+    expect(bookmarks.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  },
+);
+
+test.each(["phrase", "empty"])(
+  "a keyboard retry keeps focus, ignores duplicate requests, and reveals the %s result",
+  async (result) => {
+    await page.viewport(568, 260);
+    const pending = Promise.withResolvers<Response>();
+    const failure = () => new Response(null, { status: 500 });
+    const nav = render(() => <a href="/">Bookmarks</a>);
+    using view = renderPractice(
+      failure(),
+      pending.promise,
+      Response.json(result === "phrase" ? [first] : []),
+      failure(),
+    );
+    // Leave room for Refresh, but not its feedback, above the recorder.
+    view.container.style.paddingTop = "7rem";
+    await view.findByRole("alert");
+    const refresh = view.getByRole("button", {
+      name: "Refresh English phrases",
+    });
+    nav.getByRole("link").focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(refresh);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => view.requests.length).toBe(2);
+    await userEvent.keyboard("{Enter}[Space]");
+    expect(view.requests).toHaveLength(2);
+    pending.resolve(failure());
+    await view.findByRole("alert");
+    expect(document.activeElement).toBe(refresh);
+    await userEvent.keyboard("{Enter}");
+    const feedback = await view.findByText(
+      result === "phrase" ? first.text : "No English phrases yet.",
+    );
+    expect(view.requests).toHaveLength(3);
+    expect(document.activeElement).toBe(refresh);
+    await expect.poll(() => view.clearance(feedback)).toBeGreaterThanOrEqual(0);
+    expect(refresh.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    await userEvent.tab({ shift: true });
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    const alert = await view.findByRole("alert");
+    expect(document.activeElement).toBe(refresh);
+    await expect.poll(() => view.clearance(alert)).toBeGreaterThanOrEqual(0);
+    expect(refresh.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  },
+);
+
 test("short viewports keep the next phrase and focused link above the recorder", async () => {
   await page.viewport(568, 320);
   using microphone = vi

@@ -22,13 +22,13 @@
   background-color: var(--elmethis-color-surface-raised);
 }
 
-.header button:disabled {
+.header button[aria-disabled="true"] {
   color: var(--elmethis-color-primary-strong);
   cursor: progress;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .header button:disabled svg {
+  .header button[aria-disabled="true"] svg {
     animation: spin 1s linear infinite;
   }
 }

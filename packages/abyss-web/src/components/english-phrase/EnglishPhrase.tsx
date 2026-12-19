@@ -74,8 +74,6 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       if (!hasKeyboardFocus(focused)) return;
       if (focused === toggle || controls.contains(focused)) {
         revealControl(focused, true);
-      } else if (focused.getBoundingClientRect().top < 0) {
-        focusReference();
       }
     });
     return (

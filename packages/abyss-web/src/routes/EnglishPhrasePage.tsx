@@ -86,9 +86,18 @@ function Practice(props: { items: Phrase[] }) {
   });
   const index = () => positions().get(selectedId() ?? "") ?? 0;
 
+  let practice!: HTMLDivElement;
   let position!: HTMLDivElement;
   let reference: HTMLDivElement | undefined;
   let empty: HTMLParagraphElement | undefined;
+
+  function focusContent() {
+    const target = reference?.isConnected ? reference : empty;
+    if (!target?.isConnected) return;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });
+  }
 
   function handleFocusOut(event: FocusEvent) {
     const previous = event.target;
@@ -98,20 +107,33 @@ function Practice(props: { items: Phrase[] }) {
     queueMicrotask(() => {
       if (previous.isConnected || document.activeElement !== document.body)
         return;
-      const target = reference?.isConnected ? reference : empty;
-      if (!target?.isConnected) return;
-      target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "nearest" });
+      focusContent();
     });
   }
 
+  let requestedId: string | undefined;
   createEffect(selectedId, (id) => {
-    if (id) position.scrollIntoView({ block: "nearest" });
+    const advanced = id !== undefined && id === requestedId;
+    requestedId = undefined;
+    const focused = document.activeElement;
+    const before = window.scrollY;
+    (id ? position : empty)?.scrollIntoView({ block: "nearest" });
+    // Only an explicit shortcut should interrupt navigation outside practice.
+    if (
+      focused &&
+      focused !== document.body &&
+      focused.matches(":focus-visible") &&
+      !practice.contains(focused) &&
+      focused.getBoundingClientRect().top < 0
+    ) {
+      if (advanced) focusContent();
+      else window.scrollTo(window.scrollX, before);
+    }
   });
 
   function next() {
-    setSelectedId(props.items[(index() + 1) % props.items.length].id);
+    requestedId = props.items[(index() + 1) % props.items.length].id;
+    setSelectedId(requestedId);
   }
 
   const current = () => props.items[index()];
@@ -131,7 +153,7 @@ function Practice(props: { items: Phrase[] }) {
   });
 
   return (
-    <div onFocusOut={handleFocusOut}>
+    <div ref={practice} onFocusOut={handleFocusOut}>
       <Show
         when={current()}
         fallback={
