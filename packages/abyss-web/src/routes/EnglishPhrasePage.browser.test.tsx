@@ -84,6 +84,49 @@ test("keyboard navigation keeps Next visible or focuses the start of a long phra
   expect(reference.getBoundingClientRect().top).toBeLessThan(view.dockTop());
 });
 
+test("advancing with the autoplay switch focused keeps it above the dock", async () => {
+  await page.viewport(568, 320);
+  using view = renderPractice(
+    Response.json([first, phrase("b", "One.\nTwo.\nThree.\nFour.\nFive.")]),
+  );
+  (await view.findByRole("link", { name: "Open in Notion" })).focus();
+  await userEvent.tab();
+  const toggle = view.getByRole("switch");
+  expect(document.activeElement).toBe(toggle);
+  await userEvent.keyboard("{ArrowRight}");
+  await view.findByText("Phrase 2 of 2");
+  expect(document.activeElement).toBe(toggle);
+  const ring = getComputedStyle(toggle);
+  expect(view.clearance(toggle)).toBeGreaterThanOrEqual(
+    parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset),
+  );
+});
+
+test("an autoplay failure keeps keyboard focus and the start of the new phrase visible", async () => {
+  await page.viewport(568, 320);
+  using view = renderPractice(
+    Response.json([
+      first,
+      {
+        ...phrase("b", "Hi.\nHello."),
+        tts: new URL("/invalid-audio", location.href).href,
+      },
+    ]),
+  );
+  (await view.findByRole("link", { name: "Open in Notion" })).focus();
+  await userEvent.tab();
+  await userEvent.keyboard("[Space]");
+  await userEvent.tab();
+  const next = view.getByRole("button", { name: "Next phrase" });
+  expect(document.activeElement).toBe(next);
+  await userEvent.keyboard("{Enter}");
+  await view.findByRole("alert");
+  const reference = view.getByRole("region", { name: "Reference text" });
+  expect([reference, next]).toContain(document.activeElement);
+  expect(view.clearance(document.activeElement!)).toBeGreaterThanOrEqual(0);
+  expect(reference.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+});
+
 test("a focused practice button stays visible after rotation", async () => {
   await page.viewport(320, 568);
   using view = renderPractice(Response.json([first, second]));

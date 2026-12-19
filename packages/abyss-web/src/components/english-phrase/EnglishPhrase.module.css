@@ -8,6 +8,7 @@
   :focus-visible {
     outline: 2px solid var(--elmethis-color-primary);
     outline-offset: 0.25rem;
+    scroll-margin-block: 0.5rem;
   }
 }
 

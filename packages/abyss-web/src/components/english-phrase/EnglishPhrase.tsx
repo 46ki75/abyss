@@ -39,23 +39,35 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
   let audio: HTMLAudioElement | undefined;
   let manualReplay = false;
   let controls!: HTMLDivElement;
+  let toggle!: HTMLInputElement;
   let reference!: HTMLDivElement;
+
+  function focusReference() {
+    reference.tabIndex = -1;
+    reference.focus({ preventScroll: true });
+  }
+
+  function keepKeyboardFocusVisible() {
+    const focused = document.activeElement;
+    if (
+      !focused?.matches(":focus-visible") ||
+      (focused !== toggle && !controls.contains(focused))
+    )
+      return;
+    focused.scrollIntoView({ block: "nearest" });
+    // If both don't fit, keep the start of the phrase readable.
+    if (reference.getBoundingClientRect().top < 0) {
+      reference.scrollIntoView({ block: "start" });
+      focusReference();
+    }
+  }
 
   // A new scroll container also cancels any in-flight native keyboard pan.
   function Reference() {
     const refocus = reference?.contains(document.activeElement);
     onSettled(() => {
-      if (!refocus) {
-        const focused = document.activeElement;
-        if (!focused?.matches(":focus-visible") || !controls.contains(focused))
-          return;
-        focused.scrollIntoView({ block: "nearest" });
-        // Keep Next focused when both it and the start of the phrase fit.
-        if (reference.getBoundingClientRect().top >= 0) return;
-        reference.scrollIntoView({ block: "start" });
-      }
-      reference.tabIndex = -1;
-      reference.focus({ preventScroll: true });
+      if (refocus) focusReference();
+      else keepKeyboardFocusVisible();
     });
     return (
       <div
@@ -166,6 +178,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
 
       <label class={styles.preference}>
         <input
+          ref={toggle}
           type="checkbox"
           role="switch"
           checked={autoplay()}
@@ -183,8 +196,8 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
           const [failed, setFailed] = createSignal(false, { equals: false });
           let alert!: HTMLParagraphElement;
           createEffect(failed, (showError) => {
-            // An automatic failure must not scroll away from a new phrase.
-            if (!showError || !manualReplay) return;
+            if (!showError) return;
+            if (!manualReplay) return keepKeyboardFocusVisible();
             const focused = document.activeElement;
             const target =
               focused && controls.contains(focused) ? focused : alert;
