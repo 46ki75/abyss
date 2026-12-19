@@ -71,6 +71,27 @@ test("paginates in server order, including future cards, and submits one rating 
   expect(view.queryByRole("group", { name: "Review actions" })).toBeNull();
 });
 
+test("a rescheduled card repeated on a later page takes its latest position and due status", async () => {
+  const due = card(2);
+  const moved = {
+    ...first,
+    is_due: false,
+    next_review_at: "2030-01-01T00:00:00Z",
+  };
+  using view = renderAnki(
+    queue([first, due], "cursor"),
+    queue([card(3), moved]),
+    Response.json(blocks()),
+  );
+  await view.findByText("Question");
+  expect(view.getByText("Due: 2")).toBeTruthy();
+  expect(view.getByText("Queue: 3")).toBeTruthy();
+  expect(new URL(view.requests[2].url).pathname).toBe(
+    `/api/rust/anki/${due.page_id}/blocks`,
+  );
+  expect(view.queryByText("Not due yet")).toBeNull();
+});
+
 test("flag updates use the saved state without hiding the answer; refreshing content hides it", async () => {
   using view = renderAnki(
     queue([first]),

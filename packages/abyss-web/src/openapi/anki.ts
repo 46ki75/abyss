@@ -42,9 +42,12 @@ export async function loadQueue({ signal }: { signal: AbortSignal }) {
     );
     if (response.status === 502) throw new IncompleteQueue();
     if (!Array.isArray(data?.items)) throw new Error("Invalid Anki queue");
-    // The shared collection can move between pages during pagination. Never
-    // offer a second grade for the same card in a single pass.
-    for (const card of data.items) cards.set(card.page_id, checkedCard(card));
+    // A rescheduled card can reappear on a later page. Keep its latest
+    // position as well as its latest metadata, without grading it twice.
+    for (const card of data.items) {
+      cards.delete(card.page_id);
+      cards.set(card.page_id, checkedCard(card));
+    }
     if (data.next_cursor === null) return [...cards.values()];
     cursor = data.next_cursor;
     if (!cursor || cursors.has(cursor)) throw new Error("Invalid Anki cursor");
