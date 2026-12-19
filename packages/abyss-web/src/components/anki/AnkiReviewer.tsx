@@ -100,23 +100,16 @@ export function AnkiReviewer(props: {
     props.onRate(grade.rating);
   }
 
-  // A late image can move a different link or button under a single tap.
-  // Capture before registry actions such as Copy to clipboard run.
+  // Capture before registry actions such as Copy to clipboard run on a
+  // new card under a double tap. Always allow closing an open dialog.
   function guardReplacement(event: MouseEvent) {
-    if (!event.detail || !(event.target instanceof Element)) return;
-    const control = event.target.closest("button, a[href]");
-    if (!control || control.closest("dialog")) return;
-    const pressed = held();
-    const moved = pressed && !control.contains(pressed);
-    // The dock and page links have their own double-tap handling.
-    const repeat =
-      control instanceof HTMLButtonElement &&
-      !dock.contains(control) &&
-      repeated(event, control);
-    if (!moved && !repeat) return;
+    if (!(event.target instanceof Element) || dock.contains(event.target))
+      return;
+    const button = event.target.closest("button");
+    if (!button || button.closest("dialog") || !repeated(event, button)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (control === document.activeElement)
+    if (button === document.activeElement)
       props.summary?.focus({ preventScroll: true });
   }
 

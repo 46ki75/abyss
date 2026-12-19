@@ -148,6 +148,7 @@ export function createAnkiReview() {
 
   return {
     view,
+    held,
     busy,
     current,
     due,

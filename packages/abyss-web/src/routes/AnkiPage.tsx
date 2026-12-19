@@ -33,6 +33,7 @@ function controlLabel(element: HTMLElement) {
 export function AnkiPage() {
   const {
     view,
+    held,
     busy,
     current,
     due,
@@ -100,9 +101,32 @@ export function AnkiPage() {
         ? focused
         : undefined;
   }
+
+  // Media can resize the card during a touch. The synthesized click can
+  // land outside the reviewer, even on a toolbar write or navigation link.
+  function guardRedirectedTap(event: MouseEvent) {
+    const pressed = held();
+    if (!event.detail || !pressed || !(event.target instanceof Element)) return;
+    const control = event.target.closest("button, a[href]");
+    if (
+      !control ||
+      control.contains(pressed) ||
+      (!page?.contains(pressed) && !page?.contains(control))
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (control === document.activeElement)
+      position.focus({ preventScroll: true });
+  }
+
   onSettled(() => {
     window.addEventListener("scroll", rememberFocus);
-    return () => window.removeEventListener("scroll", rememberFocus);
+    window.addEventListener("click", guardRedirectedTap, true);
+    return () => {
+      window.removeEventListener("scroll", rememberFocus);
+      window.removeEventListener("click", guardRedirectedTap, true);
+    };
   });
 
   createEffect(view, (next, previous) => {

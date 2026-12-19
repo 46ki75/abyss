@@ -40,25 +40,30 @@ async function repeatTap(target: HTMLElement, update: () => Promise<void>) {
   }
 }
 
-// Stop the fixture before Chromium learns its intrinsic dimensions.
-async function delayImage(name: string, portrait: boolean) {
-  const src = `/tests/anki${portrait ? "-portrait" : ""}.svg?delayed=${name}`;
+async function delayMedia(src: string) {
   const session = cdp();
   await session.send("Fetch.enable", {
-    patterns: [{ urlPattern: `*${src}`, resourceType: "Image" }],
+    patterns: [{ urlPattern: `*${src}` }],
   });
   let active = true;
   async function release() {
     if (active) await session.send("Fetch.disable");
     active = false;
   }
+  return { release, [Symbol.asyncDispose]: release };
+}
+
+// Stop the fixture before Chromium learns its intrinsic dimensions.
+async function delayImage(name: string, portrait: boolean) {
+  const src = `/tests/anki${portrait ? "-portrait" : ""}.svg?delayed=${name}`;
+  const media = await delayMedia(src);
   return {
+    ...media,
     block: { type: "BlockImage", props: { src, alt: "Delayed" } },
     async finish(image: HTMLImageElement) {
-      await release();
+      await media.release();
       await image.decode();
     },
-    [Symbol.asyncDispose]: release,
   };
 }
 
@@ -66,6 +71,51 @@ const file = (name: string) => ({
   type: "File",
   props: { src: `https://files.example.test/${name}.pdf`, name },
 });
+
+test.each(["New", "Edit in Notion", "Toggle review required", "Refresh card"])(
+  "audio errors during an attachment tap cannot activate %s",
+  async (name) => {
+    await page.viewport(390, 720);
+    const src = `/tests/anki.svg?delayed=audio-${encodeURIComponent(name)}`;
+    await using pending = await delayMedia(src);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.root.children = ["attachment", "first", "second"];
+    elements.attachment = file("Notes");
+    elements.first = { type: "Audio", props: { src, title: "One" } };
+    elements.second = { type: "Audio", props: { src, title: "Two" } };
+    using view = review(Response.json(sample));
+    const attachment = await view.findByRole("link", { name: "Notes" });
+    const action =
+      name === "Edit in Notion"
+        ? view.getByRole("link", { name })
+        : view.button(name);
+    const opened: string[] = [];
+    view.container.addEventListener("click", (event) => {
+      const link = event.target instanceof Element && event.target.closest("a");
+      if (link && !event.defaultPrevented) opened.push(link.href);
+      event.preventDefault();
+    });
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const rect = action.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = attachment.getBoundingClientRect().bottom - 8;
+    expect(attachment.contains(document.elementFromPoint(x, y))).toBe(true);
+    await tapAt(x, y, async () => {
+      await pending.release();
+      await expect.poll(() => view.queryAllByRole("alert").length).toBe(2);
+      expect(
+        action.contains(document.elementFromPoint(x, y)),
+        JSON.stringify({ x, y, rect: action.getBoundingClientRect() }),
+      ).toBe(true);
+    });
+    expect(view.requests).toHaveLength(2);
+    expect(opened).toEqual([]);
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement === action).toBe(false);
+  },
+);
 
 test.each(["attachment", "clipboard"])(
   "an image loading under a held tap cannot activate the wrong %s action",
