@@ -88,9 +88,12 @@ function Practice(props: { items: Phrase[] }) {
   const index = () => positions().get(selectedId() ?? "") ?? 0;
 
   let position!: HTMLDivElement;
+  createEffect(selectedId, (id) => {
+    if (id) position.scrollIntoView({ block: "nearest" });
+  });
+
   function next() {
     setSelectedId(props.items[(index() + 1) % props.items.length].id);
-    if (position.getBoundingClientRect().top < 0) position.scrollIntoView();
   }
 
   const current = () => props.items[index()];

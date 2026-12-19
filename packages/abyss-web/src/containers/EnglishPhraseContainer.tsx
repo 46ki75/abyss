@@ -7,23 +7,26 @@ import { VoiceRecorder } from "../components/voice-recorder/VoiceRecorder";
 import styles from "./EnglishPhraseContainer.module.css";
 
 export function EnglishPhraseContainer(props: { phrase?: EnglishPhraseProps }) {
-  let practice!: HTMLDivElement;
   let dock!: HTMLDivElement;
 
   onSettled(() => {
-    // Playback controls and microphone errors can make the dock wrap.
+    // The dock can also cover focused controls outside the practice area.
+    const root = document.documentElement;
     const observer = new ResizeObserver(([entry]) => {
-      practice.style.setProperty(
-        "--recorder-height",
+      root.style.setProperty(
+        "--abyss-recorder-height",
         `${entry.borderBoxSize[0].blockSize}px`,
       );
     });
     observer.observe(dock, { box: "border-box" });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--abyss-recorder-height");
+    };
   });
 
   return (
-    <div class={styles.practice} ref={practice}>
+    <div class={styles.practice}>
       <Show when={props.phrase}>
         {(phrase) => <EnglishPhrase {...phrase()} />}
       </Show>
