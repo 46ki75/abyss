@@ -43,9 +43,19 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
 
   // A new scroll container also cancels any in-flight native keyboard pan.
   function Reference() {
-    const refocus = reference && document.activeElement === reference;
+    const refocus = reference?.contains(document.activeElement);
     onSettled(() => {
-      if (refocus) reference.focus({ preventScroll: true });
+      if (!refocus) {
+        const focused = document.activeElement;
+        if (!focused?.matches(":focus-visible") || !controls.contains(focused))
+          return;
+        focused.scrollIntoView({ block: "nearest" });
+        // Keep Next focused when both it and the start of the phrase fit.
+        if (reference.getBoundingClientRect().top >= 0) return;
+        reference.scrollIntoView({ block: "start" });
+      }
+      reference.tabIndex = -1;
+      reference.focus({ preventScroll: true });
     });
     return (
       <div
@@ -54,6 +64,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
           props.referenceRef?.(element);
         }}
         class={styles.reference}
+        onBlur={(event) => event.currentTarget.removeAttribute("tabindex")}
         role="region"
         aria-label="Reference text"
       >

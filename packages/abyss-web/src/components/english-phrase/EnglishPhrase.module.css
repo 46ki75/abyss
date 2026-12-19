@@ -23,6 +23,10 @@
   > p {
     margin: 0;
     line-height: 1.75;
+  }
+
+  > p,
+  p span {
     white-space: pre-wrap;
   }
 }

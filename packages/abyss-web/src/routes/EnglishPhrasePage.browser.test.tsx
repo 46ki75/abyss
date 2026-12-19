@@ -60,6 +60,30 @@ test("rotation and a refresh error do not push visible text behind the recorder"
   await expect.poll(() => view.clearance(text)).toBeGreaterThanOrEqual(0);
 });
 
+test("keyboard navigation keeps Next visible or focuses the start of a long phrase", async () => {
+  await page.viewport(360, 480);
+  using view = renderPractice(
+    Response.json([
+      first,
+      phrase("b", "Three.\nFour.\nFive."),
+      phrase("c", "Long text. ".repeat(300)),
+    ]),
+  );
+  (await view.findByRole("switch")).focus();
+  await userEvent.tab();
+  const next = view.getByRole("button", { name: "Next phrase" });
+  await userEvent.keyboard("{Enter}");
+  await view.findByText("Phrase 2 of 3");
+  expect(document.activeElement).toBe(next);
+  expect(view.clearance(next)).toBeGreaterThanOrEqual(0);
+  await userEvent.keyboard("{Enter}");
+  await view.findByText("Phrase 3 of 3");
+  const reference = view.getByRole("region", { name: "Reference text" });
+  expect(document.activeElement).toBe(reference);
+  expect(reference.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  expect(reference.getBoundingClientRect().top).toBeLessThan(view.dockTop());
+});
+
 test("a focused practice button stays visible after rotation", async () => {
   await page.viewport(320, 568);
   using view = renderPractice(Response.json([first, second]));

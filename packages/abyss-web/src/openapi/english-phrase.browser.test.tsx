@@ -30,35 +30,75 @@ test("Notion text and highlight tokens render distinct from plain text", () => {
   );
 });
 
-test("wide equations scroll within the reference instead of widening the page", async () => {
-  await page.viewport(320, 568);
-  const wide = structuredClone(spec);
-  wide.elements["math::Text/2"].props.expression =
-    "(a+b)^4=a^4+4a^3 b+6a^2 b^2+4ab^3+b^4";
-  const [id, setId] = createSignal("a");
+test("link runs preserve the word separators in selected text", () => {
   const view = render(() => (
     <EnglishPhrase
-      phraseId={id()}
-      text="Expansion"
-      spec={wide}
-      onNext={() => setId("b")}
+      text="Please come home."
+      spec={{
+        root: "phrase",
+        elements: {
+          phrase: {
+            type: "Paragraph",
+            props: {},
+            children: ["before", "link", "after"],
+          },
+          before: { type: "RichText", props: { text: "Please" } },
+          link: { type: "LinkText", props: { text: " come ", href: "/notes" } },
+          after: { type: "RichText", props: { text: "home." } },
+        },
+      }}
     />
   ));
   const reference = view.getByRole("region", { name: "Reference text" });
-  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
-    window.innerWidth,
-  );
-  reference.focus();
-  await userEvent.keyboard("{ArrowRight}");
-  expect(id()).toBe("a");
-  await expect.poll(() => reference.scrollLeft).toBeGreaterThan(0);
-  reference.scrollLeft = reference.scrollWidth;
-  await userEvent.keyboard("d");
-  expect(id()).toBe("b");
-  const next = view.getByRole("region", { name: "Reference text" });
-  expect(next.scrollLeft).toBe(0);
-  expect(document.activeElement).toBe(next);
+  const range = document.createRange();
+  range.selectNodeContents(reference);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  try {
+    expect(selection.toString()).toBe("Please come home.");
+  } finally {
+    selection.removeAllRanges();
+  }
 });
+
+test.each(["reference", "link"])(
+  "wide equations scroll from the focused %s across phrases",
+  async (focus) => {
+    await page.viewport(320, 568);
+    const wide = structuredClone(spec);
+    wide.elements["math::Text/2"].props.expression =
+      "(a+b)^4=a^4+4a^3 b+6a^2 b^2+4ab^3+b^4";
+    const [id, setId] = createSignal("a");
+    const view = render(() => (
+      <EnglishPhrase
+        phraseId={id()}
+        text="Expansion"
+        spec={wide}
+        onNext={() => setId("b")}
+      />
+    ));
+    const reference = view.getByRole("region", { name: "Reference text" });
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth,
+    );
+    if (focus === "link") view.getByRole("link").focus();
+    else reference.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(id()).toBe("a");
+    await expect.poll(() => reference.scrollLeft).toBeGreaterThan(0);
+    reference.scrollLeft = reference.scrollWidth;
+    await userEvent.keyboard("d");
+    expect(id()).toBe("b");
+    const next = view.getByRole("region", { name: "Reference text" });
+    expect(next.scrollLeft).toBe(0);
+    expect(document.activeElement).toBe(next);
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => next.scrollLeft).toBeGreaterThan(0);
+    await userEvent.tab();
+    expect(next.hasAttribute("tabindex")).toBe(false);
+  },
+);
 
 test("display math does not introduce gaps inside formatted words", () => {
   const { getByText } = renderPhrase();
