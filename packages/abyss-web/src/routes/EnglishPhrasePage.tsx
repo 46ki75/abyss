@@ -123,6 +123,8 @@ function Practice(props: { items: Phrase[] }) {
     const advanced = id !== undefined && id === requestedId;
     requestedId = undefined;
     const focused = document.activeElement;
+    // Don't move a pressed link out from under the pointer as data arrives.
+    if (!advanced && focused?.matches(":active")) return;
     (id ? position : empty)?.scrollIntoView({ block: "nearest" });
     // Only an explicit shortcut should interrupt navigation outside practice.
     if (

@@ -21,7 +21,8 @@ export function Collection(
   createEffect(
     () => focused() && props.error,
     (error) => {
-      if (error && isCenterVisible(refresh))
+      // Pointer focus precedes click. Moving the pressed button cancels a retry.
+      if (error && !refresh.matches(":active") && isCenterVisible(refresh))
         alert.scrollIntoView({ block: "nearest" });
     },
   );

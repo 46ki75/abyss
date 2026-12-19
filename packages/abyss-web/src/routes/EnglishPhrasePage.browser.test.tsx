@@ -24,6 +24,70 @@ function renderPractice(...responses: (Response | Promise<Response>)[]) {
   return { ...view, dockTop, clearance };
 }
 
+test.each(["initial load", "refresh"])(
+  "a delayed %s does not move a pressed navigation link",
+  async (phase) => {
+    await page.viewport(568, 260);
+    const activate = vi.fn((event: MouseEvent) => event.preventDefault());
+    const nav = render(() => (
+      <nav class="page-links">
+        <a href="/" onClick={activate}>
+          Bookmarks
+        </a>
+      </nav>
+    ));
+    const pending = Promise.withResolvers<Response>();
+    using view =
+      phase === "initial load"
+        ? renderPractice(pending.promise)
+        : renderPractice(Response.json([first]), pending.promise);
+    if (phase === "refresh") {
+      await view.findByText(first.text);
+      await userEvent.click(
+        view.getByRole("button", { name: "Refresh English phrases" }),
+      );
+      window.scrollTo(0, 0);
+    }
+    const link = nav.getByRole("link", { name: "Bookmarks" });
+    await userEvent.pointer({ target: link, keys: "[MouseLeft>]" });
+    try {
+      expect(document.activeElement).toBe(link);
+      expect(link.matches(":active")).toBe(true);
+      const top = link.getBoundingClientRect().top;
+      pending.resolve(Response.json([second]));
+      await view.findByText(second.text);
+      expect(link.getBoundingClientRect().top).toBe(top);
+    } finally {
+      await userEvent.pointer({ keys: "[/MouseLeft]" });
+    }
+    expect(activate).toHaveBeenCalledOnce();
+  },
+);
+
+test("one click retries even when the previous refresh error is below the dock", async () => {
+  await page.viewport(568, 280);
+  using view = renderPractice(
+    Response.json([first]),
+    new Response(null, { status: 500 }),
+    Response.json([second]),
+  );
+  view.container.style.paddingTop = "9rem";
+  await view.findByText(first.text);
+  const refresh = view.getByRole("button", { name: "Refresh English phrases" });
+  await userEvent.click(refresh);
+  const error = await view.findByRole("alert");
+  await userEvent.click(
+    view.getByRole("checkbox", { name: "Autoplay recording" }),
+  );
+  await userEvent.keyboard("{Home}");
+  await expect.poll(() => window.scrollY).toBe(0);
+  expect(view.clearance(refresh)).toBeGreaterThanOrEqual(0);
+  expect(view.clearance(error)).toBeLessThan(0);
+  await userEvent.click(refresh);
+  await view.findByText(second.text);
+  expect(view.requests).toHaveLength(3);
+});
+
 test.each(["initial load", "refresh", "empty refresh"])(
   "a delayed %s leaves keyboard navigation outside practice alone",
   async (phase) => {
