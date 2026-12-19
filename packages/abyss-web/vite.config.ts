@@ -13,7 +13,7 @@ export default defineConfig({
     prerender({
       mode: "static",
       crawlLinks: false,
-      pages: ["/", "/english-phrase", "/docs"],
+      pages: ["/", "/english-phrase", "/anki", "/docs"],
     }),
   ],
 });

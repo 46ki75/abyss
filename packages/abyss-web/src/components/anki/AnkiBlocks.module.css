@@ -1,0 +1,340 @@
+.columns {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  overflow-x: auto;
+
+  /* Keep the registry's flex weights but override its inline min-width: 0
+     so narrow columns wrap instead of clipping embedded controls. */
+  > div {
+    min-width: 15rem !important;
+
+    @container (width < 31rem) {
+      min-width: 100% !important;
+    }
+  }
+}
+
+/* Keep nested callout tints from accumulating on top of each other. */
+.callout {
+  background-color: var(--elmethis-color-surface-raised);
+  border-radius: 0.5rem;
+}
+
+/* Wrap the content below the icon in narrow callouts. Bookmarks, columns
+   and players use inline-size containment and can't set a useful basis. */
+.callout > div {
+  flex-wrap: wrap;
+  padding-inline: clamp(0px, 50% - 80px, 1rem);
+
+  > div:last-child {
+    flex: 1 1 12rem;
+  }
+}
+
+.file {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem min(0.75rem, 5%);
+  padding-block: 1rem;
+  padding-inline: clamp(0.25rem, 50% - 80px, 1rem);
+  border-radius: 0.25rem;
+  background-color: var(--elmethis-color-surface-raised);
+  box-shadow: var(--elmethis-box-shadow-medium);
+  color: inherit;
+  overflow-wrap: anywhere;
+
+  > svg {
+    flex-shrink: 0;
+  }
+
+  > span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  @container (width < 14rem) {
+    > svg:last-child {
+      margin-inline-start: auto;
+    }
+
+    > span {
+      order: 1;
+      flex-basis: 100%;
+    }
+
+    > small {
+      order: 2;
+    }
+  }
+}
+
+.figure {
+  margin: 0;
+  text-align: center;
+
+  > button {
+    display: block;
+    max-width: 100%;
+    margin-inline: auto;
+    padding: 0;
+    border: none;
+    border-radius: 0.25rem;
+    background: transparent;
+    box-shadow: var(--elmethis-box-shadow-medium);
+    cursor: zoom-in;
+  }
+
+  img {
+    display: block;
+    max-width: 100%;
+    max-height: 100dvh;
+    object-fit: contain;
+    border-radius: inherit;
+  }
+
+  figcaption {
+    margin-top: 0.5rem;
+  }
+}
+
+/* A modal makes the card inert but still lets End and wheel input scroll
+   the document when the enlarged image fits. Keep the preview in place. */
+:root:has(.zoom[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.zoom {
+  border: none;
+  border-radius: 0.25rem;
+  background: var(--elmethis-color-surface-raised);
+  padding: 0.75rem;
+  cursor: zoom-out;
+
+  &::backdrop {
+    background: rgb(0 0 0 / 70%);
+  }
+
+  > button {
+    display: block;
+    margin: 0.5rem 0 0 auto;
+    min-height: 2.75rem;
+    padding-inline: 1rem;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  > div {
+    max-height: calc(100dvh - 7rem);
+    overflow: auto;
+  }
+
+  img {
+    display: block;
+    width: 90vw;
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+.equation {
+  max-width: 100%;
+  overflow-x: auto;
+
+  /* MathML can paint operator spacing beyond its min-content width. */
+  math {
+    width: max-content;
+    margin-inline: auto;
+  }
+
+  /* Let a wide disclosure summary scroll independently of its button. */
+  &[tabindex="0"] {
+    pointer-events: auto;
+  }
+}
+
+/* Tables and tab bars already scroll. Size the cell or tab to the math. */
+:is(th, td, .tabLabels) .equation {
+  min-width: max-content;
+  overflow: visible;
+}
+
+/* Headings, math and links must remain outside the buttons. Let clicks on
+   ordinary label text reach the full-size button underneath. */
+.summary,
+.tablist {
+  > button {
+    width: 100%;
+    padding: 0;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    transition: background-color 200ms;
+  }
+
+  > button:focus-visible {
+    outline: 2px solid var(--elmethis-color-neutral-strong);
+    outline-offset: -4px;
+  }
+}
+
+.label {
+  position: relative;
+  pointer-events: none;
+  min-width: 0;
+
+  a {
+    pointer-events: auto;
+  }
+}
+
+.summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2rem;
+  /* In narrow blocks leave at least 60% for the summary, even at 200% text. */
+  padding-inline: min(2rem, 20%);
+
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    /* Trim the divider without reserving space needed by the label. */
+    clip-path: inset(0 1.5rem);
+    pointer-events: none;
+    background: var(--elmethis-color-divider);
+  }
+
+  > button {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 0.25rem;
+    padding-inline: min(0.5rem, 4%);
+    color: var(--elmethis-color-neutral-strong);
+
+    &:hover {
+      background: var(--elmethis-color-primary-hover);
+    }
+
+    svg {
+      max-width: 14%;
+      height: auto;
+      transition: transform 200ms;
+    }
+
+    &[aria-expanded="true"] svg:first-child {
+      transform: rotate(90deg);
+    }
+
+    &[aria-expanded="true"] svg:last-child {
+      transform: rotate(135deg);
+      color: var(--elmethis-color-notion-red);
+    }
+  }
+}
+
+.content:not([hidden]),
+.panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--elmethis-stack-gap);
+}
+
+.content {
+  border-inline-start: 1px solid var(--elmethis-color-divider);
+  /* Stop indenting at 15rem so deep disclosures retain usable content. */
+  margin-block-start: 0.5rem;
+  margin-inline-start: clamp(0px, 100% - 16.5rem, 1rem);
+  padding-inline-start: clamp(0px, 100% - 15rem, 1.5rem);
+}
+
+.tabs {
+  border: 1px solid oklch(from var(--elmethis-color-primary) l c h / 10%);
+  border-radius: 0.25rem;
+  background-color: var(--elmethis-color-surface-raised);
+  box-shadow: var(--elmethis-box-shadow-medium);
+}
+
+.tabBar {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(var(--tab-count), max-content);
+  border-bottom: 1px solid oklch(from var(--elmethis-color-primary) l c h / 30%);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+/* Size each tab to its label while keeping links outside the tablist. */
+.tablist,
+.tabLabels {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.tabLabels {
+  pointer-events: none;
+
+  .label {
+    /* Wrap text within the visible bar, but let unbreakable math expand
+       its tab rather than spilling into the neighboring labels. */
+    box-sizing: border-box;
+    min-width: min(6rem, 100cqi);
+    max-width: 100cqi;
+    overflow-wrap: anywhere;
+    align-content: center;
+    text-align: center;
+    padding: 1rem;
+    border-right: 1px dashed
+      oklch(from var(--elmethis-color-primary) l c h / 20%);
+
+    &:has(math) {
+      min-width: min-content;
+    }
+
+    &,
+    > span {
+      white-space: pre-wrap;
+    }
+
+    > span:has(> a) {
+      display: contents;
+    }
+
+    a {
+      display: inline;
+      padding-inline: 0;
+    }
+  }
+}
+
+.tablist {
+  > button {
+    border-bottom: 2px solid transparent;
+
+    &[aria-selected="true"],
+    &:hover {
+      background-color: oklch(from var(--elmethis-color-primary) l c h / 5%);
+    }
+
+    &[aria-selected="true"] {
+      border-bottom-color: var(--elmethis-color-neutral-strong);
+      cursor: default;
+    }
+  }
+}
+
+.panel {
+  padding-block: 1em;
+  padding-inline: clamp(0px, 50% - 80px, 1em);
+}
