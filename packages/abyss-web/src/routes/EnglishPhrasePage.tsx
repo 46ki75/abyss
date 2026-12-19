@@ -173,9 +173,10 @@ function Practice(props: { items: Phrase[] }) {
             <span>
               Phrase {index() + 1} of {props.items.length}
             </span>
-            <Show when={webUrl(phrase().url)}>
+            {/* Replacing the anchor cancels a pending click on the old URL. */}
+            <Show when={webUrl(phrase().url)} keyed>
               {(url) => (
-                <a href={url()} target="_blank" rel="noopener noreferrer">
+                <a href={url} target="_blank" rel="noopener noreferrer">
                   Open in Notion
                 </a>
               )}

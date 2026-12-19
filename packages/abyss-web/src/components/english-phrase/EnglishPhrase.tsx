@@ -11,7 +11,7 @@ import {
   onSettled,
   Show,
 } from "solid-js";
-import { hasKeyboardFocus, isCenterVisible } from "../../focus";
+import { hasKeyboardFocus } from "../../focus";
 import styles from "./EnglishPhrase.module.css";
 
 const replayKeys = ["ArrowUp", "w", "k"];
@@ -52,21 +52,10 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     reference.focus({ preventScroll: true });
   }
 
-  // Snapshot the button before an alert moves it.
-  function visibleButton() {
-    const focused = document.activeElement;
-    if (
-      hasKeyboardFocus(focused) &&
-      controls.contains(focused) &&
-      isCenterVisible(focused)
-    )
-      return focused;
-  }
-
-  function revealControl(focused: Element, preserveStart: boolean) {
+  function revealControl(focused: Element) {
     focused.scrollIntoView({ block: "nearest" });
     // If both don't fit, keep the start of a newly displayed phrase readable.
-    if (preserveStart && reference.getBoundingClientRect().top < 0) {
+    if (reference.getBoundingClientRect().top < 0) {
       reference.scrollIntoView({ block: "start" });
       focusReference();
     }
@@ -80,7 +69,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       const focused = document.activeElement;
       if (!hasKeyboardFocus(focused)) return;
       if (focused === toggle || controls.contains(focused)) {
-        revealControl(focused, true);
+        revealControl(focused);
       }
     });
     return (
@@ -211,76 +200,6 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
         Autoplay TTS
       </label>
 
-      <Show when={source()} keyed>
-        {({ src }) => {
-          const [failure, setFailure] = createSignal<{
-            visibleButton?: Element;
-          }>();
-          let alert!: HTMLParagraphElement;
-          let initialFocus: Element | null;
-          createEffect(failure, (error) => {
-            if (!error) return;
-            const focused = document.activeElement;
-            if (
-              !playbackRequest ||
-              focused !== playbackRequest.focus ||
-              window.scrollY !== playbackRequest.scrollY
-            ) {
-              if (focused === error.visibleButton) {
-                revealControl(
-                  focused,
-                  !playbackRequest &&
-                    focused === initialFocus &&
-                    reference.getBoundingClientRect().top >= 0,
-                );
-              }
-              return;
-            }
-            const target =
-              focused && controls.contains(focused) ? focused : alert;
-            target.scrollIntoView({ block: "nearest" });
-            if (
-              hasKeyboardFocus(focused) &&
-              focused.getBoundingClientRect().top < 0
-            ) {
-              replay.focus({ preventScroll: true });
-              replay.scrollIntoView({ block: "nearest" });
-            }
-          });
-          let clip: HTMLAudioElement | undefined;
-          onCleanup(() => {
-            if (!clip) return;
-            clip.pause();
-            // Pausing alone keeps downloading the previous phrase.
-            clip.removeAttribute("src");
-            clip.load();
-            if (audio === clip) audio = undefined;
-          });
-          return (
-            <>
-              <audio
-                ref={(element) => {
-                  clip = audio = element;
-                  initialFocus = document.activeElement;
-                  playbackRequest = undefined;
-                }}
-                src={src}
-                autoplay={autoplay()}
-                preload="none"
-                hidden
-                onError={() => setFailure({ visibleButton: visibleButton() })}
-                onPlaying={() => setFailure(undefined)}
-              />
-              <Show when={failure()}>
-                <p ref={alert} role="alert">
-                  Could not play audio. Try replaying or refresh the phrases.
-                </p>
-              </Show>
-            </>
-          );
-        }}
-      </Show>
-
       <div ref={controls} class={styles.controls}>
         <Show when={source()}>
           <ElmButton
@@ -307,6 +226,63 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
           )}
         </Show>
       </div>
+
+      {/* Feedback below the controls cannot displace a pressed button. */}
+      <Show when={source()} keyed>
+        {({ src }) => {
+          const [failed, setFailed] = createSignal(false, { equals: false });
+          let alert!: HTMLParagraphElement;
+          createEffect(failed, (showError) => {
+            const focused = document.activeElement;
+            if (
+              !showError ||
+              !playbackRequest ||
+              focused !== playbackRequest.focus ||
+              window.scrollY !== playbackRequest.scrollY ||
+              focused?.matches(":active")
+            )
+              return;
+            alert.scrollIntoView({ block: "nearest" });
+            if (
+              hasKeyboardFocus(focused) &&
+              focused.getBoundingClientRect().top < 0
+            ) {
+              replay.focus({ preventScroll: true });
+              replay.scrollIntoView({ block: "nearest" });
+            }
+          });
+          let clip: HTMLAudioElement | undefined;
+          onCleanup(() => {
+            if (!clip) return;
+            clip.pause();
+            // Pausing alone keeps downloading the previous phrase.
+            clip.removeAttribute("src");
+            clip.load();
+            if (audio === clip) audio = undefined;
+          });
+          return (
+            <>
+              <audio
+                ref={(element) => {
+                  clip = audio = element;
+                  playbackRequest = undefined;
+                }}
+                src={src}
+                autoplay={autoplay()}
+                preload="none"
+                hidden
+                onError={() => setFailed(true)}
+                onPlaying={() => setFailed(false)}
+              />
+              <Show when={failed()}>
+                <p ref={alert} role="alert">
+                  Could not play audio. Try replaying or refresh the phrases.
+                </p>
+              </Show>
+            </>
+          );
+        }}
+      </Show>
     </section>
   );
 }

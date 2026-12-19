@@ -64,6 +64,33 @@ test.each(["initial load", "refresh"])(
   },
 );
 
+test("a refresh cannot redirect a pressed Notion link to another phrase", async () => {
+  const pending = Promise.withResolvers<Response>();
+  using view = renderPractice(Response.json([first, second]), pending.promise);
+  const link = await view.findByRole("link", { name: "Open in Notion" });
+  await userEvent.click(
+    view.getByRole("button", { name: "Refresh English phrases" }),
+  );
+  const activate = vi.fn((event: MouseEvent) => event.preventDefault());
+  view.container.addEventListener("click", activate, true);
+  await userEvent.pointer({ target: link, keys: "[MouseLeft>]" });
+  try {
+    pending.resolve(Response.json([second, phrase("c", "Third.")]));
+    await view.findByText(second.text);
+    expect(link.getAttribute("href")).toBe(first.url);
+    expect(
+      view.getByRole("link", { name: "Open in Notion" }).getAttribute("href"),
+    ).toBe(second.url);
+  } finally {
+    await userEvent.pointer({ keys: "[/MouseLeft]" });
+  }
+  expect(
+    activate.mock.calls.some(
+      ([event]) => event.target instanceof HTMLAnchorElement,
+    ),
+  ).toBe(false);
+});
+
 test("one click retries even when the previous refresh error is below the dock", async () => {
   await page.viewport(568, 280);
   using view = renderPractice(
@@ -180,8 +207,9 @@ test("short viewports keep the next phrase and focused link above the recorder",
     .spyOn(navigator.mediaDevices, "getUserMedia")
     .mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
   using view = renderPractice(Response.json([first, second]));
-  const link = await view.findByRole("link", { name: "Open in Notion" });
-  expect(view.clearance(view.getByText(first.text))).toBeGreaterThanOrEqual(0);
+  expect(
+    view.clearance(await view.findByText(first.text)),
+  ).toBeGreaterThanOrEqual(0);
   window.scrollTo(0, 0);
   await userEvent.keyboard("d");
   const text = await view.findByText(second.text);
@@ -198,6 +226,8 @@ test("short viewports keep the next phrase and focused link above the recorder",
     .getByRole("button", { name: "Refresh English phrases" })
     .focus({ preventScroll: true });
   await userEvent.tab();
+  const link = view.getByRole("link", { name: "Open in Notion" });
+  expect(link.getAttribute("href")).toBe(second.url);
   expect(document.activeElement).toBe(link);
   expect(view.clearance(link)).toBeGreaterThanOrEqual(0);
 });
@@ -546,6 +576,43 @@ test.each(["reorder", "edit trailing text"])(
   },
 );
 
+test("a same-height text update keeps the focused inline link above the recorder", async () => {
+  await page.viewport(360, 640);
+  function linked(lines: number) {
+    const item = phrase("a", "Here");
+    item.spec.elements = {
+      root: {
+        type: "Paragraph",
+        props: {},
+        children: ["before", "link", "after"],
+      },
+      before: { type: "RichText", props: { text: "Before.\n".repeat(lines) } },
+      link: { type: "LinkText", props: { text: item.text, href: "/notes" } },
+      after: {
+        type: "RichText",
+        props: { text: "\nAfter.".repeat(12 - lines) },
+      },
+    };
+    return item;
+  }
+  const pending = Promise.withResolvers<Response>();
+  using view = renderPractice(Response.json([linked(6)]), pending.promise);
+  const link = await view.findByRole("link", { name: "Here" });
+  await userEvent.click(
+    view.getByRole("button", { name: "Refresh English phrases" }),
+  );
+  view.getByRole("link", { name: "Open in Notion" }).focus();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(link);
+  expect(view.clearance(link)).toBeGreaterThanOrEqual(0);
+  const height = document.documentElement.scrollHeight;
+  pending.resolve(Response.json([linked(10)]));
+  await view.findByText("After. After.");
+  expect(document.documentElement.scrollHeight).toBe(height);
+  expect(document.activeElement).toBe(link);
+  await expect.poll(() => view.clearance(link)).toBeGreaterThanOrEqual(0);
+});
+
 test("a delayed refresh cannot cover the focused Next button", async () => {
   await page.viewport(360, 480);
   const pending = Promise.withResolvers<Response>();
@@ -642,6 +709,38 @@ test.each(["switch", "link"])(
     }
   },
 );
+
+test("an audio error cannot move Next out from under a pressed pointer", async () => {
+  await page.viewport(360, 640);
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  using view = renderPractice(
+    Response.json([
+      { ...first, tts: "https://example.test/audio.mp3" },
+      second,
+    ]),
+  );
+  const replay = await view.findByRole("button", { name: "Replay audio" });
+  await userEvent.click(replay);
+  expect(play).toHaveBeenCalledOnce();
+  const next = view.getByRole("button", { name: "Next phrase" });
+  const { left, top, width, height } = next.getBoundingClientRect();
+  const coords = { x: left + width / 2, y: top + height / 2 };
+  await userEvent.pointer({ target: next, keys: "[MouseLeft>]" });
+  try {
+    view.container.querySelector("audio")!.dispatchEvent(new Event("error"));
+    await view.findByRole("alert");
+    expect(next.contains(document.elementFromPoint(coords.x, coords.y))).toBe(
+      true,
+    );
+  } finally {
+    await userEvent.pointer({
+      target: document.body,
+      coords,
+      keys: "[/MouseLeft]",
+    });
+  }
+  await view.findByText(second.text);
+});
 
 test("a delayed replay error does not interrupt later keyboard navigation", async () => {
   await page.viewport(568, 320);
