@@ -13,11 +13,12 @@ import {
   mdiOpenInNew,
   mdiPlus,
 } from "@mdi/js";
-import type { JSX } from "@solidjs/web";
+import { type JSX, Portal } from "@solidjs/web";
 import {
   type Accessor,
   createContext,
   createEffect,
+  createMemo,
   createSignal,
   createUniqueId,
   onSettled,
@@ -130,7 +131,7 @@ function BlockImage(ctx: ComponentContext) {
   );
 }
 
-function pauseWhenHidden(
+function createLazyMount(
   visible: Accessor<boolean>,
   container: () => HTMLElement,
 ) {
@@ -142,6 +143,7 @@ function pauseWhenHidden(
       if (!media.paused) media.pause();
     }
   });
+  return createMemo<boolean>((mounted) => mounted || visible());
 }
 
 function RichLabel(props: {
@@ -170,7 +172,7 @@ function Toggle(ctx: ComponentContext) {
   const id = createUniqueId();
   const [open, setOpen] = createSignal(() => ctx.props.open === true);
   let content!: HTMLDivElement;
-  pauseWhenHidden(open, () => content);
+  const mounted = createLazyMount(open, () => content);
   return (
     <div>
       <div class={styles.summary}>
@@ -194,7 +196,7 @@ function Toggle(ctx: ComponentContext) {
         class={styles.content}
         hidden={!open()}
       >
-        {ctx.children}
+        <Show when={mounted()}>{ctx.children}</Show>
       </div>
     </div>
   );
@@ -202,12 +204,15 @@ function Toggle(ctx: ComponentContext) {
 
 const Tabs = createContext<{
   id: string;
+  labels: () => HTMLDivElement;
   selected: Accessor<string>;
   select: (value: string) => void;
 }>();
 
 function ContentTabs(ctx: ComponentContext) {
   const id = createUniqueId();
+  const labelCount = () => ctx.element.slots?.labels?.length;
+  let labels!: HTMLDivElement;
   const [selected, select] = createSignal(
     () => text(ctx.props.value) || text(ctx.props.defaultValue) || "0",
   );
@@ -247,16 +252,19 @@ function ContentTabs(ctx: ComponentContext) {
   };
 
   return (
-    <Show when={ctx.element.slots?.labels?.length}>
-      <Tabs value={{ id, selected, select }}>
+    <Show when={labelCount()}>
+      <Tabs value={{ id, selected, select, labels: () => labels }}>
         <div class={styles.tabs}>
-          <div
-            class={styles.tablist}
-            role="tablist"
-            aria-label="Card content"
-            onKeyDown={navigate}
-          >
-            {ctx.slot("labels")}
+          <div class={styles.tabBar} style={{ "--tab-count": labelCount() }}>
+            <div
+              class={styles.tablist}
+              role="tablist"
+              aria-label="Card content"
+              onKeyDown={navigate}
+            >
+              {ctx.slot("labels")}
+            </div>
+            <div ref={labels} class={styles.tabLabels} />
           </div>
           {ctx.children}
         </div>
@@ -271,6 +279,7 @@ function useTab(ctx: ComponentContext) {
   const value = () => text(ctx.props.value);
   return {
     value,
+    labels: tabs.labels,
     id: () => `${tabs.id}-${encodeURIComponent(value())}`,
     selected: () => tabs.selected() === value(),
     select: () => tabs.select(value()),
@@ -281,7 +290,7 @@ function ContentTabLabel(ctx: ComponentContext) {
   const tab = useTab(ctx);
   if (!tab) return null;
   return (
-    <div class={styles.tab}>
+    <>
       <button
         type="button"
         role="tab"
@@ -293,14 +302,16 @@ function ContentTabLabel(ctx: ComponentContext) {
         tabindex={tab.selected() ? 0 : -1}
         onClick={tab.select}
       />
-      <RichLabel
-        id={`${tab.id()}-label`}
-        fallback={`Tab ${(ctx.index ?? 0) + 1}`}
-      >
-        {text(ctx.props.text)}
-        {ctx.children}
-      </RichLabel>
-    </div>
+      <Portal mount={tab.labels()}>
+        <RichLabel
+          id={`${tab.id()}-label`}
+          fallback={`Tab ${(ctx.index ?? 0) + 1}`}
+        >
+          {text(ctx.props.text)}
+          {ctx.children}
+        </RichLabel>
+      </Portal>
+    </>
   );
 }
 
@@ -308,7 +319,7 @@ function ContentTab(ctx: ComponentContext) {
   const tab = useTab(ctx);
   if (!tab) return null;
   let panel!: HTMLDivElement;
-  pauseWhenHidden(tab.selected, () => panel);
+  const mounted = createLazyMount(tab.selected, () => panel);
   // aria-labelledby doesn't chain: reference the tab and its rich label directly.
   return (
     <div
@@ -320,8 +331,10 @@ function ContentTab(ctx: ComponentContext) {
       hidden={!tab.selected()}
       tabindex={0}
     >
-      {text(ctx.props.text)}
-      {ctx.children}
+      <Show when={mounted()}>
+        {text(ctx.props.text)}
+        {ctx.children}
+      </Show>
     </div>
   );
 }

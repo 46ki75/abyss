@@ -80,15 +80,8 @@
 /* Headings, math and links must remain outside the buttons. Let clicks on
    ordinary label text reach the full-size button underneath. */
 .summary,
-.tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-
+.tablist {
   > button {
-    position: absolute;
-    inset: 0;
     width: 100%;
     padding: 0;
     cursor: pointer;
@@ -114,6 +107,10 @@
 }
 
 .summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
   min-height: 2rem;
   padding-inline: 2rem;
 
@@ -126,6 +123,8 @@
   }
 
   > button {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -172,30 +171,44 @@
   box-shadow: var(--elmethis-box-shadow-medium);
 }
 
-.tablist {
-  display: flex;
+.tabBar {
+  display: grid;
+  grid-template-columns: repeat(var(--tab-count), max-content);
   border-bottom: 1px solid oklch(from var(--elmethis-color-primary) l c h / 30%);
   overflow-x: auto;
   scrollbar-width: thin;
 }
 
-.tab {
-  flex-shrink: 0;
-  min-width: 6rem;
-  justify-content: center;
-  padding: 1rem;
-  border-right: 1px dashed oklch(from var(--elmethis-color-primary) l c h / 20%);
+/* Size each tab to its label while keeping links outside the tablist. */
+.tablist,
+.tabLabels {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.tabLabels {
+  pointer-events: none;
 
   .label {
     display: flex;
     align-items: center;
+    box-sizing: border-box;
+    min-width: 6rem;
+    justify-content: center;
+    padding: 1rem;
+    border-right: 1px dashed
+      oklch(from var(--elmethis-color-primary) l c h / 20%);
 
     &,
     > span {
       white-space: pre-wrap;
     }
   }
+}
 
+.tablist {
   > button {
     border-bottom: 2px solid transparent;
 

@@ -251,16 +251,20 @@ test("clicking the zoomed image or backdrop closes the dialog", async () => {
 });
 
 test.each([
-  ["notes", hint],
-  ["Problem", tabs],
-] as const)("Tab skips collapsed content after %s", async (name, spec) => {
-  const view = renderBlocks(spec);
-  view.getByRole("link", { name }).focus();
-  await userEvent.tab();
-  expect(document.activeElement).toBe(
-    view.getByRole("button", { name: "Next" }),
-  );
-});
+  ["notes", hint, "Clue"],
+  ["Problem", tabs, "Proof"],
+] as const)(
+  "hidden content after %s starts unmounted and out of the tab order",
+  async (name, spec, hidden) => {
+    const view = renderBlocks(spec);
+    expect(view.queryByText(hidden)).toBeNull();
+    view.getByRole("link", { name }).focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "Next" }),
+    );
+  },
+);
 
 test.each(["disclosure", "tab panel"])(
   "hiding a %s pauses nested audio and video without resetting the disclosure",
@@ -270,38 +274,52 @@ test.each(["disclosure", "tab panel"])(
       elements: {
         ...tabs.elements,
         ...hint.elements,
-        first: { ...tabs.elements.first, children: ["hint"] },
-        hint: { ...hint.elements.hint, children: ["audio", "video"] },
+        second: { ...tabs.elements.second, children: ["hint"] },
+        hint: { ...hint.elements.hint, children: ["audio", "video", "icon"] },
         audio: { type: "Audio", props: { src: "/clip.wav" } },
         video: { type: "Video", props: { src: "/clip.webm" } },
+        icon: { type: "Icon", props: { src: "/tests/anki.svg", alt: "Cue" } },
       },
     });
-    const audio = view.container.querySelector("audio")!;
-    const video = view.container.querySelector("video")!;
+    const answer = view.getByRole("tab", { name: "Answer source" });
+    const panel = document.getElementById(
+      answer.getAttribute("aria-controls")!,
+    )!;
+    expect(panel.childElementCount).toBe(0);
+    answer.focus();
+    await userEvent.keyboard("{Enter}");
+    const toggle = view.getByRole("button", { name: /^Hint/ });
+    expect(panel.querySelector("audio, video, img")).toBeNull();
+    await userEvent.click(toggle);
+    const icon = view.getByRole("img", { name: "Cue" });
+    const audio = panel.querySelector("audio")!;
+    const video = panel.querySelector("video")!;
     const context = new AudioContext();
     try {
       const { stream } = context.createMediaStreamDestination();
       audio.srcObject = video.srcObject = stream;
-      const toggle = view.getByRole("button", { name: /^Hint/ });
-      await userEvent.click(toggle);
       await Promise.all([audio.play(), video.play()]);
       expect([audio.paused, video.paused]).toEqual([false, false]);
 
       if (container === "disclosure") {
         await userEvent.click(toggle);
       } else {
-        view.getByRole("tab", { name: "Question" }).focus();
-        await userEvent.keyboard("{ArrowRight}");
+        answer.focus();
+        await userEvent.keyboard("{ArrowLeft}");
       }
       expect([audio.paused, video.paused]).toEqual([true, true]);
+      expect(panel.querySelector("audio")).toBe(audio);
+      expect(panel.querySelector("video")).toBe(video);
 
-      if (container === "tab panel") await userEvent.keyboard("{ArrowLeft}");
+      if (container === "tab panel") await userEvent.keyboard("{ArrowRight}");
       expect(
         view.getByRole("button", {
           name: /^Hint/,
           expanded: container === "tab panel",
         }),
       ).toBe(toggle);
+      if (container === "disclosure") await userEvent.click(toggle);
+      expect(view.getByRole("img", { name: "Cue" })).toBe(icon);
     } finally {
       await context.close();
     }
@@ -414,9 +432,16 @@ test("rich tab labels select one named panel with roving focus and keep their li
   ).toBe(true);
   expect(view.getByText("Question").closest("em")).not.toBeNull();
   const source = view.getByRole("link", { name: "source" });
-  expect(source.closest("button, [role=tab]")).toBeNull();
-  source.addEventListener("click", (event) => event.preventDefault());
+  expect(source.closest("button, [role=tab], [role=tablist]")).toBeNull();
+  expect(source.getAttribute("href")).toBe(tabs.elements.source.props.href);
+  const activate = vi.fn((event: Event) => event.preventDefault());
+  source.addEventListener("click", activate);
+  question.focus();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(source);
+  await userEvent.keyboard("{Enter}");
   await userEvent.click(source);
+  expect(activate).toHaveBeenCalledTimes(2);
   expect(view.getByRole("link", { name: "Problem" })).toBeTruthy();
   expect(view.queryByRole("link", { name: "Proof" })).toBeNull();
 
@@ -491,6 +516,7 @@ test("nested tab sets keep independent selection, panel IDs and disclosure state
     },
   });
   const back = view.getByRole("tab", { name: "Back", selected: true });
+  expect(view.queryByText("Practice")).toBeNull();
   const details = view.getByRole("button", { name: "Details", expanded: true });
   view.getByRole("tab", { name: "Question" }).focus();
   await userEvent.keyboard("{ArrowRight}");
@@ -503,14 +529,18 @@ test("nested tab sets keep independent selection, panel IDs and disclosure state
     back.getAttribute("aria-controls"),
   );
   expect(back.getAttribute("aria-selected")).toBe("true");
+  const source = view.getByRole("link", { name: "source" });
   await userEvent.click(details);
   expect(view.getAllByRole("tablist")).toHaveLength(1);
+  expect(view.queryByRole("link", { name: "source" })).toBeNull();
   back.focus();
   await userEvent.keyboard("{Home}");
+  expect(view.getByText("Practice")).toBeTruthy();
   expect(view.queryByRole("button", { name: "Details" })).toBeNull();
   await userEvent.keyboard("{End}");
   expect(details.getAttribute("aria-expanded")).toBe("false");
   await userEvent.click(details);
+  expect(view.getByRole("link", { name: "source" })).toBe(source);
   expect(view.getByRole("tab", { name: "Answer source", selected: true })).toBe(
     answer,
   );
