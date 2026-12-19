@@ -1,4 +1,4 @@
-import { expect } from "vitest";
+import { afterEach, expect } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 
 // Release at the original coordinates: targeting the element again would
@@ -44,6 +44,14 @@ export function tap(
   );
 }
 
+// Chromium keeps its tap count across tests in the same iframe. Separate
+// gestures without sleeping or changing the intervals within a test.
+let lastRelease = 0;
+let offset = 0;
+afterEach(() => {
+  offset = Math.max(0, lastRelease + 1 - Date.now() / 1000);
+});
+
 // Chromium synthesizes a tap's click at release, unlike a mouse click. CDP
 // expects coordinates in the outer page, not Vitest's test iframe.
 export async function tapAt(
@@ -60,15 +68,18 @@ export async function tapAt(
   try {
     await session.send("Input.dispatchTouchEvent", {
       type: "touchStart",
-      timestamp,
+      timestamp: (timestamp ?? Date.now() / 1000) + offset,
       touchPoints: [{ x, y }],
     });
     try {
       await update?.();
     } finally {
+      lastRelease =
+        (timestamp === undefined ? Date.now() / 1000 : timestamp + 0.012) +
+        offset;
       await session.send("Input.dispatchTouchEvent", {
         type: "touchEnd",
-        timestamp: timestamp === undefined ? undefined : timestamp + 0.012,
+        timestamp: lastRelease,
         touchPoints: [],
       });
     }

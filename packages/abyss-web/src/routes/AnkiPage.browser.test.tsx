@@ -144,8 +144,7 @@ test.each(["link", "answer", "touch", "scrolled"])(
     const link = await view.findByRole("link", { name: "Notes" });
     const image = view.getByRole<HTMLImageElement>("img", { name: "Delayed" });
     if (mode === "answer") await userEvent.keyboard("{Enter}");
-    else if (mode === "touch")
-      await tap(view.button("Show answer"), undefined, 80);
+    else if (mode === "touch") await tap(view.button("Show answer"));
     else {
       view.button("Zoom image: Delayed").focus();
       await userEvent.tab();
