@@ -29,10 +29,15 @@ function renderPractice(...responses: (Response | Promise<Response>)[]) {
 async function clickThroughUpdate(
   button: HTMLElement,
   update: () => Promise<void>,
+  clientX?: number,
 ) {
   const { left, top, width, height } = button.getBoundingClientRect();
-  const coords = { x: left + width / 2, y: top + height / 2 };
-  await userEvent.pointer({ target: button, keys: "[MouseLeft>]" });
+  const coords = { x: clientX ?? left + width / 2, y: top + height / 2 };
+  await userEvent.pointer({
+    target: button,
+    coords: { x: coords.x - left, y: height / 2 },
+    keys: "[MouseLeft>]",
+  });
   try {
     await update();
     expect(button.contains(document.elementFromPoint(coords.x, coords.y))).toBe(
@@ -438,6 +443,48 @@ test("the empty result stays visible when the recorder expands and refresh retur
     view.clearance(view.getByText("No English phrases yet.")),
   ).toBeGreaterThanOrEqual(0);
 });
+
+test.each(["mouse", "touch"])(
+  "a %s press during microphone permission cannot stop newly granted capture",
+  async (pointer) => {
+    await page.viewport(1024, 640);
+    const permission = Promise.withResolvers<MediaStream>();
+    const context = new AudioContext();
+    const { stream } = context.createMediaStreamDestination();
+    using microphone = vi
+      .spyOn(navigator.mediaDevices, "getUserMedia")
+      .mockReturnValue(permission.promise);
+    using stop = vi.spyOn(MediaRecorder.prototype, "stop");
+    try {
+      using view = renderPractice(Response.json([first]));
+      const button = await view.findByRole("button", {
+        name: "Start recording",
+      });
+      await userEvent.click(button);
+      await view.findByText("Waiting for microphone access…");
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      const press = pointer === "touch" ? tap : clickThroughUpdate;
+      // Press the button itself, not the spinner that disappears on grant.
+      await press(
+        button,
+        async () => {
+          permission.resolve(stream);
+          await view.findByRole("button", { name: "Stop recording" });
+        },
+        button.getBoundingClientRect().left + 4,
+      );
+      expect(microphone).toHaveBeenCalledOnce();
+      expect(stop).not.toHaveBeenCalled();
+      expect(stream.active).toBe(true);
+      await userEvent.click(button);
+      await view.findByRole("button", { name: "Start recording" });
+      expect(stop).toHaveBeenCalledOnce();
+      expect(stream.active).toBe(false);
+    } finally {
+      await context.close();
+    }
+  },
+);
 
 test.each(["Replay audio", "Stop recording"])(
   "finishing capture during a %s tap cannot start another recording",

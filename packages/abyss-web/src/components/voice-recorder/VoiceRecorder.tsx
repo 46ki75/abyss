@@ -109,6 +109,7 @@ export function VoiceRecorder() {
   // Enter clicks on every keydown. Space clicks on keyup, by which time
   // a stream ending on its own may have changed Stop back to Start.
   let keyPhase: keyof typeof statuses | undefined;
+  let pointerPhase: keyof typeof statuses | undefined;
   function handleKeyDown(event: KeyboardEvent) {
     if (event.key !== "Enter" && event.key !== " ") return;
     if (!event.repeat) keyPhase = display().phase;
@@ -116,12 +117,16 @@ export function VoiceRecorder() {
   }
 
   function toggleRecording(event: MouseEvent) {
-    const intended = keyPhase;
-    keyPhase = undefined;
-    // Let Space release normally; canceling keyup leaves the button pressed.
+    // The same button can change from disabled Start to Stop during a press.
+    const intended = event.detail ? pointerPhase : keyPhase;
     if (event.detail) {
-      if (!button.contains(held())) return;
-    } else if (intended && intended !== phase()) return;
+      pointerPhase = undefined;
+      if (!intended || !button.contains(held())) return;
+    } else {
+      // Let Space release normally; canceling keyup leaves the button pressed.
+      keyPhase = undefined;
+    }
+    if (intended && intended !== phase()) return;
     if (display().phase !== phase()) return;
     if (phase() === "idle") {
       void start();
@@ -147,6 +152,10 @@ export function VoiceRecorder() {
         aria-label={label()}
         title={label()}
         onClick={toggleRecording}
+        onPointerDown={(event) => {
+          if (event.isPrimary && event.button === 0)
+            pointerPhase = display().phase;
+        }}
         onKeyDown={handleKeyDown}
         onBlur={() => {
           keyPhase = undefined;
