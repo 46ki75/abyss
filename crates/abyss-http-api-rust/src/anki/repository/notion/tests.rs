@@ -139,6 +139,58 @@ async fn paginates_in_due_order_and_returns_normalized_metadata() -> Result<(), 
 }
 
 #[tokio::test]
+async fn normalizes_named_notion_time_zones_in_the_queue() -> Result<(), NotionError> {
+    let stub = Router::new().route(
+        QUERY,
+        post(async || {
+            let zoned = |id: &str, start: &str| {
+                let mut row = page();
+                row["id"] = json!(id);
+                row["properties"]["nextReviewAt"]["date"] = json!({
+                    "start": start, "time_zone":"America/Los_Angeles", "end":null
+                });
+                row
+            };
+            Json(json!({"results":[
+                zoned(CARD, "2025-01-15T09:00:00"),
+                zoned(NESTED, "2025-09-15T09:00:00.123")
+            ], "has_more":false}))
+        }),
+    );
+    with_api(stub, async |api| {
+        let page = api.request(Method::GET, "", Value::Null, 200).await?;
+        assert_eq!(
+            page["items"][0]["next_review_at"],
+            "2025-01-15T17:00:00.000Z"
+        );
+        assert_eq!(
+            page["items"][1]["next_review_at"],
+            "2025-09-15T16:00:00.123Z"
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[test]
+fn resolves_clock_changes_in_the_stored_zone_not_the_host_zone() -> Result<(), NotionError> {
+    for (start, expected) in [
+        ("2025-03-09T02:30", "2025-03-09T10:30:00Z"),
+        ("2025-11-02T01:30:00", "2025-11-02T08:30:00Z"),
+    ] {
+        let date = Date {
+            start: start.into(),
+            time_zone: Some("America/Los_Angeles".into()),
+        };
+        assert_eq!(
+            date.due_at()?,
+            expected.parse::<DateTime<Utc>>().expect("valid time")
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn creates_a_due_card_with_the_original_template() -> Result<(), NotionError> {
     let stub = Router::new().route(
         "/v1/pages",
@@ -171,7 +223,9 @@ async fn creates_a_due_card_with_the_original_template() -> Result<(), NotionErr
     with_api(stub, async |api| {
         let start = crate::anki::use_case::now().timestamp_millis();
         let created = api.request(Method::POST, "", json!({}), 201).await?;
-        let due = due_at(created["next_review_at"].as_str().expect("timestamp"))?;
+        let due =
+            DateTime::parse_from_rfc3339(created["next_review_at"].as_str().expect("timestamp"))
+                .expect("RFC 3339");
         assert!(due.timestamp_millis() >= start);
         assert_eq!(created["is_due"], true);
         assert_eq!(created["repetition_count"], 0);
@@ -205,7 +259,9 @@ async fn grades_from_the_stored_state_and_returns_only_the_confirmed_write()
             )
             .await?;
         let after = crate::anki::use_case::now().timestamp_millis();
-        let due = due_at(result["next_review_at"].as_str().expect("valid date"))?;
+        let due =
+            DateTime::parse_from_rfc3339(result["next_review_at"].as_str().expect("timestamp"))
+                .expect("RFC 3339");
         // 2.5² × 1.5 days = 225 hours.
         assert!((before..=after).contains(&(due.timestamp_millis() - 225 * 3_600_000)));
         assert_eq!(result["repetition_count"], 2);
@@ -247,17 +303,17 @@ async fn only_changes_the_requested_flags_including_false() -> Result<(), Notion
             )
             .await?;
         assert_eq!(updated["is_review_required"], false);
-        let archived = api
+        let trashed = api
             .request(Method::PATCH, &path, json!({"in_trash":true}), 200)
             .await?;
-        assert_eq!(archived["in_trash"], true);
+        assert_eq!(trashed["in_trash"], true);
         Ok(())
     })
     .await
 }
 
 #[tokio::test]
-async fn archived_cards_can_be_restored_but_not_graded() -> Result<(), NotionError> {
+async fn trashed_cards_can_be_restored_but_not_graded() -> Result<(), NotionError> {
     let stub = Router::new().route(
         PAGE_PATH,
         get(async || {

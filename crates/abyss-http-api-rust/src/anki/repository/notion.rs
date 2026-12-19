@@ -1,6 +1,7 @@
 use std::{env, time::Duration};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Offset, Utc};
+use chrono_tz::{GapInfo, Tz};
 use nia::{BlockKind, BlockTree, ChildBlock, ChildrenPage, FetchLimits, SendBlockSource};
 use reqwest::{Method, Url};
 use serde::Deserialize;
@@ -128,8 +129,8 @@ impl AnkiRepository for NotionAnkiRepository {
                 if let Some(required) = is_review_required {
                     body["properties"] = json!({"isReviewRequired":{"checkbox": required}});
                 }
-                if let Some(archived) = in_trash {
-                    body["in_trash"] = json!(archived);
+                if let Some(trashed) = in_trash {
+                    body["in_trash"] = json!(trashed);
                 }
             }
         }
@@ -225,6 +226,7 @@ enum Property {
 #[derive(Deserialize)]
 struct Date {
     start: String,
+    time_zone: Option<String>,
 }
 
 fn text(fragments: Vec<PlainText>) -> Option<String> {
@@ -233,14 +235,39 @@ fn text(fragments: Vec<PlainText>) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-fn due_at(value: &str) -> Result<DateTime<Utc>, NotionError> {
-    // As in the original JavaScript client, date-only values start at UTC midnight.
-    if let Ok(date) = value.parse::<NaiveDate>() {
-        return Ok(date.and_time(chrono::NaiveTime::MIN).and_utc());
+impl Date {
+    fn due_at(&self) -> Result<DateTime<Utc>, NotionError> {
+        // As in the original JavaScript client, date-only values start at UTC midnight.
+        if let Ok(date) = self.start.parse::<NaiveDate>() {
+            return Ok(date.and_time(chrono::NaiveTime::MIN).and_utc());
+        }
+        if let Ok(time) = DateTime::parse_from_rfc3339(&self.start) {
+            return Ok(time.to_utc());
+        }
+        // Notion omits the UTC offset when it supplies a named time zone.
+        let zone = self
+            .time_zone
+            .as_ref()
+            .and_then(|name| name.parse::<Tz>().ok())
+            .ok_or(NotionError::InvalidResponse)?;
+        let local = self
+            .start
+            .parse::<NaiveDateTime>()
+            .or_else(|_| NaiveDateTime::parse_from_str(&self.start, "%Y-%m-%dT%H:%M"))
+            .map_err(|_| NotionError::InvalidResponse)?;
+        // Match JS Date at DST transitions: choose the first occurrence of
+        // a repeated time and use the pre-transition offset for a skipped time.
+        if let Some(time) = local.and_local_timezone(zone).earliest() {
+            return Ok(time.to_utc());
+        }
+        let (_, offset) = GapInfo::new(&local, &zone)
+            .and_then(|gap| gap.begin)
+            .ok_or(NotionError::InvalidResponse)?;
+        local
+            .checked_sub_offset(offset.fix())
+            .map(|time| time.and_utc())
+            .ok_or(NotionError::InvalidResponse)
     }
-    DateTime::parse_from_rfc3339(value)
-        .map(|time| time.to_utc())
-        .map_err(|_| NotionError::InvalidResponse)
 }
 
 impl Page {
@@ -279,7 +306,7 @@ impl Page {
             schedule: Schedule {
                 ease_factor,
                 repetition_count: count as u32,
-                next_review_at: due_at(&date.start)?,
+                next_review_at: date.due_at()?,
             },
             created_at: self.created_time,
             updated_at: self.last_edited_time,

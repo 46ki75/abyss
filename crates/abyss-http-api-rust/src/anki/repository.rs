@@ -27,7 +27,7 @@ pub struct Card {
     pub url: String,
     /// Manual flag, independent of the due date.
     pub is_review_required: bool,
-    /// Whether the card has been archived.
+    /// Whether the card is in Notion Trash.
     pub in_trash: bool,
 }
 
@@ -47,7 +47,7 @@ pub enum Change {
     Flags {
         /// Mark or unmark the card for manual review.
         is_review_required: Option<bool>,
-        /// Archive or restore the card.
+        /// Move the card to Notion Trash or restore it.
         in_trash: Option<bool>,
     },
 }

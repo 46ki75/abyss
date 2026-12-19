@@ -58,7 +58,7 @@ The Rust API manages one shared Notion collection. Set `NOTION_ANKI_DATA_SOURCE_
 
 Keep [Vercel Authentication for All Deployments](https://vercel.com/docs/deployment-protection#all-deployments) enabled. There is no second login or per-user authorization: anyone who can access the deployment, including through a protection bypass, can modify cards. Use a separate test database and token for Preview and loopback development.
 
-Use these exact Notion property names: `title` (title), `description` (rich text), `tags` (multi-select), `isReviewRequired` (checkbox), `easeFactor` and `repetitionCount` (numbers), and `nextReviewAt` (date). The two numbers and date must be populated. Dates without a time are due at midnight UTC. The manual review flag does not change the schedule.
+Use these exact Notion property names: `title` (title), `description` (rich text), `tags` (multi-select), `isReviewRequired` (checkbox), `easeFactor` and `repetitionCount` (numbers), and `nextReviewAt` (date). The two numbers and date must be populated. The server converts [Notion dates](https://developers.notion.com/reference/page-property-values#date) with an offset or named time zone to UTC. Dates without a time are due at midnight UTC. The manual review flag does not change the schedule.
 
 | Method | Path under `/api/rust/anki` | Behavior                                                                                                                                                                         |
 | ------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,7 +66,7 @@ Use these exact Notion property names: `title` (title), `description` (rich text
 | GET    | `/{page_id}`                | Returns card metadata including the server-calculated `is_due`.                                                                                                                  |
 | GET    | `/{page_id}/blocks`         | Returns independent `front`, `back`, and `explanation` JSON Render specs for the Elmethis block catalog.                                                                         |
 | POST   | Collection root             | Send `{}` or `{ "title": "Example" }` to create an immediately due card with ease 2.5, zero repetitions, and three blank sections.                                               |
-| PATCH  | `/{page_id}`                | Set `is_review_required`, `in_trash`, or both. Use `false` to clear a flag or restore a card.                                                                                    |
+| PATCH  | `/{page_id}`                | Set `is_review_required`, `in_trash`, or both. `in_trash: true` moves the page to Notion Trash, not the archive. Use `false` to restore it.                                      |
 | POST   | `/{page_id}/reviews`        | Send `{ "rating": 4 }`. The server reads the stored schedule, computes and saves the new one, and returns the saved metadata.                                                    |
 
 Edit content in Notion. Top-level Heading 1 blocks named `front`, `back`, and `explanation` switch sections, ignoring case and surrounding whitespace. Content before the first marker belongs to the front. Nested headings do not switch sections. Fetch the blocks again to refresh expiring file URLs.

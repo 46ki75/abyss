@@ -158,7 +158,7 @@ pub(super) struct ReviewAnkiRequest {
 }
 
 // Serde also accepts positional arrays for structs. Require an object so e.g.
-// `[false, true]` cannot silently become an archive request.
+// `[false, true]` cannot silently move a card to Trash.
 pub(super) struct Object<T>(T);
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
@@ -278,7 +278,7 @@ pub(super) async fn create_anki<R: AnkiRepository>(
     ))
 }
 
-/// Set the manual review flag or archive/restore a card.
+/// Set the manual review flag, move a card to Notion Trash, or restore it.
 #[utoipa::path(patch, path = "/anki/{page_id}", tag = "anki", request_body = UpdateAnkiRequest,
     params(("page_id" = String, Path, format = "uuid")),
     responses(
