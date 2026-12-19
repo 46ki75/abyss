@@ -72,6 +72,49 @@ const file = (name: string) => ({
   props: { src: `https://files.example.test/${name}.pdf`, name },
 });
 
+test.each([
+  ["Bookmarks", "New", 58],
+  ["English phrases", "Toggle review required", 214],
+] as const)(
+  "a touch starting on %s before hydration cannot activate %s",
+  async (label, name, x) => {
+    await page.viewport(568, 320);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    // The prerendered link is interactive before any pointer listeners exist.
+    const link = document.createElement("a");
+    link.href = "#navigation";
+    link.textContent = label;
+    link.style.cssText = `position:absolute;left:${x - 24}px;top:80px;padding:1rem`;
+    document.body.prepend(link);
+    const click = vi.fn<(event: MouseEvent) => void>();
+    window.addEventListener("click", click, { capture: true, once: true });
+    let view: ReturnType<typeof review> | undefined;
+    try {
+      const y = 105;
+      expect(document.elementFromPoint(x, y) === link).toBe(true);
+      await tapAt(x, y, async () => {
+        view = review(Response.json(blocks()), Response.json(first));
+        await view.findByText("Question");
+        const button = view.button(name);
+        const rect = button.getBoundingClientRect();
+        window.scrollBy(0, rect.top + rect.height / 2 - y);
+        expect(button.contains(document.elementFromPoint(x, y))).toBe(true);
+      });
+      const button = view!.button(name);
+      expect(button.contains(click.mock.calls[0][0].target as Node)).toBe(true);
+      expect(view!.requests).toHaveLength(2);
+      expect(button === document.activeElement).toBe(false);
+      button.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(view!.requests).toHaveLength(3);
+    } finally {
+      window.removeEventListener("click", click, true);
+      view?.[Symbol.dispose]();
+      link.remove();
+    }
+  },
+);
+
 test.each(["New", "Edit in Notion", "Toggle review required", "Refresh card"])(
   "audio errors during an attachment tap cannot activate %s",
   async (name) => {

@@ -112,8 +112,9 @@ export function AnkiPage() {
         : undefined;
   }
 
-  // Media can resize the card during a touch. The synthesized click can
-  // land outside the reviewer, even on a toolbar write or navigation link.
+  // A touch can start on prerendered navigation before we can observe it.
+  // Require a matching press for pointer clicks in the card and toolbar;
+  // media reflow can also redirect a card press to an outside link.
   function guardRedirectedTap(event: MouseEvent) {
     if (
       !event.detail ||
@@ -125,7 +126,6 @@ export function AnkiPage() {
     if (!control) return;
     const pressed = held();
     if (
-      pressed &&
       !control.contains(pressed) &&
       (page.contains(pressed) || page.contains(control))
     ) {
