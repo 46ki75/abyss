@@ -11,7 +11,7 @@
 
 .review {
   padding-bottom: calc(var(--abyss-grade-height, 8rem) + 1rem);
-  color: var(--elmethis-color-neutral);
+  color: var(--elmethis-color-neutral-strong);
   font-family: var(--elmethis-font-family-sans);
 
   :focus-visible {
@@ -80,8 +80,18 @@
   overflow-wrap: anywhere;
   padding: 0.75rem;
 
-  [role="alert"] {
+  [role="alert"],
+  audio ~ [role="slider"] + div > span {
     color: var(--elmethis-color-neutral-strong);
+  }
+
+  /* Let ElmCodeBlock's caption row grow when it wraps. */
+  figure:has(> hr + div pre) {
+    grid-template-rows: minmax(2.75rem, auto) 1px 1fr;
+
+    > span + span {
+      padding-block: 0.5rem;
+    }
   }
 
   /* ElmAudioPlayer clips its controls in narrow cards and nested blocks.

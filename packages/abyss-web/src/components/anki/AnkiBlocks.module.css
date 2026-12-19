@@ -16,6 +16,12 @@
   }
 }
 
+/* The callout's last child holds the blocks following its optional icon.
+   Container queries make bookmarks, columns, and players intrinsically narrow. */
+.callout > div > div:last-child {
+  flex: 1;
+}
+
 .file {
   display: flex;
   align-items: center;
@@ -85,13 +91,16 @@
     cursor: pointer;
   }
 
-  > img {
+  > div {
+    max-height: calc(100dvh - 7rem);
+    overflow: auto;
+  }
+
+  img {
     display: block;
     width: 90vw;
     max-width: 100%;
     height: auto;
-    max-height: calc(100dvh - 7rem);
-    object-fit: contain;
   }
 }
 

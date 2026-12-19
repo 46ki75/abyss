@@ -7,6 +7,157 @@ import { tap, tapAt } from "../../../tests/pointer";
 import { isCenterVisible } from "../../focus";
 import { AnkiReviewer } from "./AnkiReviewer";
 
+function renderCard(sample: ReturnType<typeof blocks>, scheme = "light") {
+  return render(() => (
+    <div class="home home-content" style={{ "color-scheme": scheme }}>
+      <AnkiReviewer blocks={sample} onRate={vi.fn()} />
+    </div>
+  ));
+}
+
+test.each([390, 1200])(
+  "callout content with no intrinsic width fills the available space at %i px",
+  async (width) => {
+    await page.viewport(width, 740);
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.root.children = ["bookmark", "columns", "audio"].map((child) => {
+      const id = `callout-${child}`;
+      elements[id] = {
+        type: "NotionCallout",
+        props: child === "audio" ? { icon: { kind: "emoji", emoji: "♫" } } : {},
+        children: [child],
+      };
+      return id;
+    });
+    elements.bookmark = {
+      type: "Bookmark",
+      props: { url: "https://example.test/notes", title: "Notes" },
+    };
+    elements.columns = {
+      type: "ColumnList",
+      props: {},
+      children: ["left", "right"],
+    };
+    elements.left = { type: "Column", props: {}, children: ["line"] };
+    elements.right = { type: "Column", props: {}, children: ["other"] };
+    elements.other = { type: "Paragraph", props: { text: "Other column" } };
+    elements.audio = {
+      type: "Audio",
+      props: { src: "/clip.wav", title: "Practice" },
+    };
+    const view = renderCard(sample);
+    const audio = view.container.querySelector("audio")!;
+    const context = new AudioContext();
+    try {
+      audio.srcObject = context.createMediaStreamDestination().stream;
+      const link = view.getByRole("link");
+      const text = view.getByText("Other column");
+      const play = view.getByRole("button", { name: "Play" });
+      for (const block of [link, text, audio.parentElement!]) {
+        expect(block.getBoundingClientRect().width).toBeGreaterThan(200);
+      }
+      for (const control of [link, text, play]) {
+        control.scrollIntoView({ block: "center" });
+        expect(isCenterVisible(control)).toBe(true);
+      }
+    } finally {
+      await context.close();
+    }
+  },
+);
+
+test("a multiline code caption ends above the first source line", async () => {
+  await page.viewport(375, 740);
+  const sample = blocks();
+  const caption = "Sample source for the long caption in a review card. "
+    .repeat(3)
+    .trim();
+  sample.front.elements.line = {
+    type: "CodeBlock",
+    props: { caption, code: "const answer = 42;", language: "text" },
+  };
+  const view = renderCard(sample);
+  const title = view.getByText(caption);
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const source = view.container.querySelector("pre")!;
+  expect(range.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    source.getBoundingClientRect().top,
+  );
+});
+
+test("a portrait image grows on zoom and remains scrollable with Close in reach", async () => {
+  await page.viewport(390, 740);
+  const sample = blocks();
+  sample.front.elements.line = {
+    type: "BlockImage",
+    props: { alt: "Portrait", src: "/tests/anki-portrait.svg" },
+  };
+  const view = renderCard(sample);
+  const preview = view.getByRole<HTMLImageElement>("img", { name: "Portrait" });
+  await preview.decode();
+  // object-fit: contain can paint the actual picture narrower than its box.
+  const paintedWidth = (image: HTMLImageElement) =>
+    Math.min(
+      image.width,
+      (image.height * image.naturalWidth) / image.naturalHeight,
+    );
+  const before = paintedWidth(preview);
+  await userEvent.click(preview);
+  const dialog = view.getByRole("dialog", { name: "Portrait" });
+  const enlarged = dialog.querySelector("img")!;
+  await enlarged.decode();
+  expect(paintedWidth(enlarged)).toBeGreaterThan(before);
+  const close = view.getByRole("button", { name: "Close" });
+  expect(isCenterVisible(close)).toBe(true);
+  const start = enlarged.getBoundingClientRect().top;
+  await userEvent.keyboard("{End}");
+  await expect
+    .poll(() => enlarged.getBoundingClientRect().top)
+    .toBeLessThan(start);
+  expect(isCenterVisible(close)).toBe(true);
+  await userEvent.keyboard("{Tab}{Enter}");
+  expect(view.queryByRole("dialog")).toBeNull();
+});
+
+test.each(["light", "dark"])(
+  "media captions and both audio times have 4.5:1 contrast in %s mode",
+  async (scheme) => {
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.root.children = ["audio", "image", "video"];
+    elements.audio = { type: "Audio", props: { src: "/clip.wav" } };
+    elements.image = {
+      type: "BlockImage",
+      props: { src: "/tests/anki.svg", caption: "Image caption" },
+    };
+    elements.video = {
+      type: "Video",
+      props: { src: "/clip.webm", caption: "Video caption" },
+    };
+    const view = renderCard(sample, scheme);
+    const context = new AudioContext();
+    try {
+      view.container.querySelector("audio")!.srcObject =
+        context.createMediaStreamDestination().stream;
+      const times = view.getAllByText("0:00");
+      expect(times).toHaveLength(2);
+      const ratios = [
+        ...times,
+        view.getByText("Image caption"),
+        view.getByText("Video caption"),
+      ].map((el) => contrast(el));
+      expect(
+        Math.min(...ratios),
+        JSON.stringify(ratios),
+      ).toBeGreaterThanOrEqual(4.5);
+    } finally {
+      await context.close();
+    }
+  },
+);
+
 test.each([
   [390, 3],
   [390, 2],
@@ -45,11 +196,7 @@ test.each([
         }),
       };
     }
-    const view = render(() => (
-      <div class="home home-content">
-        <AnkiReviewer blocks={sample} onRate={vi.fn()} />
-      </div>
-    ));
+    const view = renderCard(sample);
     const audio = view.container.querySelector("audio")!;
     const context = new AudioContext();
     try {
@@ -121,9 +268,7 @@ test.each([375, 1024])(
       type: "Bookmark",
       props: { url: "https://example.test/notes", title: "Review notes" },
     };
-    const view = render(() => (
-      <AnkiReviewer blocks={sample} onRate={vi.fn()} />
-    ));
+    const view = renderCard(sample);
     const front = view.getByRole("region", { name: "Front" });
     const link = view.getByRole("link");
     view.getByRole("button", { name: "Show answer" }).focus();
@@ -144,11 +289,7 @@ test.each(["light", "dark"])(
     const sample = blocks();
     const url = "https://example.test/notes";
     sample.front.elements.line = { type: "Bookmark", props: { url } };
-    const view = render(() => (
-      <div class="home" style={{ "color-scheme": scheme }}>
-        <AnkiReviewer blocks={sample} onRate={vi.fn()} />
-      </div>
-    ));
+    const view = renderCard(sample, scheme);
     expect(contrast(view.getByText(url))).toBeGreaterThanOrEqual(4.5);
   },
 );
@@ -184,11 +325,7 @@ test.each(["light", "dark"])(
       elements.line.children!.push(inline);
       elements[inline] = { type: "RichText", props: { text: inline, color } };
     }
-    const view = render(() => (
-      <div class="home" style={{ "color-scheme": scheme }}>
-        <AnkiReviewer blocks={sample} onRate={vi.fn()} />
-      </div>
-    ));
+    const view = renderCard(sample, scheme);
     const palette = new Set<string>();
     for (const name of colors) {
       const paragraph = view.getByText(`Paragraph ${name}`);
@@ -214,7 +351,7 @@ test("paragraph and inline highlights retain the original Elmethis surfaces", ()
     text: "Highlighted",
     backgroundColor: pink,
   };
-  const view = render(() => <AnkiReviewer blocks={sample} onRate={vi.fn()} />);
+  const view = renderCard(sample);
   const run = view.getByText("Highlighted");
   for (const [element, surface] of [
     [run.closest("p")!, yellow],

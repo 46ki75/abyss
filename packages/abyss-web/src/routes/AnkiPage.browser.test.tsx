@@ -226,7 +226,13 @@ test.each(["Close", "image", "backdrop"])(
     const sample = blocks();
     sample.back.elements.line = {
       type: "BlockImage",
-      props: { src: "/tests/anki.svg", alt: "Diagram" },
+      props: {
+        src:
+          target === "backdrop"
+            ? "/tests/anki.svg"
+            : "/tests/anki-portrait.svg",
+        alt: "Diagram",
+      },
     };
     using view = review(
       Response.json(sample),
@@ -237,11 +243,15 @@ test.each(["Close", "image", "backdrop"])(
     await userEvent.keyboard("{Enter}");
     const grade = view.button(target === "Close" ? "Confident" : "Incorrect");
     const rect = grade.getBoundingClientRect();
-    await tap(view.button("Zoom image: Diagram"));
+    const preview = view.getByRole<HTMLImageElement>("img", {
+      name: "Diagram",
+    });
+    await preview.decode();
+    preview.scrollIntoView({ block: "center" });
+    expect(isCenterVisible(preview)).toBe(true);
+    await tap(preview);
     const dialog = view.getByRole<HTMLDialogElement>("dialog");
     const image = dialog.querySelector("img")!;
-    // Simulate a portrait image without downloading a second fixture.
-    if (target !== "backdrop") image.style.aspectRatio = "1 / 2";
     await image.decode();
     if (target === "Close") {
       const next = await repeatTap(view.button("Close"), async () => {

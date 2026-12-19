@@ -116,13 +116,9 @@ function BlockImage(ctx: ComponentContext) {
             aria-label={label()}
             onClick={() => dialog.close()}
           >
-            <img
-              {...attributes()}
-              loading="lazy"
-              src={url.href}
-              tabindex={-1}
-              autofocus
-            />
+            <div tabindex={-1} autofocus>
+              <img {...attributes()} loading="lazy" src={url.href} />
+            </div>
             <button type="button">Close</button>
           </dialog>
         </>
@@ -342,6 +338,11 @@ function ContentTab(ctx: ComponentContext) {
 const registry: ComponentRegistry = {
   ...elmethisBlockRegistry,
   ColumnList: (ctx) => <div class={styles.columns}>{ctx.children}</div>,
+  NotionCallout: (ctx) => (
+    <div class={styles.callout}>
+      <elmethisBlockRegistry.NotionCallout {...ctx} />
+    </div>
+  ),
   File: FileBlock,
   BlockImage,
   Toggle,
