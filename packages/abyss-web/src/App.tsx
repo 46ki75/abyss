@@ -8,7 +8,12 @@ import "./style.css";
 
 // Private phrases must never enter the prerenderer's query cache or HTML.
 const EnglishPhrasePage = clientOnly(
-  () => import("./routes/EnglishPhrasePage"),
+  () =>
+    import("./routes/EnglishPhrasePage").catch(() => ({
+      EnglishPhrasePage: () => (
+        <p role="alert">Could not load English phrases. Reload to try again.</p>
+      ),
+    })),
   {
     lazy: true,
     export: "EnglishPhrasePage",

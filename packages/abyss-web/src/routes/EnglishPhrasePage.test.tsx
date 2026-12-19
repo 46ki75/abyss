@@ -1,30 +1,9 @@
 import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
+import { phrase } from "../../tests/english-phrase";
 import { api } from "../openapi/client";
-import type { components } from "../openapi/schema";
 import { EnglishPhrasePage } from "./EnglishPhrasePage";
-
-function phrase(
-  id: string,
-  text: string,
-): components["schemas"]["EnglishPhraseResponse"] {
-  return {
-    id,
-    text,
-    description: `Private title ${id}`,
-    tts: null,
-    url: `https://notion.test/${id}`,
-    spec: {
-      root: "root",
-      elements: {
-        root: { type: "Column", props: {}, children: [id] },
-        [id]: { type: "Paragraph", props: {}, children: ["word"] },
-        word: { type: "RichText", props: { text, decoration: ["bold"] } },
-      },
-    },
-  };
-}
 
 const first = {
   ...phrase("a", "Hello!"),
@@ -135,6 +114,24 @@ test("refresh follows the current page ID and picks the first phrase if it disap
   refresh.click();
   await view.findByText(first.text);
   expect(view.queryByRole("button", { name: "Next phrase" })).toBeNull();
+});
+
+test("restoring a removed phrase does not override the new selection", async () => {
+  const third = phrase("c", "Welcome!");
+  using view = renderPage(
+    Response.json([first, second, third]),
+    Response.json([first, third]),
+    Response.json([third, first, second]),
+  );
+  const refresh = view.getByRole("button", { name: "Refresh English phrases" });
+  (await view.findByRole("button", { name: "Next phrase" })).click();
+  await view.findByText(second.text);
+  refresh.click();
+  await view.findByText("Phrase 1 of 2");
+  expect(view.getByText(first.text)).toBeTruthy();
+  refresh.click();
+  await view.findByText(/of 3/);
+  expect(view.getByText(first.text)).toBeTruthy();
 });
 
 test("cancels an in-flight request on unmount", async () => {

@@ -64,14 +64,17 @@ function Practice(props: {
   const positions = createMemo(
     () => new Map(props.items.map(({ id }, index) => [id, index])),
   );
-  // Refresh can reorder the pages or remove the current one.
-  const [selectedId, setSelectedId] = createSignal<string | undefined>((id) =>
-    id && positions().has(id) ? id : props.items[0]?.id,
-  );
+  // Track the whole ID map even on the first run, before a selection exists.
+  const [selectedId, setSelectedId] = createSignal<string | undefined>((id) => {
+    const pages = positions();
+    return id && pages.has(id) ? id : props.items[0]?.id;
+  });
   const index = () => positions().get(selectedId() ?? "") ?? 0;
 
+  let position!: HTMLDivElement;
   function next() {
     setSelectedId(props.items[(index() + 1) % props.items.length].id);
+    if (position.getBoundingClientRect().top < 0) position.scrollIntoView();
   }
 
   return (
@@ -81,7 +84,7 @@ function Practice(props: {
     >
       {(phrase) => (
         <>
-          <div class={styles.position}>
+          <div ref={position} class={styles.position}>
             <span>
               Phrase {index() + 1} of {props.items.length}
             </span>
