@@ -12,6 +12,11 @@ use axum::http::{StatusCode, header::CONTENT_TYPE};
 use common::{StubBookmarkRepository, StubEnglishPhraseRepository, TestResult, request};
 use serde_json::{Value, json};
 
+// Our subscriber is thread-local but tracing caches callsite interest
+// process-wide. Don't register request events on another test thread while
+// the log capture is being installed under `cargo test`.
+static REQUESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 enum StubHealthRepository {
     Available,
     Unavailable,
@@ -32,6 +37,7 @@ async fn get_json(
     repository: impl HealthRepository,
     path: &str,
 ) -> TestResult<(StatusCode, Value)> {
+    let _requests = REQUESTS.lock().await;
     let response = request(
         app(
             repository,
@@ -94,11 +100,21 @@ impl io::Write for &LogBuffer {
 
 #[tokio::test]
 async fn logs_each_response_without_request_or_dependency_secrets() -> TestResult {
-    for (method, path, status, level) in [
-        ("GET", "/api/rust/health", 200, "INFO"),
-        ("GET", "/api/rust/readyz", 503, "ERROR"),
-        ("GET", "/api/rust/private-path", 404, "WARN"),
-        ("PROPFIND", "/api/rust/private-path", 404, "WARN"),
+    let _requests = REQUESTS.lock().await;
+    let health = "/api/rust/health";
+    let ready = "/api/rust/readyz";
+    for (method, path, route, status, level) in [
+        ("GET", health, Some(health), 200, "INFO"),
+        ("GET", ready, Some(ready), 503, "ERROR"),
+        ("GET", "/api/rust/private-path", None, 404, "WARN"),
+        ("PROPFIND", "/api/rust/private-path", None, 404, "WARN"),
+        (
+            "POST",
+            "/api/rust/anki/private-card/reviews",
+            Some("/api/rust/anki/{page_id}/reviews"),
+            400,
+            "WARN",
+        ),
     ] {
         let stdout = Arc::new(LogBuffer::default());
         let stderr = Arc::new(LogBuffer::default());
@@ -142,10 +158,7 @@ async fn logs_each_response_without_request_or_dependency_secrets() -> TestResul
             }
         );
         assert_eq!(log["http.response.status_code"], status);
-        assert_eq!(
-            log.get("http.route"),
-            (status != 404).then(|| json!(path)).as_ref()
-        );
+        assert_eq!(log.get("http.route"), route.map(Value::from).as_ref());
         assert!(log["duration_ms"].as_f64().is_some_and(|ms| ms >= 0.0));
         assert!(log["timestamp"].as_str().is_some_and(|s| s.ends_with('Z')));
     }
