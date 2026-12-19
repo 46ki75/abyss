@@ -104,6 +104,28 @@
   }
 }
 
+.equation {
+  max-width: 100%;
+  overflow-x: auto;
+
+  /* MathML can paint operator spacing beyond its min-content width. */
+  math {
+    width: max-content;
+    margin-inline: auto;
+  }
+
+  /* Let a wide disclosure summary scroll independently of its button. */
+  &[tabindex="0"] {
+    pointer-events: auto;
+  }
+}
+
+/* Tables and tab bars already scroll. Size the cell or tab to the math. */
+:is(th, td, .tabLabels) .equation {
+  min-width: max-content;
+  overflow: visible;
+}
+
 /* Headings, math and links must remain outside the buttons. Let clicks on
    ordinary label text reach the full-size button underneath. */
 .summary,
@@ -237,11 +259,6 @@
 
     &:has(math) {
       min-width: min-content;
-    }
-
-    /* MathML can paint operator spacing beyond its min-content width. */
-    math {
-      width: max-content;
     }
 
     &,

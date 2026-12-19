@@ -67,6 +67,75 @@ test.each([390, 1200])(
   },
 );
 
+test.each(["columns", "table", "disclosure", "heading"])(
+  "a long sum scrolls without obscuring neighboring content in %s",
+  async (layout) => {
+    await page.viewport(layout === "columns" ? 1024 : 390, 740);
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.formula = {
+      type: "Katex",
+      props: {
+        expression: Array.from({ length: 25 }, (_, i) => i + 1).join("+"),
+      },
+    };
+    elements.other = {
+      type: "LinkText",
+      props: { text: "Adjacent answer", href: "/answer" },
+    };
+    const disclosure = layout === "disclosure" || layout === "heading";
+    if (disclosure) {
+      elements.heading = { type: "Row", props: {}, children: ["formula"] };
+      elements.line = {
+        type: "Toggle",
+        props: {},
+        slots: { summary: [layout === "heading" ? "heading" : "formula"] },
+        children: ["other"],
+      };
+    } else {
+      const type = layout === "columns" ? "Column" : "TableCell";
+      elements.left = { type, props: {}, children: ["formula"] };
+      elements.right = { type, props: {}, children: ["other"] };
+      const children = ["left", "right"];
+      elements.row = { type: "TableRow", props: {}, children };
+      elements.line =
+        layout === "columns"
+          ? { type: "ColumnList", props: {}, children }
+          : { type: "Table", props: {}, children: ["row"] };
+    }
+    const view = renderCard(sample);
+    const numbers = view.container.querySelectorAll("math mn");
+    const end = numbers[numbers.length - 1];
+    const neighbor = disclosure
+      ? view.container.querySelector("button[aria-expanded] svg:last-child")!
+      : view.getByRole("link");
+    const scroller = end.closest<HTMLElement>('[tabindex="0"]')!;
+    expect(scroller).not.toBeNull();
+    const box = scroller.getBoundingClientRect();
+    expect(numbers[0].getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      box.left - 1,
+    );
+    expect(end.getBoundingClientRect().right).toBeGreaterThan(box.right);
+    // The table scrolls as a whole. Other layouts must clip the equation locally.
+    expect(
+      layout === "table" ? end.getBoundingClientRect().right : box.right,
+    ).toBeLessThanOrEqual(neighbor.getBoundingClientRect().left);
+    view.getByRole("button", { name: "Show answer" }).focus();
+    await userEvent.tab({ shift: true });
+    if (!disclosure) await userEvent.tab({ shift: true });
+    expect(document.activeElement === scroller).toBe(true);
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => scroller.scrollLeft).toBeGreaterThan(0);
+    scroller.scrollLeft = scroller.scrollWidth;
+    expect(end.getBoundingClientRect().right).toBeLessThanOrEqual(
+      box.right + 1,
+    );
+    expect(end.getBoundingClientRect().right).toBeLessThanOrEqual(
+      neighbor.getBoundingClientRect().left,
+    );
+  },
+);
+
 test("a wide row header cannot cover a focused answer in a scrolling table", async () => {
   await page.viewport(390, 740);
   const sample = blocks();

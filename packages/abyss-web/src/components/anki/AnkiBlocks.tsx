@@ -127,6 +127,42 @@ function BlockImage(ctx: ComponentContext) {
   );
 }
 
+// Keep native keyboard scrolling available only while content overflows,
+// including after font loading, resizing, or opening a hidden panel.
+function createPanStop(
+  viewport: () => HTMLElement | null,
+  contents: () => NodeListOf<Element>,
+) {
+  const [pan, setPan] = createSignal(false);
+  onSettled(() => {
+    const frame = viewport();
+    if (!frame) return;
+    const items = Array.from(contents());
+    if (!items.length) return;
+    const measure = () =>
+      setPan(items.some((item) => item.clientWidth > frame.clientWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    for (const item of items) observer.observe(item);
+    return () => observer.disconnect();
+  });
+  return pan;
+}
+
+function Equation(ctx: ComponentContext) {
+  let frame!: HTMLDivElement;
+  const pan = createPanStop(
+    () => frame,
+    () => frame.querySelectorAll("math"),
+  );
+  return (
+    <div ref={frame} class={styles.equation} tabindex={pan() ? 0 : undefined}>
+      <elmethisBlockRegistry.Katex {...ctx} />
+    </div>
+  );
+}
+
 function createLazyMount(
   visible: Accessor<boolean>,
   container: () => HTMLElement,
@@ -215,23 +251,10 @@ function ContentTabs(ctx: ComponentContext) {
 
   // Tabs consume arrow keys. Make the bar independently focusable for
   // native keyboard scrolling only when an equation won't fit.
-  const [pan, setPan] = createSignal(false);
-  onSettled(() => {
-    if (!labels) return;
-    const equations = Array.from(
-      labels.querySelectorAll(":scope > :has(math)"),
-    );
-    if (!equations.length) return;
-    const bar = labels.parentElement!;
-    function measure() {
-      setPan(equations.some((label) => label.clientWidth > bar.clientWidth));
-    }
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(bar);
-    for (const label of equations) observer.observe(label);
-    return () => observer.disconnect();
-  });
+  const pan = createPanStop(
+    () => labels?.parentElement,
+    () => labels.querySelectorAll(":scope > :has(math)"),
+  );
 
   const navigate: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
     if (
@@ -372,6 +395,7 @@ const registry: ComponentRegistry = {
     </div>
   ),
   File: FileBlock,
+  Katex: Equation,
   BlockImage,
   Toggle,
   ContentTabs,
