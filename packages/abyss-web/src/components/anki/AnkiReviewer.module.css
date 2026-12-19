@@ -124,8 +124,15 @@
     color: var(--elmethis-scoped-color);
   }
 
-  ul > li::before {
-    background-color: var(--elmethis-scoped-color);
+  /* Elmethis applies numbering and suppresses bullets at arbitrary depth
+     below an ol. Only the immediate list should choose the marker. */
+  ul > li {
+    list-style-type: none !important;
+
+    &::before {
+      content: "" !important;
+      background-color: var(--elmethis-scoped-color);
+    }
   }
 
   @container (width < 13rem) {
@@ -177,7 +184,7 @@
     --elmethis-color-primary-strong: var(--elmethis-color-neutral-strong);
     container-type: inline-size;
     overflow-x: auto;
-    padding-inline: clamp(0px, 50% - 80px, 1.5rem);
+    padding-inline: clamp(0.5rem, 50% - 80px, 1.5rem);
 
     /* Audio titles contain the Notion caption, sometimes the entire question. */
     span[title] {
@@ -205,13 +212,6 @@
     }
   }
 
-  /* Don't let the decorative artwork and equalizer crowd out the caption. */
-  @container (width < 14rem) {
-    audio + div > span[aria-hidden="true"] {
-      display: none;
-    }
-  }
-
   @container (width < 23rem) {
     audio ~ [role="slider"] + div {
       display: grid;
@@ -224,6 +224,55 @@
 
       > div:has(input) {
         justify-content: center;
+      }
+    }
+  }
+
+  /* At enlarged text sizes even the transport alone can be wider than
+     the player. Give it and Volume separate rows, leaving the times free
+     to wrap, and scale the buttons within the available inline size. */
+  @container (width < 14rem) {
+    audio + div > span[aria-hidden="true"] {
+      display: none;
+    }
+
+    audio ~ [role="slider"] + div {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: min(0.5rem, 3cqi);
+
+      > div {
+        flex-basis: 100%;
+        min-width: 0;
+        gap: inherit;
+      }
+
+      > div:first-of-type {
+        order: -1;
+      }
+
+      > div:has(input) {
+        order: 1;
+      }
+
+      button {
+        max-width: 27cqi;
+        height: auto;
+        aspect-ratio: 1;
+
+        &[aria-pressed] {
+          max-width: 36cqi;
+        }
+
+        svg {
+          max-width: 75%;
+          height: auto;
+        }
+      }
+
+      input {
+        min-width: 0;
       }
     }
   }

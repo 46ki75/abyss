@@ -593,6 +593,67 @@ test.each(["light", "dark"])(
 );
 
 test.each([
+  [360, 200, false],
+  [320, 150, false],
+  [320, 200, true],
+] as const)(
+  "Tab reaches each visible audio control at %i px and %i percent text size (nested: %s)",
+  async (width, fontSize, nested) => {
+    await page.viewport(width, 740);
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.line = {
+      type: "Audio",
+      props: {
+        src: "/clip.wav",
+        title: "How do you pronounce the word ‘wound’?",
+      },
+    };
+    if (nested) {
+      elements.root.children = ["quote"];
+      elements.quote = { type: "BlockQuote", props: {}, children: ["line"] };
+    }
+    const context = new AudioContext();
+    const style = document.documentElement.style;
+    const previous = style.fontSize;
+    try {
+      style.fontSize = `${fontSize}%`;
+      const view = renderCard(sample);
+      const audio = view.container.querySelector("audio")!;
+      audio.srcObject = context.createMediaStreamDestination().stream;
+      const player = audio.parentElement!;
+      const before = document.createElement("button");
+      view.container.prepend(before);
+      before.focus();
+      for (const name of [
+        "Seek",
+        "Back 10 seconds",
+        "Play",
+        "Forward 10 seconds",
+        "Mute",
+        "Volume",
+      ]) {
+        await userEvent.tab();
+        const control = view.getByRole(
+          name === "Seek" || name === "Volume" ? "slider" : "button",
+          { name },
+        );
+        expect(document.activeElement === control, name).toBe(true);
+        const box = player.getBoundingClientRect();
+        const rect = control.getBoundingClientRect();
+        expect.soft(isCenterVisible(control), name).toBe(true);
+        expect.soft(rect.left, name).toBeGreaterThanOrEqual(box.left);
+        expect.soft(rect.right, name).toBeLessThanOrEqual(box.right);
+      }
+      expect(player.scrollWidth).toBeLessThanOrEqual(player.clientWidth + 1);
+    } finally {
+      style.fontSize = previous;
+      await context.close();
+    }
+  },
+);
+
+test.each([
   [390, 3],
   [390, 2],
   [320, 1],
@@ -822,6 +883,40 @@ test.each(["light", "dark"])(
     sample.front.elements.line = { type: "Bookmark", props: { url } };
     const view = renderCard(sample, scheme);
     expect(contrast(view.getByText(url))).toBeGreaterThanOrEqual(4.5);
+  },
+);
+
+test.each([390, 1024])(
+  "each mixed list item keeps only the marker of its immediate list at %i px",
+  async (width) => {
+    await page.viewport(width, 740);
+    const sample = blocks();
+    const { elements } = sample.front;
+    elements.root.children = ["list0"];
+    for (let i = 0; i < 7; i++) {
+      elements[`list${i}`] = {
+        type: "List",
+        props: { style: i % 2 ? "ordered" : "unordered" },
+        children: [`item${i}`],
+      };
+      elements[`item${i}`] = {
+        type: "ListItem",
+        props: {},
+        children: i === 6 ? ["word"] : ["word", `list${i + 1}`],
+      };
+    }
+    const items = renderCard(sample).getAllByRole("listitem");
+    expect(items).toHaveLength(7);
+    for (const item of items) {
+      const ordered = item.parentElement!.tagName === "OL";
+      const bullet = getComputedStyle(item, "::before");
+      expect
+        .soft(getComputedStyle(item).listStyleType !== "none")
+        .toBe(ordered);
+      expect
+        .soft(bullet.content !== "none" && bullet.maskImage !== "none")
+        .toBe(!ordered);
+    }
   },
 );
 
