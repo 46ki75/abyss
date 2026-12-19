@@ -6,14 +6,14 @@ import {
   useContext,
 } from "solid-js";
 
-export const PointerHold = createContext<Accessor<boolean> | null>(null);
+export const PointerHold = createContext<Accessor<Node | null> | null>(null);
 
-/** A touch can move focus only on release, then keep :active after the click. */
+/** The original press target through click dispatch. Touch can retarget on release. */
 export function createPointerHold() {
   const inherited = useContext(PointerHold);
   if (inherited) return inherited;
 
-  const [held, setHeld] = createSignal(false);
+  const [held, setHeld] = createSignal<Node | null>(null);
   onSettled(() => {
     let pointerId: number | undefined;
     let timer: number | undefined;
@@ -22,11 +22,11 @@ export function createPointerHold() {
       clearTimeout(timer);
       timer = undefined;
       pointerId = event.pointerId;
-      setHeld(true);
+      setHeld(event.target instanceof Node ? event.target : document);
     }
     function finish() {
       timer = undefined;
-      setHeld(false);
+      setHeld(null);
     }
     function release(event: PointerEvent | FocusEvent) {
       if (

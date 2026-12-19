@@ -235,7 +235,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
           const [failed, setFailed] = createSignal(false, { equals: false });
           // Removing the alert can shorten the page and clamp scrollY mid-click.
           const [showAlert] = createSignal<boolean>(
-            (visible) => failed() || (visible === true && held()),
+            (visible) => failed() || (visible === true && !!held()),
           );
           let alert!: HTMLParagraphElement;
           createEffect(

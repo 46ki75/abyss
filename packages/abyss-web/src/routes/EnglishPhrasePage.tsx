@@ -50,6 +50,10 @@ function EnglishPhrases() {
   const held = createPointerHold();
   // Isolate navigation from pending queries. Chromium hit-tests a tap again
   // on release, so publish settled data only after the original target fires.
+  // Removing the placeholder early would clamp scrollY on short screens.
+  const [loading] = createSignal<boolean>((previous = true) =>
+    held() ? previous : query.isPending,
+  );
   const [items, setItems] = createSignal<Phrase[]>();
   createEffect(
     () => (!held() && query.isSuccess ? query.data : undefined),
@@ -70,7 +74,7 @@ function EnglishPhrases() {
           : undefined
       }
     >
-      <Show when={query.isPending}>
+      <Show when={loading()}>
         <p role="status">Loading English phrases…</p>
       </Show>
       <Show when={items()}>{(data) => <Practice items={data()} />}</Show>

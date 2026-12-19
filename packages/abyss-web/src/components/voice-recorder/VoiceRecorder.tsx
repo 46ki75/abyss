@@ -1,6 +1,7 @@
 import { ElmButton, ElmMdiIcon } from "@elmethis/solid";
 import { mdiMicrophone, mdiStop } from "@mdi/js";
 import { createSignal, onCleanup, Show } from "solid-js";
+import { createPointerHold } from "../../pointer";
 import styles from "./VoiceRecorder.module.css";
 
 const statuses = {
@@ -93,7 +94,22 @@ export function VoiceRecorder() {
     }
   }
 
-  function toggleRecording() {
+  // Release tracks immediately, but don't move Start under a pending tap
+  // when playback or an error appears. Never defer showing active capture.
+  const held = createPointerHold();
+  const snapshot = () => ({
+    phase: phase(),
+    recording: recording(),
+    error: error(),
+  });
+  const [display] = createSignal<ReturnType<typeof snapshot>>((previous) =>
+    phase() === "idle" && held() && previous ? previous : snapshot(),
+  );
+
+  function toggleRecording(event: MouseEvent) {
+    // Keyboard and assistive clicks have no pointer press (detail is zero).
+    if (event.detail && !button.contains(held())) return;
+    if (display().phase !== phase()) return;
     if (phase() === "idle") {
       void start();
     } else if (phase() === "recording" && recorder?.state === "recording") {
@@ -102,8 +118,10 @@ export function VoiceRecorder() {
     }
   }
 
-  const busy = () => phase() === "requesting" || phase() === "stopping";
-  const showStop = () => phase() === "recording" || phase() === "stopping";
+  const busy = () =>
+    display().phase === "requesting" || display().phase === "stopping";
+  const showStop = () =>
+    display().phase === "recording" || display().phase === "stopping";
   const label = () => (showStop() ? "Stop recording" : "Start recording");
 
   return (
@@ -133,9 +151,9 @@ export function VoiceRecorder() {
         Autoplay recording
       </label>
       <p class={styles.status} aria-live="polite">
-        {statuses[phase()]}
+        {statuses[display().phase]}
       </p>
-      <Show when={recording()} keyed>
+      <Show when={display().recording} keyed>
         {(clip) => {
           const src = URL.createObjectURL(clip);
           onCleanup(() => {
@@ -157,8 +175,8 @@ export function VoiceRecorder() {
           );
         }}
       </Show>
-      <Show when={error()}>
-        <p role="alert">{error()}</p>
+      <Show when={display().error}>
+        <p role="alert">{display().error}</p>
       </Show>
     </section>
   );

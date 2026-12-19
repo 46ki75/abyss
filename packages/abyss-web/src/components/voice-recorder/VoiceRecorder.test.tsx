@@ -37,6 +37,22 @@ function mockMicrophone() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+test("a pointer click that began outside the recorder cannot request the microphone", () => {
+  const { getUserMedia } = mockMicrophone();
+  const view = render(() => <VoiceRecorder />);
+  const start = view.getByRole("button", { name: "Start recording" });
+  flush(() =>
+    fireEvent.pointerDown(document.body, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+    }),
+  );
+  fireEvent.pointerUp(document.body, { pointerId: 1 });
+  fireEvent.click(start, { detail: 1 });
+  expect(getUserMedia).not.toHaveBeenCalled();
+});
+
 test("records only on request and releases the microphone and local playback URL", async () => {
   const { getUserMedia, stopTrack, recorders } = mockMicrophone();
   using revoke = vi.spyOn(URL, "revokeObjectURL");
@@ -101,6 +117,30 @@ test("a denied replacement recording leaves the previous clip available", async 
   await view.findByRole("alert");
   expect(view.queryByLabelText("Recorded audio")).toBe(audio);
   expect(revoke).not.toHaveBeenCalled();
+});
+
+test("a held pointer cannot hide or block stopping newly granted capture", async () => {
+  const { getUserMedia, stream, recorders } = mockMicrophone();
+  const permission = Promise.withResolvers<typeof stream>();
+  getUserMedia.mockReturnValue(permission.promise);
+  const view = render(() => <VoiceRecorder />);
+  const button = view.getByRole("button", { name: "Start recording" });
+  flush(() => button.click());
+  flush(() =>
+    fireEvent.pointerDown(document.body, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+    }),
+  );
+  permission.resolve(stream);
+  await permission.promise;
+  flush();
+  expect(recorders[0].state).toBe("recording");
+  expect(button.getAttribute("aria-label")).toBe("Stop recording");
+  expect(view.getByText("Recording…")).toBeTruthy();
+  flush(() => button.click());
+  expect(recorders[0].state).toBe("inactive");
 });
 
 test("releases permission granted after unmount without starting capture", async () => {

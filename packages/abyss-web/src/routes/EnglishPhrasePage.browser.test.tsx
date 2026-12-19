@@ -51,12 +51,16 @@ async function clickThroughUpdate(
 
 // Chromium synthesizes a tap's click at release, unlike a mouse click. CDP
 // expects coordinates in the outer page, not Vitest's test iframe.
-async function tap(target: HTMLElement, update?: () => Promise<void>) {
+async function tap(
+  target: HTMLElement,
+  update?: () => Promise<void>,
+  clientX?: number,
+) {
   const frame = window.frameElement!.getBoundingClientRect();
   const rect = target.getBoundingClientRect();
   const x =
     frame.left +
-    ((rect.left + rect.width / 2) * frame.width) / window.innerWidth;
+    ((clientX ?? rect.left + rect.width / 2) * frame.width) / window.innerWidth;
   const y =
     frame.top +
     ((rect.top + rect.height / 2) * frame.height) / window.innerHeight;
@@ -86,11 +90,14 @@ test.each([
   ["initial load", "mouse"],
   ["refresh", "mouse"],
   ["initial load", "touch"],
+  ["initial load at the bottom", "touch"],
   ["refresh", "touch"],
 ])(
   "a delayed %s does not move a pressed navigation link (%s)",
   async (phase, pointer) => {
-    await page.viewport(568, 260);
+    const bottom = phase === "initial load at the bottom";
+    if (bottom) await page.viewport(844, 280);
+    else await page.viewport(568, 260);
     const activate = vi.fn((event: MouseEvent) => event.preventDefault());
     const nav = render(() => (
       <nav class="page-links">
@@ -101,9 +108,15 @@ test.each([
     ));
     const pending = Promise.withResolvers<Response>();
     using view =
-      phase === "initial load"
-        ? renderPractice(pending.promise)
-        : renderPractice(Response.json([first]), pending.promise);
+      phase === "refresh"
+        ? renderPractice(Response.json([first]), pending.promise)
+        : renderPractice(pending.promise);
+    if (bottom) {
+      nav.container.style.paddingTop = "6rem";
+      view.container.style.paddingTop = "6rem";
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      expect(window.scrollY).toBeGreaterThan(0);
+    }
     if (phase === "refresh") {
       await view.findByText(first.text);
       await userEvent.click(
@@ -425,6 +438,72 @@ test("the empty result stays visible when the recorder expands and refresh retur
     view.clearance(view.getByText("No English phrases yet.")),
   ).toBeGreaterThanOrEqual(0);
 });
+
+test.each(["Replay audio", "Stop recording"])(
+  "finishing capture during a %s tap cannot start another recording",
+  async (target) => {
+    if (target === "Replay audio") await page.viewport(360, 480);
+    else await page.viewport(1024, 640);
+    const context = new AudioContext();
+    const destination = context.createMediaStreamDestination();
+    const { stream } = destination;
+    const tone = context.createOscillator();
+    tone.connect(destination);
+    tone.start();
+    using microphone = vi
+      .spyOn(navigator.mediaDevices, "getUserMedia")
+      .mockResolvedValue(stream);
+    using play = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockResolvedValue();
+    const stop = MediaRecorder.prototype.stop;
+    let recorder!: MediaRecorder;
+    using stopping = vi
+      .spyOn(MediaRecorder.prototype, "stop")
+      .mockImplementationOnce(function (this: MediaRecorder) {
+        recorder = this;
+      });
+    try {
+      using view = renderPractice(
+        Response.json([
+          { ...first, tts: "https://example.test/audio.mp3" },
+          second,
+        ]),
+      );
+      const replay = await view.findByRole("button", { name: "Replay audio" });
+      await userEvent.click(
+        view.getByRole("button", { name: "Start recording" }),
+      );
+      const button = await view.findByRole("button", {
+        name: "Stop recording",
+      });
+      await userEvent.click(button);
+      await view.findByText("Preparing playback…");
+      expect(stopping).toHaveBeenCalledOnce();
+      // Press the part of Replay directly above the microphone button.
+      const { left, width } = button.getBoundingClientRect();
+      await tap(
+        target === "Replay audio" ? replay : button,
+        async () => {
+          const ended = new Promise((resolve) =>
+            recorder.addEventListener("stop", resolve, { once: true }),
+          );
+          stop.call(recorder);
+          await ended;
+          expect(stream.active).toBe(false);
+          await new Promise(requestAnimationFrame);
+        },
+        left + width / 2,
+      );
+      expect(microphone).toHaveBeenCalledOnce();
+      if (target === "Replay audio") expect(play).toHaveBeenCalledOnce();
+      await view.findByLabelText("Recorded audio");
+      await view.findByRole("button", { name: "Start recording" });
+    } finally {
+      await context.close();
+    }
+  },
+);
 
 test("an empty collection keeps Refresh above the expanded recorder after rotation", async () => {
   await page.viewport(320, 568);
