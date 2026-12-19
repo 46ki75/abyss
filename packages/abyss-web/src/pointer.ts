@@ -23,9 +23,10 @@ export function createRepeatClickGuard() {
     function record(event: MouseEvent) {
       if (!event.detail) return; // Keyboard or assistive activation.
       const { clientX: x, clientY: y, timeStamp: time } = event;
+      // The zoomed image and its backdrop both dismiss the dialog.
       const control =
         event.target instanceof Element
-          ? event.target.closest("button, a[href]")
+          ? event.target.closest("button, a[href], dialog[open]")
           : null;
       const previous = last?.control?.deref();
       // When a control disappears, allow one touch target of drift in

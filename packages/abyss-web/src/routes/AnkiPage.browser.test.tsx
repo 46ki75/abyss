@@ -219,33 +219,52 @@ test.each(["editor", "attachment"])(
   },
 );
 
-test("a repeated tap on Close cannot grade the card underneath the image dialog", async () => {
-  await page.viewport(390, 740);
-  const sample = blocks();
-  sample.back.elements.line = {
-    type: "BlockImage",
-    props: { src: "/tests/anki.svg", alt: "Diagram" },
-  };
-  using view = review(
-    Response.json(sample),
-    graded(),
-    Response.json(blocks("Second")),
-  );
-  await view.findByText("Question");
-  await userEvent.keyboard("{Enter}");
-  await tap(view.button("Zoom image: Diagram"));
-  const dialog = view.getByRole<HTMLDialogElement>("dialog");
-  const image = dialog.querySelector("img")!;
-  // Simulate a portrait image without downloading a second fixture.
-  image.style.aspectRatio = "1 / 2";
-  await image.decode();
-  const grade = view.button("Confident");
-  const next = await repeatTap(view.button("Close"), async () => {
-    expect(dialog.open).toBe(false);
-  });
-  expect(grade.contains(next)).toBe(true);
-  expect(view.requests).toHaveLength(2);
-});
+test.each(["Close", "image", "backdrop"])(
+  "repeated taps on the dialog's %s cannot grade the card underneath",
+  async (target) => {
+    await page.viewport(390, 740);
+    const sample = blocks();
+    sample.back.elements.line = {
+      type: "BlockImage",
+      props: { src: "/tests/anki.svg", alt: "Diagram" },
+    };
+    using view = review(
+      Response.json(sample),
+      graded(),
+      Response.json(blocks("Second")),
+    );
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}");
+    const grade = view.button(target === "Close" ? "Confident" : "Incorrect");
+    const rect = grade.getBoundingClientRect();
+    await tap(view.button("Zoom image: Diagram"));
+    const dialog = view.getByRole<HTMLDialogElement>("dialog");
+    const image = dialog.querySelector("img")!;
+    // Simulate a portrait image without downloading a second fixture.
+    if (target !== "backdrop") image.style.aspectRatio = "1 / 2";
+    await image.decode();
+    if (target === "Close") {
+      const next = await repeatTap(view.button("Close"), async () => {
+        expect(dialog.open).toBe(false);
+      });
+      expect(grade.contains(next)).toBe(true);
+    } else {
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      expect(
+        document.elementFromPoint(x - 12, y) ===
+          (target === "image" ? image : dialog),
+      ).toBe(true);
+      const start = Date.now() / 1000;
+      await tapAt(x - 12, y, undefined, start);
+      expect(dialog.open).toBe(false);
+      expect(grade.contains(document.elementFromPoint(x + 12, y))).toBe(true);
+      await tapAt(x + 12, y, undefined, start + 0.165);
+    }
+    expect(view.requests).toHaveLength(2);
+    expect(document.activeElement === grade).toBe(false);
+  },
+);
 
 test("a repeated tap on a disabled flag cannot update a replacement card", async () => {
   await page.viewport(390, 740);
