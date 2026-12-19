@@ -1,6 +1,6 @@
 import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { phrase, renderPage } from "../../tests/english-phrase";
 import { Header } from "../components/header/Header";
 
@@ -49,9 +49,47 @@ async function clickThroughUpdate(
   }
 }
 
-test.each(["initial load", "refresh"])(
-  "a delayed %s does not move a pressed navigation link",
-  async (phase) => {
+// Chromium synthesizes a tap's click at release, unlike a mouse click. CDP
+// expects coordinates in the outer page, not Vitest's test iframe.
+async function tap(target: HTMLElement, update?: () => Promise<void>) {
+  const frame = window.frameElement!.getBoundingClientRect();
+  const rect = target.getBoundingClientRect();
+  const x =
+    frame.left +
+    ((rect.left + rect.width / 2) * frame.width) / window.innerWidth;
+  const y =
+    frame.top +
+    ((rect.top + rect.height / 2) * frame.height) / window.innerHeight;
+  const session = cdp();
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  try {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    try {
+      await update?.();
+    } finally {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    }
+  } finally {
+    await session.send("Emulation.setTouchEmulationEnabled", {
+      enabled: false,
+    });
+  }
+}
+
+test.each([
+  ["initial load", "mouse"],
+  ["refresh", "mouse"],
+  ["initial load", "touch"],
+  ["refresh", "touch"],
+])(
+  "a delayed %s does not move a pressed navigation link (%s)",
+  async (phase, pointer) => {
     await page.viewport(568, 260);
     const activate = vi.fn((event: MouseEvent) => event.preventDefault());
     const nav = render(() => (
@@ -74,47 +112,59 @@ test.each(["initial load", "refresh"])(
       window.scrollTo(0, 0);
     }
     const link = nav.getByRole("link", { name: "Bookmarks" });
-    await userEvent.pointer({ target: link, keys: "[MouseLeft>]" });
-    try {
-      expect(document.activeElement).toBe(link);
-      expect(link.matches(":active")).toBe(true);
+    const collection = view.getByRole("region", { name: "English phrases" });
+    const press = pointer === "touch" ? tap : clickThroughUpdate;
+    await press(link, async () => {
       const top = link.getBoundingClientRect().top;
       pending.resolve(Response.json([second]));
-      await view.findByText(second.text);
+      await expect
+        .poll(() => collection.getAttribute("aria-busy"))
+        .toBe("false");
       expect(link.getBoundingClientRect().top).toBe(top);
-    } finally {
-      await userEvent.pointer({ keys: "[/MouseLeft]" });
-    }
+    });
+    await view.findByText(second.text);
     expect(activate).toHaveBeenCalledOnce();
   },
 );
 
-test("a refresh cannot redirect a pressed Notion link to another phrase", async () => {
-  const pending = Promise.withResolvers<Response>();
-  using view = renderPractice(Response.json([first, second]), pending.promise);
-  const link = await view.findByRole("link", { name: "Open in Notion" });
-  await userEvent.click(
-    view.getByRole("button", { name: "Refresh English phrases" }),
-  );
-  const activate = vi.fn((event: MouseEvent) => event.preventDefault());
-  view.container.addEventListener("click", activate, true);
-  await userEvent.pointer({ target: link, keys: "[MouseLeft>]" });
-  try {
-    pending.resolve(Response.json([second, phrase("c", "Third.")]));
+test.each(["mouse", "touch"])(
+  "a refresh cannot redirect a pressed Notion link to another phrase (%s)",
+  async (pointer) => {
+    await page.viewport(360, 640);
+    const pending = Promise.withResolvers<Response>();
+    using view = renderPractice(
+      Response.json([first, second]),
+      pending.promise,
+    );
+    const link = await view.findByRole("link", { name: "Open in Notion" });
+    await userEvent.click(
+      view.getByRole("button", { name: "Refresh English phrases" }),
+    );
+    const collection = view.getByRole("region", { name: "English phrases" });
+    const activated: string[] = [];
+    view.container.addEventListener(
+      "click",
+      (event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLAnchorElement)
+          activated.push(event.target.href);
+      },
+      true,
+    );
+    const press = pointer === "touch" ? tap : clickThroughUpdate;
+    await press(link, async () => {
+      pending.resolve(Response.json([second]));
+      await expect
+        .poll(() => collection.getAttribute("aria-busy"))
+        .toBe("false");
+    });
     await view.findByText(second.text);
-    expect(link.getAttribute("href")).toBe(first.url);
+    expect(activated).toEqual([first.url]);
     expect(
       view.getByRole("link", { name: "Open in Notion" }).getAttribute("href"),
     ).toBe(second.url);
-  } finally {
-    await userEvent.pointer({ keys: "[/MouseLeft]" });
-  }
-  expect(
-    activate.mock.calls.some(
-      ([event]) => event.target instanceof HTMLAnchorElement,
-    ),
-  ).toBe(false);
-});
+  },
+);
 
 test.each(["failure", "recovery"])(
   "a refresh %s does not cancel a pending Next click",
@@ -151,6 +201,18 @@ test.each(["failure", "recovery"])(
       .toBe(result === "failure");
   },
 );
+
+test("a fast successful touch retry reveals the phrase above the recorder", async () => {
+  await page.viewport(568, 320);
+  using view = renderPractice(
+    new Response(null, { status: 500 }),
+    Response.json([first]),
+  );
+  await view.findByRole("alert");
+  await tap(view.getByRole("button", { name: "Refresh English phrases" }));
+  const text = await view.findByText(first.text);
+  await expect.poll(() => view.clearance(text)).toBeGreaterThanOrEqual(0);
+});
 
 test("a failed keyboard retry reveals an existing error above the recorder", async () => {
   await page.viewport(568, 280);
@@ -861,6 +923,42 @@ test.each(["failure", "recovery"])(
       if (result === "failure") expect(view.getByRole("alert")).toBeTruthy();
     });
     await view.findByText(second.text);
+  },
+);
+
+test.each(["immediate", "delayed"])(
+  "touch replay respects the current tap on %s failure",
+  async (timing) => {
+    await page.viewport(360, 480);
+    using play = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockResolvedValue();
+    using view = renderPractice(
+      Response.json([
+        { ...first, tts: "https://example.test/audio.mp3" },
+        second,
+      ]),
+    );
+    const replay = await view.findByRole("button", { name: "Replay audio" });
+    if (timing === "immediate") await tap(replay);
+    else await userEvent.click(replay);
+    expect(play).toHaveBeenCalledOnce();
+    const fail = async () => {
+      view.container.querySelector("audio")!.dispatchEvent(new Event("error"));
+      return view.findByRole("alert");
+    };
+    if (timing === "immediate") {
+      const alert = await fail();
+      await expect.poll(() => view.clearance(alert)).toBeGreaterThanOrEqual(0);
+    } else {
+      const next = view.getByRole("button", { name: "Next phrase" });
+      await tap(next, async () => {
+        const before = window.scrollY;
+        await fail();
+        expect(window.scrollY).toBe(before);
+      });
+      await view.findByText(second.text);
+    }
   },
 );
 

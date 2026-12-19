@@ -33,7 +33,7 @@ export interface EnglishPhraseProps {
 }
 
 export function EnglishPhrase(props: EnglishPhraseProps) {
-  const hold = createPointerHold();
+  const held = createPointerHold();
   const [localAutoplay, setLocalAutoplay] = createSignal(false);
   const autoplay = createMemo(() => props.autoplayTts ?? localAutoplay());
   const source = createMemo(
@@ -182,7 +182,6 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       class={[styles.phrase, props.class]}
       style={props.style}
       aria-label="English phrase"
-      onPointerDown={hold.onPointerDown}
     >
       <Show when={props.phraseId || true} keyed>
         <Reference />
@@ -236,28 +235,30 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
           const [failed, setFailed] = createSignal(false, { equals: false });
           // Removing the alert can shorten the page and clamp scrollY mid-click.
           const [showAlert] = createSignal<boolean>(
-            (visible) => failed() || (visible === true && hold.active()),
+            (visible) => failed() || (visible === true && held()),
           );
           let alert!: HTMLParagraphElement;
-          createEffect(failed, (showError) => {
-            const focused = document.activeElement;
-            if (
-              !showError ||
-              !playbackRequest ||
-              focused !== playbackRequest.focus ||
-              window.scrollY !== playbackRequest.scrollY ||
-              focused?.matches(":active")
-            )
-              return;
-            alert.scrollIntoView({ block: "nearest" });
-            if (
-              hasKeyboardFocus(focused) &&
-              focused.getBoundingClientRect().top < 0
-            ) {
-              replay.focus({ preventScroll: true });
-              replay.scrollIntoView({ block: "nearest" });
-            }
-          });
+          createEffect(
+            () => failed() && !held(),
+            (showError) => {
+              const focused = document.activeElement;
+              if (
+                !showError ||
+                !playbackRequest ||
+                focused !== playbackRequest.focus ||
+                window.scrollY !== playbackRequest.scrollY
+              )
+                return;
+              alert.scrollIntoView({ block: "nearest" });
+              if (
+                hasKeyboardFocus(focused) &&
+                focused.getBoundingClientRect().top < 0
+              ) {
+                replay.focus({ preventScroll: true });
+                replay.scrollIntoView({ block: "nearest" });
+              }
+            },
+          );
           let clip: HTMLAudioElement | undefined;
           onCleanup(() => {
             if (!clip) return;

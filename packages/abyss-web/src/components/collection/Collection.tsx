@@ -16,9 +16,9 @@ export function Collection(
   }>,
 ) {
   // Inserting or removing feedback would move the control being pressed.
-  const hold = createPointerHold();
+  const held = createPointerHold();
   const [message] = createSignal<string | undefined>((previous) =>
-    hold.active() ? previous : props.error,
+    held() ? previous : props.error,
   );
 
   // Native disabled would drop keyboard focus during a retry.
@@ -26,22 +26,15 @@ export function Collection(
   let refresh!: HTMLButtonElement;
   let alert!: HTMLParagraphElement;
   createEffect(
-    () => focused() && !props.busy && message(),
+    () => focused() && !props.busy && !held() && message(),
     (error) => {
-      // Pointer focus precedes click. Moving the pressed button cancels a retry.
-      if (error && !refresh.matches(":active") && isCenterVisible(refresh))
+      if (error && isCenterVisible(refresh))
         alert.scrollIntoView({ block: "nearest" });
     },
   );
 
   return (
-    <section
-      aria-label={props.label}
-      aria-busy={props.busy ? "true" : "false"}
-      onPointerDown={(event) => {
-        if (props.busy) hold.onPointerDown(event);
-      }}
-    >
+    <section aria-label={props.label} aria-busy={props.busy ? "true" : "false"}>
       <div class={styles.header}>
         <ElmHeading level={2}>{props.heading ?? props.label}</ElmHeading>
         <button

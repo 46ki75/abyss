@@ -15,6 +15,7 @@ import { EnglishPhraseContainer } from "../containers/EnglishPhraseContainer";
 import { hasKeyboardFocus } from "../focus";
 import { api, loadCollection } from "../openapi/client";
 import type { components } from "../openapi/schema";
+import { createPointerHold } from "../pointer";
 import { webUrl } from "../web-url";
 import styles from "./EnglishPhrasePage.module.css";
 
@@ -46,11 +47,12 @@ function EnglishPhrases() {
     gcTime: 0,
   }));
 
-  // Publish only settled arrays. Reading the pending query store from Practice
-  // would hold local navigation until the refresh finishes.
+  const held = createPointerHold();
+  // Isolate navigation from pending queries. Chromium hit-tests a tap again
+  // on release, so publish settled data only after the original target fires.
   const [items, setItems] = createSignal<Phrase[]>();
   createEffect(
-    () => (query.isSuccess ? query.data : undefined),
+    () => (!held() && query.isSuccess ? query.data : undefined),
     (data) => {
       if (data) setItems(data);
     },
@@ -123,8 +125,6 @@ function Practice(props: { items: Phrase[] }) {
     const advanced = id !== undefined && id === requestedId;
     requestedId = undefined;
     const focused = document.activeElement;
-    // Don't move a pressed link out from under the pointer as data arrives.
-    if (!advanced && focused?.matches(":active")) return;
     (id ? position : empty)?.scrollIntoView({ block: "nearest" });
     // Only an explicit shortcut should interrupt navigation outside practice.
     if (
