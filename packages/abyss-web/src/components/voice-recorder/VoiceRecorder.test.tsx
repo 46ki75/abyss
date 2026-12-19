@@ -49,7 +49,7 @@ test("records only on request and releases the microphone and local playback URL
   expect(getUserMedia).toHaveBeenCalledExactlyOnceWith({ audio: true });
   expect(view.getByText("Recording…").getAttribute("aria-live")).toBe("polite");
   flush(() => stop.click());
-  expect(stop.disabled).toBe(true);
+  expect(stop.getAttribute("aria-disabled")).toBe("true");
   expect(recorders[0].state).toBe("inactive");
   flush(() => recorders[0].finish("sample"));
   expect(stopTrack).toHaveBeenCalledOnce();
@@ -94,7 +94,7 @@ test("releases permission granted after unmount without starting capture", async
     name: "Start recording",
   });
   flush(() => start.click());
-  expect(start.disabled).toBe(true);
+  expect(start.getAttribute("aria-disabled")).toBe("true");
   view.unmount();
   permission.resolve(stream);
   await permission.promise;

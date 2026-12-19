@@ -99,6 +99,7 @@ export function VoiceRecorder() {
     }
   }
 
+  const busy = () => phase() === "requesting" || phase() === "stopping";
   const showStop = () => phase() === "recording" || phase() === "stopping";
   const label = () => (showStop() ? "Stop recording" : "Start recording");
 
@@ -111,7 +112,8 @@ export function VoiceRecorder() {
         aria-label={label()}
         title={label()}
         onClick={toggleRecording}
-        disabled={phase() === "requesting" || phase() === "stopping"}
+        isLoading={busy()}
+        aria-disabled={busy() ? "true" : undefined}
       >
         <ElmMdiIcon
           path={showStop() ? mdiStop : mdiMicrophone}
