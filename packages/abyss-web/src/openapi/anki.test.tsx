@@ -1,9 +1,9 @@
 import { expect, test, vi } from "vitest";
 import { blocks, card } from "../../tests/anki";
-import { loadBlocks, saveCard } from "./anki";
+import { loadBlocks, loadQueue, saveCard } from "./anki";
 import { api } from "./client";
 
-test("Anki deadlines allow the server's metadata check plus the block traversal or write", async () => {
+test("Anki deadlines allow a rate-limited metadata read, follow-up work, and network overhead", async () => {
   vi.useFakeTimers();
   const requests: Request[] = [];
   const response = Promise.withResolvers<void>();
@@ -11,24 +11,33 @@ test("Anki deadlines allow the server's metadata check plus the block traversal 
     async onRequest({ request }: { request: Request }) {
       requests.push(request);
       await response.promise;
-      return Response.json(request.method === "GET" ? blocks() : card(1));
+      if (request.url.endsWith("/blocks")) return Response.json(blocks());
+      if (request.method === "GET")
+        return Response.json({ items: [], next_cursor: null });
+      return Response.json(card(1));
     },
   };
   api.use(stub);
   try {
     const { signal } = new AbortController();
     const { page_id } = card(1);
-    const sections = loadBlocks(page_id, signal);
-    const review = saveCard({ type: "grade", page_id, rating: 3 }, signal);
-    vi.advanceTimersByTime(16_000);
-    expect(requests[1].signal.aborted).toBe(false);
+    const pending = [
+      loadQueue({ signal }),
+      saveCard({ type: "grade", page_id, rating: 3 }, signal),
+      saveCard({ type: "flag", page_id, required: true }, signal),
+      loadBlocks(page_id, signal),
+    ];
+    const aborted = () => requests.map(({ signal }) => signal.aborted);
+    vi.advanceTimersByTime(18_000);
+    expect(aborted()).toEqual([false, false, false, false]);
+    vi.advanceTimersByTime(8_000);
+    expect(aborted()).toEqual([true, false, false, false]);
     vi.advanceTimersByTime(22_000);
-    expect(requests[0].signal.aborted).toBe(false);
-    expect(requests[1].signal.aborted).toBe(true);
+    expect(aborted()).toEqual([true, true, true, false]);
     vi.advanceTimersByTime(10_000);
-    expect(requests[0].signal.aborted).toBe(true);
+    expect(aborted()).toEqual([true, true, true, true]);
     response.resolve();
-    await Promise.all([sections, review]);
+    await Promise.all(pending);
   } finally {
     api.eject(stub);
     vi.useRealTimers();

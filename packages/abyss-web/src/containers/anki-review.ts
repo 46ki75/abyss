@@ -106,7 +106,8 @@ export function createAnkiReview() {
   });
 
   async function save(change: Change) {
-    const previous = view();
+    const previous =
+      change.type === "create" ? { ...view(), created: undefined } : view();
     const cards = previous.cards;
     if (!cards || !ready() || previous.uncertain) return;
     setState({ ...previous, pending: change.type });

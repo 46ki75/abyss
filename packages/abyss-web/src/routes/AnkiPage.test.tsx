@@ -129,6 +129,25 @@ test("creates once even from an empty collection, retaining a safe editor link i
   await view.findByText("Question");
 });
 
+test("another creation retires the previous editor link, even if the new result is uncertain", async () => {
+  using open = vi.spyOn(window, "open").mockReturnValue(null);
+  const pending = Promise.withResolvers<Response>();
+  using view = renderAnki(
+    queue([]),
+    Response.json(first, { status: 201 }),
+    pending.promise,
+  );
+  await view.findByText("No Anki cards yet.");
+  view.button("New").click();
+  await view.findByText(/Card created/);
+  flush(() => view.button("New").click());
+  expect(view.queryByText(/Card created/)).toBeNull();
+  pending.resolve(error());
+  await view.findByText(/Could not confirm card creation/);
+  expect(view.queryByRole("link")).toBeNull();
+  expect(open).toHaveBeenCalledOnce();
+});
+
 test("does not open unsafe URLs for existing or newly created cards", async () => {
   using open = vi.spyOn(window, "open").mockReturnValue(null);
   const unsafe = { ...first, url: "javascript:alert(1)" };
@@ -215,7 +234,9 @@ test.each(["queue", "blocks", "create"])(
     view.unmount();
     expect(request.signal.aborted).toBe(true);
     pending.resolve(Response.json(second));
-    await vi.waitFor(() => expect(open).not.toHaveBeenCalled());
+    // Drain the fulfilled response's promise chain before a negative assertion.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(open).not.toHaveBeenCalled();
   },
 );
 

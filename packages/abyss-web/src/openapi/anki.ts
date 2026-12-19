@@ -10,6 +10,10 @@ export type Change =
 
 export class IncompleteQueue extends Error {}
 
+// Rust may retry one rate-limited read (8 s + 1 s + 8 s). Leave 5 s for
+// transport, then add the block traversal or single write where applicable.
+const readDeadline = 22_000;
+
 function checkedCard(card?: Card) {
   if (
     !card?.page_id ||
@@ -27,11 +31,14 @@ export async function loadQueue({ signal }: { signal: AbortSignal }) {
   const cursors = new Set<string>();
   let cursor: string | undefined;
   for (;;) {
-    const { data, response } = await loadCollection(signal, (options) =>
-      api.GET("/api/rust/anki", {
-        ...options,
-        params: { query: { next_cursor: cursor } },
-      }),
+    const { data, response } = await loadCollection(
+      signal,
+      (options) =>
+        api.GET("/api/rust/anki", {
+          ...options,
+          params: { query: { next_cursor: cursor } },
+        }),
+      readDeadline,
     );
     if (response.status === 502) throw new IncompleteQueue();
     if (!Array.isArray(data?.items)) throw new Error("Invalid Anki queue");
@@ -53,8 +60,7 @@ export async function loadBlocks(page_id: string, signal: AbortSignal) {
         ...options,
         params: { path: { page_id } },
       }),
-    // Membership lookup (8 s) precedes the bounded block traversal (30 s).
-    45_000,
+    readDeadline + 30_000,
   );
   if (
     !data ||
@@ -87,8 +93,7 @@ export async function saveCard(change: Change, signal: AbortSignal) {
         body: { rating: change.rating },
       });
     },
-    // Allow both the metadata read and the write (8 s each).
-    20_000,
+    change.type === "create" ? undefined : readDeadline + 8_000,
   );
   const saved = checkedCard(data);
   if (change.type !== "create" && saved.page_id !== change.page_id)
