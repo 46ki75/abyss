@@ -261,6 +261,26 @@ test.each(["queue", "blocks", "create"])(
   },
 );
 
+test.each(["HTML", "JSON"])(
+  "a generic %s gateway error does not diagnose a queue limit",
+  async (format) => {
+    const failure =
+      format === "HTML"
+        ? new Response("<p>Bad Gateway</p>", {
+            status: 502,
+            headers: { "content-type": "text/html" },
+          })
+        : Response.json({ error: "Bad Gateway" }, { status: 502 });
+    using view = renderAnki(queue([first], "next"), failure);
+    const alert = await view.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "Could not load the Anki queue. Refresh to try again.",
+    );
+    expect(view.queryByRole("link")).toBeNull();
+    expect(view.requests).toHaveLength(2);
+  },
+);
+
 test("rejects incomplete or cyclic queues, and recovers from a block failure without submitting blind grades", async () => {
   using view = renderAnki(
     queue([first], "cursor"),

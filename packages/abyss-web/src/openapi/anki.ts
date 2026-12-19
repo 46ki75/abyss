@@ -31,7 +31,7 @@ export async function loadQueue({ signal }: { signal: AbortSignal }) {
   const cursors = new Set<string>();
   let cursor: string | undefined;
   for (;;) {
-    const { data, response } = await loadCollection(
+    const { data, error, response } = await loadCollection(
       signal,
       (options) =>
         api.GET("/api/rust/anki", {
@@ -40,7 +40,8 @@ export async function loadQueue({ signal }: { signal: AbortSignal }) {
         }),
       readDeadline,
     );
-    if (response.status === 502) throw new IncompleteQueue();
+    if (response.status === 502 && error?.error === "Incomplete Anki query")
+      throw new IncompleteQueue();
     if (!Array.isArray(data?.items)) throw new Error("Invalid Anki queue");
     // A rescheduled card can reappear on a later page. Keep its latest
     // position as well as its latest metadata, without grading it twice.
