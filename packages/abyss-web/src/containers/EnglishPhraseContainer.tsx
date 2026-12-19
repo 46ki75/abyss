@@ -15,22 +15,41 @@ export function EnglishPhraseContainer(props: {
   onSettled(() => {
     // The dock can also cover focused controls outside the practice area.
     const root = document.documentElement;
-    let height = 0;
-    const observer = new ResizeObserver(([entry]) => {
-      const previous = height;
-      height = entry.borderBoxSize[0].blockSize;
+    let previous: { edge: number; referenceY: number } | undefined;
+    function updateLayout() {
+      const { height, top: edge } = dock.getBoundingClientRect();
       root.style.setProperty("--abyss-recorder-height", `${height}px`);
+      if (!reference?.isConnected) {
+        previous = undefined;
+        return;
+      }
 
-      // Preserve only the portion of the reference visible before the dock grew.
-      if (!previous || height <= previous || !reference?.isConnected) return;
-      const { top, bottom } = reference.getBoundingClientRect();
-      const oldEdge = window.innerHeight - previous;
-      if (top < 0 || top >= oldEdge) return;
-      const covered = Math.min(bottom, oldEdge) - (window.innerHeight - height);
-      if (covered > 0) window.scrollBy(0, Math.min(top, covered));
+      // Use document coordinates to distinguish layout shifts from user scrolling.
+      const rect = reference.getBoundingClientRect();
+      const before = previous;
+      previous = { edge, referenceY: rect.top + window.scrollY };
+      if (!before || rect.top <= 0) return;
+      const oldTop = before.referenceY - window.scrollY;
+      if (oldTop < 0 || oldTop >= before.edge) return;
+      const visible = Math.min(rect.height, before.edge - oldTop);
+      const covered = rect.top + visible - edge;
+      if (covered > 0)
+        window.scrollBy(0, Math.min(rect.top, Math.ceil(covered)));
+    }
+    updateLayout();
+    // Recorder clearance also changes the document's height. Apply it outside
+    // ResizeObserver delivery so the root can be measured again next frame.
+    let frame: number;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateLayout);
     });
     observer.observe(dock, { box: "border-box" });
+    observer.observe(root);
+    window.addEventListener("resize", updateLayout);
     return () => {
+      window.removeEventListener("resize", updateLayout);
+      cancelAnimationFrame(frame);
       observer.disconnect();
       root.style.removeProperty("--abyss-recorder-height");
     };

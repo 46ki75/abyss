@@ -37,6 +37,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
     { equals: (a, b) => a?.id === b?.id && a?.src === b?.src },
   );
   let audio: HTMLAudioElement | undefined;
+  let controls!: HTMLDivElement;
 
   function playAudio() {
     // A media element with a failed source won't retry on play() alone.
@@ -139,6 +140,12 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       <Show when={source()} keyed>
         {({ src }) => {
           const [failed, setFailed] = createSignal(false);
+          createEffect(failed, (showError) => {
+            const focused = document.activeElement;
+            if (showError && focused && controls.contains(focused)) {
+              focused.scrollIntoView({ block: "nearest" });
+            }
+          });
           let clip: HTMLAudioElement | undefined;
           onCleanup(() => {
             if (!clip) return;
@@ -171,7 +178,7 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
         }}
       </Show>
 
-      <div class={styles.controls}>
+      <div ref={controls} class={styles.controls}>
         <Show when={source()}>
           <ElmButton
             type="button"

@@ -54,6 +54,71 @@ test("short viewports keep the next phrase and focused link above the recorder",
   }
 });
 
+test("rotation and a refresh error do not push visible text behind the recorder", async () => {
+  await page.viewport(320, 568);
+  const responses = [Response.json([phrase("a", "First.")]), Response.error()];
+  const stub = { onRequest: () => responses.shift()! };
+  api.use(stub);
+  try {
+    const view = render(() => (
+      <div style={{ "padding-top": "10rem" }}>
+        <EnglishPhrasePage />
+      </div>
+    ));
+    const text = await view.findByText("First.");
+    const dock = view.getByRole("region", {
+      name: "Voice recorder",
+    }).parentElement!;
+    const clearance = () =>
+      dock.getBoundingClientRect().top - text.getBoundingClientRect().bottom;
+    expect(clearance()).toBeGreaterThan(0);
+    await page.viewport(568, 320);
+    await expect.poll(clearance).toBeGreaterThanOrEqual(0);
+    await userEvent.click(
+      view.getByRole("button", { name: "Refresh English phrases" }),
+    );
+    await view.findByRole("alert");
+    await expect.poll(clearance).toBeGreaterThanOrEqual(0);
+  } finally {
+    api.eject(stub);
+  }
+});
+
+test("a playback failure leaves the focused replay button visible", async () => {
+  await page.viewport(360, 480);
+  const stub = {
+    onRequest: () =>
+      Response.json([
+        { ...phrase("a", "First."), tts: "https://example.test/audio.mp3" },
+      ]),
+  };
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  api.use(stub);
+  try {
+    const view = render(() => (
+      <div style={{ "padding-top": "9rem" }}>
+        <EnglishPhrasePage />
+      </div>
+    ));
+    const replay = await view.findByRole("button", { name: "Replay audio" });
+    const dock = view.getByRole("region", {
+      name: "Voice recorder",
+    }).parentElement!;
+    view.getByRole("switch").focus();
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    expect(play).toHaveBeenCalledOnce();
+    view.container.querySelector("audio")!.dispatchEvent(new Event("error"));
+    await view.findByRole("alert");
+    expect(document.activeElement).toBe(replay);
+    await expect
+      .poll(() => replay.getBoundingClientRect().bottom)
+      .toBeLessThanOrEqual(dock.getBoundingClientRect().top);
+  } finally {
+    api.eject(stub);
+  }
+});
+
 test("advancing from the bottom of a long phrase reveals the start of the next one", async () => {
   await page.viewport(360, 600);
   const stub = {
