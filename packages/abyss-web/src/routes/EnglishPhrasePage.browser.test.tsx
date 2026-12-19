@@ -486,6 +486,59 @@ test.each(["mouse", "touch"])(
   },
 );
 
+test.each(["first", "replacement"])(
+  "granting permission during an autoplay tap preserves the target for a %s recording",
+  async (capture) => {
+    await page.viewport(360, 480);
+    const context = new AudioContext();
+    const initial = context.createMediaStreamDestination();
+    const tone = context.createOscillator();
+    tone.connect(initial);
+    tone.start();
+    const { stream } = context.createMediaStreamDestination();
+    const permission = Promise.withResolvers<MediaStream>();
+    using microphone = vi
+      .spyOn(navigator.mediaDevices, "getUserMedia")
+      .mockReturnValue(permission.promise);
+    try {
+      using view = renderPractice(Response.json([first, second]));
+      const button = await view.findByRole("button", {
+        name: "Start recording",
+      });
+      if (capture === "replacement") {
+        microphone.mockResolvedValueOnce(initial.stream);
+        await userEvent.click(button);
+        await view.findByRole("button", { name: "Stop recording" });
+        await userEvent.click(button);
+        await view.findByLabelText("Recorded audio");
+      }
+      await userEvent.click(button);
+      await view.findByText("Waiting for microphone access…");
+      const toggle = view.getByRole<HTMLInputElement>("checkbox", {
+        name: "Autoplay recording",
+      });
+      const top = toggle.getBoundingClientRect().top;
+      await tap(toggle, async () => {
+        permission.resolve(stream);
+        await view.findByText("Recording…");
+        expect(button.getAttribute("aria-label")).toBe("Stop recording");
+        expect(button.getAttribute("aria-disabled")).toBeNull();
+        expect(toggle.getBoundingClientRect().top).toBe(top);
+      });
+      expect(toggle.checked).toBe(false);
+      expect(view.getByText(first.text)).toBeTruthy();
+      await expect
+        .poll(() => view.queryByLabelText("Recorded audio"))
+        .toBeNull();
+      await userEvent.click(button);
+      await view.findByRole("button", { name: "Start recording" });
+      expect(stream.active).toBe(false);
+    } finally {
+      await context.close();
+    }
+  },
+);
+
 test.each(["Replay audio", "Stop recording"])(
   "finishing capture during a %s tap cannot start another recording",
   async (target) => {
@@ -1087,6 +1140,34 @@ test.each(["immediate", "delayed"])(
     }
   },
 );
+
+test("a handled audio error does not scroll selected words out of view", async () => {
+  await page.viewport(360, 480);
+  using play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  using view = renderPractice(
+    Response.json([{ ...sevenLines, tts: "https://example.test/audio.mp3" }]),
+  );
+  const text = await view.findByRole("region", { name: "Reference text" });
+  const audio = view.container.querySelector("audio")!;
+  await userEvent.keyboard("w");
+  audio.dispatchEvent(new Event("error"));
+  await view.findByRole("alert");
+  expect(window.scrollY).toBeGreaterThan(0);
+  await userEvent.keyboard("{Home}");
+  await expect.poll(() => window.scrollY).toBe(0);
+  const { left, top } = text.getBoundingClientRect();
+  await userEvent.dblClick(document.body, {
+    position: { x: left + 22, y: top + 20 },
+  });
+  await new Promise(requestAnimationFrame);
+  expect(window.getSelection()?.toString()).toBe("One");
+  expect(play).toHaveBeenCalledOnce();
+  expect(window.scrollY).toBe(0);
+  await userEvent.keyboard("w");
+  expect(play).toHaveBeenCalledTimes(2);
+  audio.dispatchEvent(new Event("error"));
+  await expect.poll(() => window.scrollY).toBeGreaterThan(0);
+});
 
 test("a delayed replay error does not interrupt later keyboard navigation", async () => {
   await page.viewport(568, 320);

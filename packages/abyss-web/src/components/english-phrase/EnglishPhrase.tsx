@@ -232,21 +232,24 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
       {/* Adding feedback below the controls keeps their positions stable. */}
       <Show when={source()} keyed>
         {({ src }) => {
-          const [failed, setFailed] = createSignal(false, { equals: false });
+          const [failure, setFailure] = createSignal<{
+            request: typeof playbackRequest;
+          }>();
           // Removing the alert can shorten the page and clamp scrollY mid-click.
           const [showAlert] = createSignal<boolean>(
-            (visible) => failed() || (visible === true && !!held()),
+            (visible) => !!failure() || (visible === true && !!held()),
           );
           let alert!: HTMLParagraphElement;
           createEffect(
-            () => failed() && !held(),
-            (showError) => {
+            () => !held() && failure()?.request,
+            (request) => {
+              // Only the failed request may reveal its error, and only once.
+              if (!request || request !== playbackRequest) return;
+              playbackRequest = undefined;
               const focused = document.activeElement;
               if (
-                !showError ||
-                !playbackRequest ||
-                focused !== playbackRequest.focus ||
-                window.scrollY !== playbackRequest.scrollY
+                focused !== request.focus ||
+                window.scrollY !== request.scrollY
               )
                 return;
               alert.scrollIntoView({ block: "nearest" });
@@ -279,8 +282,8 @@ export function EnglishPhrase(props: EnglishPhraseProps) {
                 autoplay={autoplay()}
                 preload="none"
                 hidden
-                onError={() => setFailed(true)}
-                onPlaying={() => setFailed(false)}
+                onError={() => setFailure({ request: playbackRequest })}
+                onPlaying={() => setFailure(undefined)}
               />
               <Show when={showAlert()}>
                 <p ref={alert} role="alert">

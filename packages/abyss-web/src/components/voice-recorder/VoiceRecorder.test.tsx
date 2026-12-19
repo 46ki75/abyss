@@ -63,7 +63,9 @@ test("records only on request and releases the microphone and local playback URL
     name: "Stop recording",
   });
   expect(getUserMedia).toHaveBeenCalledExactlyOnceWith({ audio: true });
-  expect(view.getByText("Recording…").getAttribute("aria-live")).toBe("polite");
+  expect(
+    view.getByText("Recording…").closest('[aria-live="polite"]'),
+  ).not.toBeNull();
   flush(() => stop.click());
   expect(stop.getAttribute("aria-disabled")).toBe("true");
   expect(recorders[0].state).toBe("inactive");

@@ -106,6 +106,16 @@ export function VoiceRecorder() {
     phase() === "idle" && held() && previous ? previous : snapshot(),
   );
 
+  // Permission may arrive during a tap. Keep the space occupied by the
+  // longer waiting status and old player, but retire the actual clip now.
+  const [waiting] = createSignal<{ player: boolean } | undefined>(
+    (previous) => {
+      if (held()) return previous;
+      if (phase() === "requesting") return { player: !!recording() };
+    },
+  );
+  const reserve = () => (phase() === "recording" ? waiting() : undefined);
+
   // Enter clicks on every keydown. Space clicks on keyup, by which time
   // a stream ending on its own may have changed Stop back to Start.
   let keyPhase: keyof typeof statuses | undefined;
@@ -177,8 +187,18 @@ export function VoiceRecorder() {
         Autoplay recording
       </label>
       <p class={styles.status} aria-live="polite">
-        {statuses[display().phase]}
+        <Show when={reserve()}>
+          <span class={styles.placeholder} aria-hidden="true">
+            {statuses.requesting}
+          </span>
+        </Show>
+        <Show when={statuses[display().phase]}>
+          {(message) => <span>{message()}</span>}
+        </Show>
       </p>
+      <Show when={reserve()?.player}>
+        <audio class={styles.placeholder} aria-hidden="true" controls />
+      </Show>
       <Show when={display().recording} keyed>
         {(clip) => {
           const src = URL.createObjectURL(clip);
