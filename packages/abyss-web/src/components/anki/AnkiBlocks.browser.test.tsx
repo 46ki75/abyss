@@ -88,6 +88,28 @@ test("emoji callout icons have distinct accessible names", () => {
   }
 });
 
+test("callout images preserve supplied names and hide decorative icons from assistive technology", () => {
+  const callout = (alt?: string) => ({
+    type: "NotionCallout",
+    props: { icon: { kind: "image", src: "/tests/anki.svg", alt } },
+    children: ["content"],
+  });
+  const view = renderBlocks({
+    root: "root",
+    elements: {
+      root: { type: "Column", props: {}, children: ["decorative", "named"] },
+      decorative: callout(),
+      named: callout("Correct"),
+      content: { type: "RichText", props: { text: "Example" } },
+    },
+  });
+  const icons = view.container.querySelectorAll("img");
+  expect(icons).toHaveLength(2);
+  expect(icons[0].getAttribute("alt")).toBe("");
+  expect(view.getAllByRole("img")).toHaveLength(1);
+  expect(view.getByRole("img", { name: "Correct" }) === icons[1]).toBe(true);
+});
+
 test("external file activation uses a native link, not a CORS fetch", async () => {
   using fetch = vi
     .spyOn(window, "fetch")

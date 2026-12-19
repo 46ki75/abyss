@@ -21,7 +21,7 @@ patchedDependencies:
   # Keep rich links working in browsers without URL.parse.
   "@elmethis/json-render@0.3.0": patches/@elmethis__json-render@0.3.0.patch
   # Exclude legacy exports, avoid importing Core's icon catalog for code blocks,
-  # and name emoji callout icons until Elmethis provides accessible labels.
+  # and supply missing accessible names and alt attributes for callout icons.
   "@elmethis/solid@0.12.0": patches/@elmethis__solid@0.12.0.patch
 # Verified against the Elmethis builds. Remove after 2026-12-19 UTC.
 minimumReleaseAgeExclude:

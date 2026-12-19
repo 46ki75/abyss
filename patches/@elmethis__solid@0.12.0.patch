@@ -27,7 +27,8 @@ diff --git a/lib-solid/components/notion/elm-notion-callout.jsx b/lib-solid/comp
 -      {props.icon?.kind === "emoji" ? (<span class={styles.icon} role="img">
 +      {props.icon?.kind === "emoji" ? (<span class={styles.icon} role="img" aria-label={props.icon.emoji}>
            {props.icon.emoji}
-         </span>) : props.icon?.kind === "image" ? (<ElmInlineIcon class={styles.icon} src={props.icon.src} alt={props.icon.alt} size={20}/>) : null}
+-        </span>) : props.icon?.kind === "image" ? (<ElmInlineIcon class={styles.icon} src={props.icon.src} alt={props.icon.alt} size={20}/>) : null}
++        </span>) : props.icon?.kind === "image" ? (<ElmInlineIcon class={styles.icon} src={props.icon.src} alt={props.icon.alt ?? ""} size={20}/>) : null}
 diff --git a/lib-solid/exports.js b/lib-solid/exports.js
 index fc4eb1aec860bc1a095af06273e2337af678397974ad4fced6ccf95d16cad7b4..0190ed3f66db127867a5eb18793c708ab206d94a1b0c4f07295f430bb61cde90 100644
 --- a/lib-solid/exports.js
