@@ -7,7 +7,7 @@ import {
 import { For } from "solid-js";
 import styles from "./Header.module.css";
 
-const pages = [
+export const pages = [
   { label: "Bookmarks", href: "/", icon: mdiBookmarkMultipleOutline },
   {
     label: "English phrases",
@@ -27,6 +27,7 @@ export function Header(props: { current: (typeof pages)[number]["label"] }) {
         <For each={pages}>
           {(page) => (
             <a
+              link
               href={page.href}
               aria-current={props.current === page.label ? "page" : undefined}
             >

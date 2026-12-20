@@ -1,7 +1,13 @@
 /// <reference types="vite/client" />
-import { clientOnly, getRequestEvent, useHead } from "@solidjs/web";
-import { onCleanup } from "solid-js";
-import { Header } from "./components/header/Header";
+import { createRouter, useRouteMatches } from "@solidjs/router";
+import { clientOnly, useHead } from "@solidjs/web";
+import {
+  createEffect,
+  createMemo,
+  onCleanup,
+  type ParentProps,
+} from "solid-js";
+import { Header, pages } from "./components/header/Header";
 import { BookmarkContainer } from "./containers/BookmarkContainer";
 import { createPointerHold, PointerHold } from "./pointer";
 import "@elmethis/core/tokens.css";
@@ -49,42 +55,69 @@ function ApiReference() {
   return <div ref={load}>Loading API reference…</div>;
 }
 
-export default function App() {
-  const { pathname } = new URL(getRequestEvent()?.request.url ?? location.href);
-  const path = pathname.replace(/\/(?:index\.html)?$/, "");
-  if (path === "/docs") return <ApiReference />;
-
-  // Navigation can be pressed before the practice bundle finishes loading.
-  const held = createPointerHold();
-  const practice = path === "/english-phrase";
-  const anki = path === "/anki";
-  const title = practice ? "English phrases" : anki ? "Anki" : undefined;
-  // Embedded audio and video have no per-element referrer policy.
-  if (anki)
+const content = {
+  Bookmarks: Home,
+  "English phrases": () => (
+    <EnglishPhrasePage
+      fallback={<p role="status">Loading English phrases…</p>}
+    />
+  ),
+  Anki: () => {
+    // Embedded audio and video have no per-element referrer policy.
     useHead({
       tag: "meta",
       props: { name: "referrer", content: "no-referrer" },
     });
-  useHead({
+    return <AnkiPage fallback={<p role="status">Loading Anki…</p>} />;
+  },
+};
+
+const Router = createRouter({
+  // Only header links are app transitions. Leave API and Scalar links native.
+  explicitLinks: true,
+  transformUrl: (path) => path.replace(/\/index\.html$/, "/"),
+  routes: [
+    { path: "/docs", component: ApiReference },
+    {
+      component: Layout,
+      children: pages.map(({ href, label }) => ({
+        path: href,
+        component: content[label],
+      })),
+    },
+  ],
+});
+
+export default function App() {
+  return <Router />;
+}
+
+function Layout(props: ParentProps) {
+  const matches = useRouteMatches();
+  const current = createMemo(() => {
+    const path = matches().at(-1)?.route.originalPath;
+    return pages.find((page) => page.href === path)?.label ?? "Bookmarks";
+  });
+  useHead(() => ({
     tag: "title",
-    props: { children: title ? `${title} | Abyss` : "Abyss" },
+    props: {
+      children: current() === "Bookmarks" ? "Abyss" : `${current()} | Abyss`,
+    },
+  }));
+
+  // Navigation can be pressed before the practice bundle finishes loading.
+  const held = createPointerHold();
+  let main!: HTMLElement;
+  // Enter should reveal an Anki answer, not reactivate the persistent link.
+  createEffect(current, () => main.focus({ preventScroll: true }), {
+    defer: true,
   });
 
   return (
     <div class="home">
-      <Header current={title ?? "Bookmarks"} />
-      <main class="home-content">
-        <PointerHold value={held}>
-          {practice ? (
-            <EnglishPhrasePage
-              fallback={<p role="status">Loading English phrases…</p>}
-            />
-          ) : anki ? (
-            <AnkiPage fallback={<p role="status">Loading Anki…</p>} />
-          ) : (
-            <Home />
-          )}
-        </PointerHold>
+      <Header current={current()} />
+      <main class="home-content" ref={main} tabindex={-1}>
+        <PointerHold value={held}>{props.children}</PointerHold>
       </main>
     </div>
   );
