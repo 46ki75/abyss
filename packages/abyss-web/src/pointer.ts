@@ -29,10 +29,13 @@ export function createRepeatClickGuard(
         y: number;
         time: number;
         disabled: boolean;
-        control?: WeakRef<Element>;
+        target?: WeakRef<Element>;
       }
     | undefined;
   const repeats = new WeakMap<MouseEvent, Element | null>();
+  // Treat icons as part of their button, and the zoomed image and backdrop
+  // as the same dismissal target. Keep ordinary text as its own target.
+  const selector = "button, a[href], dialog[open]";
   // Closing a dialog or tapping an aria-disabled control can be the first
   // click. Capture it even when no action handler runs.
   onSettled(() => {
@@ -46,20 +49,17 @@ export function createRepeatClickGuard(
         repeating = false;
       } else if (!event.detail) return; // Keyboard or assistive activation.
       const { clientX: x, clientY: y, timeStamp: time } = event;
-      // The zoomed image and its backdrop both dismiss the dialog.
-      const control =
-        event.target instanceof Element
-          ? event.target.closest("button, a[href], dialog[open]")
-          : null;
-      const previous = last?.control?.deref();
+      const element = event.target instanceof Element ? event.target : null;
+      const control = element?.closest(selector) ?? null;
+      const target = control ?? element;
+      const previous = last?.target?.deref();
       if (repeating || event.detail > 1) repeats.set(event, previous ?? null);
       else if (last && time - last.time < 500) {
-        // A cached route may move a control, and validation can enable a
-        // whole row of previously disabled actions without moving them.
+        // A replacement can put a write control under a tap on plain text.
+        // Validation can also enable a whole row without moving it.
+        const hit = document.elementFromPoint(last.x, last.y);
         const displaced =
-          last.disabled ||
-          (last.control &&
-            !previous?.contains(document.elementFromPoint(last.x, last.y)));
+          last.disabled || previous !== (hit?.closest(selector) ?? hit);
         if (
           (control && control === previous) ||
           Math.hypot(x - last.x, y - last.y) < (displaced ? 44 : 16)
@@ -68,7 +68,7 @@ export function createRepeatClickGuard(
       }
       repeating = event.type !== "click" && repeats.has(event);
       if (event.type === "pointerdown") return;
-      if (repeats.has(event) && control !== previous)
+      if (repeats.has(event) && target !== previous)
         onReplacement?.(event, previous, control);
       // Only a completed click starts a new repeat window.
       if (event.type === "mousedown") return;
@@ -80,10 +80,10 @@ export function createRepeatClickGuard(
           control?.getAttribute("aria-disabled") === "true" ||
           (repeats.has(event) && !!last?.disabled),
         // A blocked tap must not authorize a third tap on its replacement.
-        control: repeats.has(event)
-          ? last?.control
-          : control
-            ? new WeakRef(control)
+        target: repeats.has(event)
+          ? last?.target
+          : target
+            ? new WeakRef(target)
             : undefined,
       };
     }

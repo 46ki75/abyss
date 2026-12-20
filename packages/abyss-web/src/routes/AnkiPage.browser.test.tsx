@@ -307,9 +307,6 @@ test.each(["double click", "disabled grade"])(
     last.resolve(queue([]));
     await view.findByText("Queue: 1");
     const y = window.scrollY;
-    const scrolled = new Promise<void>((resolve) => {
-      window.addEventListener("scrollend", () => resolve(), { once: true });
-    });
     await userEvent.keyboard(" ");
     expect(view.requests.map((request) => request.method)).toEqual([
       "GET",
@@ -317,8 +314,8 @@ test.each(["double click", "disabled grade"])(
       "GET",
     ]);
     expect(document.activeElement === answer).toBe(true);
-    await scrolled;
-    expect(window.scrollY).toBeGreaterThan(y);
+    await expect.poll(() => window.scrollY).toBeGreaterThan(y);
+    await settleScroll();
   },
 );
 
@@ -629,6 +626,56 @@ test.each(["moved", "revised"])(
     expect(warningVisible).toBe(true);
     expect(frontVisible).toBe(true);
     expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
+test.each(["New", "Toggle review required"])(
+  "a double tap on displaced preview text cannot activate %s on the replacement",
+  async (name) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first, second], "next"),
+      Response.json(
+        blocks(
+          "Question",
+          "A long preview answer fills the screen.\n".repeat(60),
+        ),
+      ),
+      last.promise,
+      Response.json(blocks("Replacement")),
+      Response.json(
+        name === "New" ? card(3) : { ...second, is_review_required: true },
+      ),
+    );
+    await view.findByText("Question");
+    const button = view.button(name);
+    const { left, width, top, height } = button.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + height / 2;
+    await userEvent.keyboard("{Enter}");
+    const text = view.getByText(/A long preview/);
+    expect(text.contains(document.elementFromPoint(x - 24, y))).toBe(true);
+    const start = Date.now() / 1000;
+    await tapAt(x - 24, y, undefined, start);
+    last.resolve(queue([first]));
+    await view.findByText("Replacement");
+    expect(text.isConnected).toBe(false);
+    expect(button.contains(document.elementFromPoint(x, y))).toBe(true);
+    await tapAt(x, y, undefined, start + 0.165);
+    expect(view.requests.map((request) => request.method)).toEqual([
+      "GET",
+      "GET",
+      "GET",
+      "GET",
+    ]);
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement === button).toBe(false);
+    await tapAt(x, y, undefined, start + 0.8);
+    expect(view.requests.at(-1)?.method).toBe(
+      name === "New" ? "POST" : "PATCH",
+    );
   },
 );
 
