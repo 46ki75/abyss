@@ -1,6 +1,6 @@
 import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { blocks, card } from "../tests/anki";
 import { phrase } from "../tests/english-phrase";
 import { tapAt } from "../tests/pointer";
@@ -82,6 +82,26 @@ test("repeated navigation taps cannot start recording on a cached phrase page", 
   } finally {
     await context.close();
   }
+});
+
+test("dragging off a repeated navigation press cannot arm the cached recorder for Enter", async () => {
+  await page.viewport(320, 256);
+  using microphone = vi
+    .spyOn(navigator.mediaDevices, "getUserMedia")
+    .mockRejectedValue(new Error());
+  using view = renderRoute("/english-phrase/");
+  await view.findByRole("button", { name: "Start recording" });
+  await view.revisit("English phrases", 90, 173);
+  const button = await view.findByRole("button", { name: "Start recording" });
+  expect(button.contains(document.elementFromPoint(90, 173))).toBe(true);
+  await userEvent.pointer({ target: button, keys: "[MouseLeft>]" });
+  await userEvent.pointer({
+    target: view.getByText("Autoplay recording"),
+    keys: "[/MouseLeft]",
+  });
+  await userEvent.keyboard("{Enter}");
+  expect(microphone).not.toHaveBeenCalled();
+  expect(document.activeElement === button).toBe(false);
 });
 
 test("repeated navigation taps cannot open the cached phrase's Notion link", async () => {

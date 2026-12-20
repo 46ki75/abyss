@@ -117,6 +117,19 @@ function Layout(props: ParentProps) {
     repeated: createRepeatClickGuard(),
   };
   let main!: HTMLElement;
+  // A cached page can put a link or button beneath the next press. A
+  // canceled drag skips click but would still arm the new control for Enter.
+  function guardReplacement(event: MouseEvent) {
+    if (!(event.target instanceof Element)) return;
+    const control = event.target.closest(
+      event.type === "mousedown" ? "button, a[href]" : "a[href]",
+    );
+    if (!control || !guards.repeated(event, control)) return;
+    event.preventDefault();
+    if (document.activeElement?.matches("button, a[href]"))
+      main.focus({ preventScroll: true });
+  }
+
   // Enter should reveal an Anki answer, not reactivate the persistent link.
   createEffect(current, () => main.focus({ preventScroll: true }), {
     defer: true,
@@ -129,15 +142,8 @@ function Layout(props: ParentProps) {
         class="home-content"
         ref={main}
         tabindex={-1}
-        onClick={(event) => {
-          // A cached page can scroll a content link under the next tap.
-          const link = event.target.closest("a[href]");
-          if (link && guards.repeated(event, link)) {
-            event.preventDefault();
-            if (document.activeElement === link)
-              main.focus({ preventScroll: true });
-          }
-        }}
+        onMouseDown={guardReplacement}
+        onClick={guardReplacement}
       >
         <CollectionQueries>
           <PointerGuards value={guards}>{props.children}</PointerGuards>
