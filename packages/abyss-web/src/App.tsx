@@ -125,7 +125,20 @@ function Layout(props: ParentProps) {
   return (
     <div class="home">
       <Header current={current()} />
-      <main class="home-content" ref={main} tabindex={-1}>
+      <main
+        class="home-content"
+        ref={main}
+        tabindex={-1}
+        onClick={(event) => {
+          // A cached page can scroll a content link under the next tap.
+          const link = event.target.closest("a[href]");
+          if (link && guards.repeated(event, link)) {
+            event.preventDefault();
+            if (document.activeElement === link)
+              main.focus({ preventScroll: true });
+          }
+        }}
+      >
         <CollectionQueries>
           <PointerGuards value={guards}>{props.children}</PointerGuards>
         </CollectionQueries>

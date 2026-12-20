@@ -67,6 +67,8 @@ test("repeated navigation taps cannot start recording on a cached phrase page", 
     const record = await view.findByRole("button", { name: "Start recording" });
     expect(record.contains(document.elementFromPoint(x, y))).toBe(true);
     await tapAt(x, y, undefined, start + 0.421);
+    expect(microphone).not.toHaveBeenCalled();
+    await tapAt(x, y, undefined, start + 0.62);
     expect(view.requests).toEqual(["GET", "GET"]);
     expect(microphone).not.toHaveBeenCalled();
     expect(startRecording).not.toHaveBeenCalled();
@@ -79,6 +81,36 @@ test("repeated navigation taps cannot start recording on a cached phrase page", 
     expect(stream.active).toBe(false);
   } finally {
     await context.close();
+  }
+});
+
+test("repeated navigation taps cannot open the cached phrase's Notion link", async () => {
+  await page.viewport(375, 400);
+  using view = renderRoute("/english-phrase/");
+  const name = "Open in Notion";
+  await view.findByRole("link", { name });
+  const x = 245;
+  const y = 170;
+  const start = await view.revisit("English phrases", x, y);
+  const link = await view.findByRole("link", { name });
+  expect(link.contains(document.elementFromPoint(x, y))).toBe(true);
+  const opened: string[] = [];
+  function intercept(event: MouseEvent) {
+    if (link.contains(event.target as Node) && !event.defaultPrevented) {
+      event.preventDefault();
+      opened.push(link.getAttribute("href")!);
+    }
+  }
+  window.addEventListener("click", intercept);
+  try {
+    await tapAt(x, y, undefined, start + 0.421);
+    await tapAt(x, y, undefined, start + 0.62);
+    expect(opened).toEqual([]);
+    expect(document.activeElement === link).toBe(false);
+    await tapAt(x, y, undefined, start + 1.2);
+    expect(opened).toEqual(["https://notion.test/a"]);
+  } finally {
+    window.removeEventListener("click", intercept);
   }
 });
 

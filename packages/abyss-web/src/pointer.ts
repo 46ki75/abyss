@@ -55,7 +55,12 @@ export function createRepeatClickGuard() {
         x,
         y,
         time,
-        control: control ? new WeakRef(control) : undefined,
+        // A blocked tap must not authorize a third tap on its replacement.
+        control: repeats.has(event)
+          ? last?.control
+          : control
+            ? new WeakRef(control)
+            : undefined,
       };
     }
     window.addEventListener("click", record, true);
