@@ -469,6 +469,74 @@ test.each(["moved", "revised"])(
   },
 );
 
+test("a second tap drifting from disabled Incorrect cannot grade Correct after validation", async () => {
+  await page.viewport(390, 740);
+  const last = Promise.withResolvers<Response>();
+  using view = renderReview(
+    queue([first], "next"),
+    Response.json(blocks()),
+    last.promise,
+    graded(),
+  );
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  const wrong = view.button("Incorrect");
+  const { left, width, bottom } = wrong.getBoundingClientRect();
+  const x = left + width / 2;
+  const y = bottom - 8;
+  expect(wrong.getAttribute("aria-disabled")).toBe("true");
+  expect(wrong.contains(document.elementFromPoint(x, y))).toBe(true);
+  const start = Date.now() / 1000;
+  await tapAt(x, y, undefined, start);
+  last.resolve(queue([]));
+  await view.findByText("Queue: 1");
+  expect(wrong.hasAttribute("aria-disabled")).toBe(false);
+  expect(
+    view.button("Correct").contains(document.elementFromPoint(x, y + 24)),
+  ).toBe(true);
+  await tapAt(x, y + 24, undefined, start + 0.165);
+  expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+  await tapAt(x, y + 24, undefined, start + 0.8);
+  expect(await view.requests[3].json()).toEqual({ rating: 4 });
+});
+
+test.each(["Toggle review required", "New", "Correct"])(
+  "dragging off a repeated press on newly enabled %s cannot arm a write",
+  async (name) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    const grade = name === "Correct";
+    using view = renderReview(
+      queue(grade ? [first] : [first, second], "next"),
+      Response.json(blocks()),
+      last.promise,
+      ...(grade ? [] : [Response.json(blocks("Second"))]),
+      grade ? graded() : Response.json(second),
+    );
+    await view.findByText("Question");
+    if (grade) await userEvent.keyboard("{Enter}");
+    const target = view.button(name);
+    expect(target.getAttribute("aria-disabled")).toBe("true");
+    expect(isCenterVisible(target)).toBe(true);
+    await tap(target);
+    last.resolve(queue(grade ? [] : [first]));
+    await view.findByText(grade ? "Queue: 1" : "Second");
+    expect(target.hasAttribute("aria-disabled")).toBe(false);
+    await userEvent.pointer({ target, keys: "[MouseLeft>]" });
+    await userEvent.pointer({
+      target: view.getByRole("heading", { name: "Front" }),
+      keys: "[/MouseLeft]",
+    });
+    await userEvent.keyboard("{Enter}");
+    expect(view.requests.every((request) => request.method === "GET")).toBe(
+      true,
+    );
+    expect(open).not.toHaveBeenCalled();
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
 test("finishing the queue during a held tap never submits a preview grade", async () => {
   await page.viewport(390, 740);
   const last = Promise.withResolvers<Response>();

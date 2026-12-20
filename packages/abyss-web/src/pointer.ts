@@ -22,6 +22,7 @@ export function createRepeatClickGuard() {
         x: number;
         y: number;
         time: number;
+        disabled: boolean;
         control?: WeakRef<Element>;
       }
     | undefined;
@@ -40,21 +41,28 @@ export function createRepeatClickGuard() {
       const previous = last?.control?.deref();
       if (event.detail > 1) repeats.set(event, previous ?? null);
       else if (last && time - last.time < 500) {
-        // A cached view can scroll a persistent link out from under the
-        // pointer. Allow the same drift as when the control was removed.
+        // A cached route may move a control, and validation can enable a
+        // whole row of previously disabled actions without moving them.
         const displaced =
-          last.control &&
-          !previous?.contains(document.elementFromPoint(last.x, last.y));
+          last.disabled ||
+          (last.control &&
+            !previous?.contains(document.elementFromPoint(last.x, last.y)));
         if (
           (control && control === previous) ||
           Math.hypot(x - last.x, y - last.y) < (displaced ? 44 : 16)
         )
           repeats.set(event, previous ?? null);
       }
+      // Detect repeats before native focus changes, but only a completed
+      // click starts a new repeat window.
+      if (event.type === "mousedown") return;
       last = {
         x,
         y,
         time,
+        disabled:
+          control?.getAttribute("aria-disabled") === "true" ||
+          (repeats.has(event) && !!last?.disabled),
         // A blocked tap must not authorize a third tap on its replacement.
         control: repeats.has(event)
           ? last?.control
@@ -63,8 +71,12 @@ export function createRepeatClickGuard() {
             : undefined,
       };
     }
+    window.addEventListener("mousedown", record, true);
     window.addEventListener("click", record, true);
-    return () => window.removeEventListener("click", record, true);
+    return () => {
+      window.removeEventListener("mousedown", record, true);
+      window.removeEventListener("click", record, true);
+    };
   });
   // A disclosure or media button can legitimately be toggled twice. Only
   // suppress it if it replaced the original control under the pointer.

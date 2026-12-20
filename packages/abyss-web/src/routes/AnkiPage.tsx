@@ -262,7 +262,10 @@ export function AnkiPage() {
             onMouseDown={(event) => {
               // Dragging away skips click. Neither the pressed button nor a
               // previously focused control should be armed when loading ends.
-              if (event.target.closest('button[aria-disabled="true"]')) {
+              if (
+                event.target.closest('button[aria-disabled="true"]') ||
+                (event.target.closest("[data-anki-write]") && repeated(event))
+              ) {
                 event.preventDefault();
                 // Toolbar presses also end grading shortcuts on a focused answer.
                 if (
@@ -289,6 +292,7 @@ export function AnkiPage() {
             >
               <ElmButton
                 type="button"
+                data-anki-write=""
                 onClick={(event) => writeFromButton(event, create)}
                 aria-disabled={locked() ? "true" : undefined}
               >
@@ -321,6 +325,7 @@ export function AnkiPage() {
                         card().is_review_required ? "true" : "false"
                       }
                       aria-disabled={locked() ? "true" : undefined}
+                      data-anki-write=""
                       onClick={(event) => writeFromButton(event, toggle)}
                     >
                       <ElmMdiIcon

@@ -319,6 +319,7 @@ export function AnkiReviewer(props: {
                   block
                   primary={rating >= 3}
                   class={rating >= 3 ? styles.primary : undefined}
+                  data-anki-write=""
                   aria-keyshortcuts={key}
                   aria-disabled={
                     props.disabled || props.gradingDisabled ? "true" : undefined
