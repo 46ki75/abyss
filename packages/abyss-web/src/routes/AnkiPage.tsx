@@ -251,10 +251,13 @@ export function AnkiPage() {
             ref={page}
             class={styles.page}
             onMouseDown={(event) => {
-              // Dragging away skips click. Don't leave a disabled button
-              // focused for Space when it becomes enabled or changes cards.
-              if (event.target.closest('button[aria-disabled="true"]'))
+              // Dragging away skips click. Neither the pressed button nor a
+              // previously focused control should be armed when loading ends.
+              if (event.target.closest('button[aria-disabled="true"]')) {
                 event.preventDefault();
+                if (document.activeElement?.matches("button, a[href]"))
+                  position.focus({ preventScroll: true });
+              }
             }}
             onFocusIn={rememberFocus}
             onFocusOut={restoreCardFocus}

@@ -347,6 +347,49 @@ test.each(["Correct", "New", "Toggle review required"])(
   },
 );
 
+test.each([
+  ["New", "click"],
+  ["New", "drag"],
+  ["Edit", "click"],
+])(
+  "keyboard focus on %s is disarmed by a disabled flag %s during preview",
+  async (previous, gesture) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Question\n".repeat(60))),
+      last.promise,
+      Response.json(second),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    const edit = view.getByRole("link", { name: "Edit in Notion" });
+    edit.focus();
+    if (previous === "New") await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    const focused = previous === "New" ? view.button("New") : edit;
+    expect(document.activeElement === focused).toBe(true);
+    const flag = view.button("Toggle review required");
+    if (gesture === "click") await tap(flag);
+    else {
+      await userEvent.pointer({ target: flag, keys: "[MouseLeft>]" });
+      await userEvent.pointer({
+        target: view.getByRole("heading", { name: "Front" }),
+        keys: "[/MouseLeft]",
+      });
+    }
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    expect(isCenterVisible(focused)).toBe(false);
+    expect(document.activeElement === focused).toBe(false);
+    await userEvent.keyboard(previous === "New" ? " " : "{Enter}");
+    expect(view.requests.every((r) => r.method === "GET")).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
 test("finishing the queue during a held tap never submits a preview grade", async () => {
   await page.viewport(390, 740);
   const last = Promise.withResolvers<Response>();
