@@ -456,6 +456,44 @@ test.each(["New", "Toggle review required", "Refresh card"])(
   },
 );
 
+test.each([" ", "{Enter}", "s"])(
+  "confirming a preview cannot arm a grade scrolled out of its dock for %j",
+  async (key) => {
+    await page.viewport(568, 320);
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    using restore = {
+      [Symbol.dispose]() {
+        root.style.fontSize = previous;
+      },
+    };
+    root.style.fontSize = "32px";
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks()),
+      last.promise,
+      graded(),
+    );
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}");
+    const dock = view.getByRole("group", { name: "Review actions" });
+    const grade = view.button("Correct");
+    view.button("Lucky").focus();
+    await userEvent.tab();
+    expect(document.activeElement === grade).toBe(true);
+    expect(grade.getAttribute("aria-disabled")).toBe("true");
+    dock.scrollTop = 0;
+    expect(isCenterVisible(grade)).toBe(false);
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    expect(grade.hasAttribute("aria-disabled")).toBe(false);
+    await userEvent.keyboard(key);
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(document.activeElement === grade).toBe(false);
+  },
+);
+
 test.each(["moved", "revised"])(
   "a %s preview cannot leave keyboard focus on the replacement card's flag",
   async (change) => {

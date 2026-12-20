@@ -158,7 +158,8 @@ export function AnkiPage() {
     if (
       previous.pending === "preview" &&
       focused &&
-      tools.contains(focused) &&
+      page.contains(focused) &&
+      (tools.contains(focused) || focused.matches("[data-anki-write]")) &&
       (next.blocks !== previous.blocks || !isCenterVisible(focused))
     )
       position.focus({ preventScroll: true });
