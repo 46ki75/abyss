@@ -1,11 +1,12 @@
 # This is a Gradle generated file for dependency locking.
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
+# To regenerate this file, run: ./gradlew :dependencies --write-locks
 com.google.code.gson:gson:2.15.0=testCompileClasspath,testRuntimeClasspath
 com.google.errorprone:error_prone_annotations:2.50.0=testCompileClasspath,testRuntimeClasspath
-com.microsoft.playwright:driver-bundle:1.65.2=testCompileClasspath,testRuntimeClasspath
-com.microsoft.playwright:driver:1.65.2=testCompileClasspath,testRuntimeClasspath
-com.microsoft.playwright:playwright:1.65.2=testCompileClasspath,testRuntimeClasspath
+com.microsoft.playwright:driver-bundle:1.66.0=testCompileClasspath,testRuntimeClasspath
+com.microsoft.playwright:driver:1.66.0=testCompileClasspath,testRuntimeClasspath
+com.microsoft.playwright:playwright:1.66.0=testCompileClasspath,testRuntimeClasspath
 org.apiguardian:apiguardian-api:1.1.2=testCompileClasspath
 org.jetbrains.kotlin:kotlin-build-tools-api:2.4.0=kotlinAbiValidationCompatClasspath
 org.jetbrains.kotlin:kotlin-build-tools-api:2.5.0=kotlinBuildToolsApiClasspath,kotlinCompilerClasspath,kotlinKlibCommonizerClasspath
