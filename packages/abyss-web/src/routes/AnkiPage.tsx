@@ -151,18 +151,43 @@ export function AnkiPage() {
   });
 
   createEffect(view, (next, previous) => {
-    if (!previous || !page?.isConnected) return;
-    // Keep deliberate keyboard focus only on visible controls of the same
-    // card. Enabling an offscreen button must not turn Enter into a write.
+    if (previous?.pending !== "preview" || !page?.isConnected) return;
     const focused = document.activeElement;
     if (
-      previous.pending === "preview" &&
-      focused &&
-      page.contains(focused) &&
-      (tools.contains(focused) || focused.matches("[data-anki-write]")) &&
-      (next.blocks !== previous.blocks || !isCenterVisible(focused))
+      !focused ||
+      !page.contains(focused) ||
+      !(tools.contains(focused) || focused.matches("[data-anki-write]"))
     )
+      return;
+    if (next.blocks !== previous.blocks || !isCenterVisible(focused)) {
       position.focus({ preventScroll: true });
+      return;
+    }
+
+    // Validation can finish halfway through a page or grade-dock scroll.
+    // Guard only focus inherited from the preview, not a later deliberate Tab.
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    const cancel = () => controller.abort();
+    const check = (event: Event) => {
+      if (isCenterVisible(focused)) return;
+      if (
+        event instanceof KeyboardEvent &&
+        (event.key === "Enter" || event.key === " ")
+      )
+        event.preventDefault();
+      position.focus({ preventScroll: true });
+    };
+    focused.addEventListener("blur", cancel, options);
+    window.addEventListener("scroll", check, options);
+    window.addEventListener("keydown", check, options);
+    window.addEventListener("keyup", check, options);
+    return cancel;
+  });
+
+  createEffect(view, (next, previous) => {
+    if (!previous || !page?.isConnected) return;
+    const focused = document.activeElement;
     const created = next.created && next.created !== previous.created;
     const failed =
       next.blockError &&

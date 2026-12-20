@@ -28,6 +28,16 @@ function renderReview(...responses: (Response | Promise<Response>)[]) {
   return view;
 }
 
+// Programmatic scrolling can send scrollend while a native key scroll is
+// still moving. Let it settle before checking layout or unmounting the page.
+async function settleScroll(scroller = document.scrollingElement!) {
+  for (let stable = 0; stable < 3;) {
+    const y = scroller.scrollTop;
+    await new Promise(requestAnimationFrame);
+    stable = scroller.scrollTop === y ? stable + 1 : 0;
+  }
+}
+
 // A browser can reset its click count before our 500 ms repeat window
 // ends. Keep the second click at the original point, with a fresh count.
 async function repeatTap(target: HTMLElement, update: () => Promise<void>) {
@@ -491,6 +501,84 @@ test.each([" ", "{Enter}", "s"])(
     await userEvent.keyboard(key);
     expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
     expect(document.activeElement === grade).toBe(false);
+  },
+);
+
+test("confirming a preview keeps a visible grade available to the keyboard", async () => {
+  await page.viewport(390, 740);
+  const last = Promise.withResolvers<Response>();
+  using view = renderReview(
+    queue([first], "next"),
+    Response.json(blocks()),
+    last.promise,
+    graded(),
+  );
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  view.button("Lucky").focus();
+  await userEvent.tab();
+  const grade = view.button("Correct");
+  expect(grade.getAttribute("aria-disabled")).toBe("true");
+  last.resolve(queue([]));
+  await view.findByText("Queue: 1");
+  expect(document.activeElement === grade).toBe(true);
+  expect(isCenterVisible(grade)).toBe(true);
+  await userEvent.keyboard(" ");
+  await view.findByText("Review complete.");
+  expect(await view.requests[3].json()).toEqual({ rating: 4 });
+});
+
+test.each(["New", "Toggle review required", "Correct"])(
+  "finishing validation mid-scroll cannot arm a hidden %s for Space",
+  async (name) => {
+    const grade = name === "Correct";
+    if (grade) await page.viewport(568, 320);
+    else await page.viewport(390, 740);
+    const root = document.documentElement;
+    const size = root.style.fontSize;
+    using restore = {
+      [Symbol.dispose]() {
+        root.style.fontSize = size;
+      },
+    };
+    if (grade) root.style.fontSize = "32px";
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Question\n".repeat(60))),
+      last.promise,
+      grade ? graded() : Response.json(first),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    if (grade) {
+      await userEvent.keyboard("{Enter}");
+      view.button("Lucky").focus();
+    } else {
+      view.getByRole("link", { name: "Edit in Notion" }).focus();
+    }
+    await userEvent.tab({ shift: name === "New" });
+    const button = view.button(name);
+    expect(document.activeElement === button).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    const dock = view.getByRole("group", { name: "Review actions" });
+    if (grade) dock.scrollTop = dock.scrollHeight;
+    else window.scrollTo(0, 0);
+    await new Promise(requestAnimationFrame);
+    expect(isCenterVisible(button)).toBe(true);
+    const target = grade ? dock : window;
+    target.addEventListener("scroll", () => last.resolve(queue([])), {
+      once: true,
+    });
+    await userEvent.keyboard(grade ? "{PageUp}" : "{PageDown}");
+    await view.findByText("Queue: 1");
+    await settleScroll(grade ? dock : undefined);
+    expect(isCenterVisible(button)).toBe(false);
+    await userEvent.keyboard(" ");
+    await settleScroll();
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement === button).toBe(false);
   },
 );
 
@@ -1618,12 +1706,7 @@ test("a replacement card does not inherit the preview answer's Space scroll", as
   try {
     await userEvent.keyboard(" ");
     await view.findByText(/Final/);
-    // The programmatic scroll can fire scrollend before the native one ends.
-    for (let stable = 0; stable < 3;) {
-      const y = window.scrollY;
-      await new Promise(requestAnimationFrame);
-      stable = window.scrollY === y ? stable + 1 : 0;
-    }
+    await settleScroll();
   } finally {
     window.removeEventListener("scroll", scrolling);
   }
