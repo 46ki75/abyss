@@ -368,16 +368,16 @@ export function AnkiPage() {
               >
                 <span>Due: {due()}</span>
                 <span>Queue: {cards().length}</span>
-                <Show when={current()}>
-                  {(card) => (
-                    <span>
-                      Card {view().index + 1}{" "}
-                      <Show when={!card().is_due}>
-                        <span class={styles.future}>Not due yet</span>
-                      </Show>
-                    </span>
-                  )}
-                </Show>
+              </Show>
+              <Show when={current()}>
+                {(card) => (
+                  <span>
+                    Card {view().index + 1}{" "}
+                    <Show when={!card().is_due}>
+                      <span class={styles.future}>Not due yet</span>
+                    </Show>
+                  </span>
+                )}
               </Show>
             </div>
             <Show

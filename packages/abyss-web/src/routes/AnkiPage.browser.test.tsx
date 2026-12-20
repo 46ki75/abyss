@@ -1218,9 +1218,11 @@ test.each([
   async (width, height) => {
     await page.viewport(width, height);
     const long = "Long question.\n".repeat(55);
+    const last = Promise.withResolvers<Response>();
     using view = renderAnki(
-      queue([card(1, false), card(2, false)]),
+      queue([card(1, false)], "next"),
       Response.json(blocks(long)),
+      last.promise,
       Response.json(blocks("Next\n" + long)),
       graded(),
     );
@@ -1236,6 +1238,9 @@ test.each([
       expect(isCenterVisible(heading)).toBe(true);
     }
     await view.findByRole("button", { name: "Show answer" });
+    check();
+    last.resolve(queue([card(2, false)]));
+    await view.findByText("Queue: 2");
     check();
     await userEvent.keyboard("{Enter}");
     await userEvent.click(view.button("Correct"));
