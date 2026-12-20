@@ -11,11 +11,13 @@
 
 .review {
   padding-bottom: calc(var(--abyss-grade-height, 8rem) + 1rem);
-  color: var(--elmethis-color-neutral-strong);
+  /* Let the block catalog choose its own text color instead of inheriting .home's. */
+  --elmethis-scoped-color: initial;
+  color: var(--elmethis-color-neutral);
   font-family: var(--elmethis-font-family-sans);
 
   :focus-visible {
-    outline: 2px solid var(--elmethis-color-neutral-strong);
+    outline: 2px solid var(--elmethis-color-primary);
     outline-offset: 0.25rem;
     scroll-margin-block: 0.5rem;
   }
@@ -34,60 +36,14 @@
     align-items: center;
     gap: 0.5rem;
     background-color: var(--elmethis-color-surface-sunken);
-    color: var(--elmethis-color-neutral-strong);
     font-size: 0.9375rem;
   }
 }
 
 .content {
-  /* Keep foregrounds readable on highlighted paragraphs over callouts and
-     quotes. Inherit Elmethis's original translucent -surface tokens. */
-  --elmethis-scoped-color: light-dark(
-    var(--elmethis-primitive-color-slate-600),
-    #eee
-  );
-  --elmethis-color-notion-gray: light-dark(#444, #ddd);
-  --elmethis-color-notion-brown: light-dark(
-    var(--elmethis-primitive-color-orange-muted-800),
-    var(--elmethis-primitive-color-orange-muted-100)
-  );
-  --elmethis-color-notion-orange: light-dark(
-    var(--elmethis-primitive-color-orange-vivid-800),
-    var(--elmethis-primitive-color-orange-vivid-100)
-  );
-  --elmethis-color-notion-yellow: light-dark(
-    var(--elmethis-primitive-color-yellow-vivid-800),
-    var(--elmethis-primitive-color-yellow-vivid-100)
-  );
-  --elmethis-color-notion-green: light-dark(
-    var(--elmethis-primitive-color-green-vivid-800),
-    var(--elmethis-primitive-color-green-vivid-100)
-  );
-  --elmethis-color-notion-blue: light-dark(
-    var(--elmethis-primitive-color-blue-vivid-800),
-    var(--elmethis-primitive-color-blue-vivid-100)
-  );
-  --elmethis-color-notion-purple: light-dark(
-    var(--elmethis-primitive-color-purple-vivid-800),
-    var(--elmethis-primitive-color-purple-vivid-100)
-  );
-  --elmethis-color-notion-pink: light-dark(
-    var(--elmethis-primitive-color-magenta-vivid-800),
-    var(--elmethis-primitive-color-magenta-vivid-100)
-  );
-  --elmethis-color-notion-red: light-dark(
-    var(--elmethis-primitive-color-red-vivid-800),
-    var(--elmethis-primitive-color-red-vivid-100)
-  );
-
   overflow-x: auto;
   overflow-wrap: anywhere;
   padding: 0.75rem;
-
-  [role="alert"],
-  audio ~ [role="slider"] + div > span {
-    color: var(--elmethis-color-neutral-strong);
-  }
 
   /* The catalog scopes backgrounds via an inherited property. Paint each
      highlight only once; explicit paragraph and run styles still win. */
@@ -97,13 +53,6 @@
   }
 
   blockquote {
-    /* Blend against the card, not against every enclosing quote. */
-    background-color: color-mix(
-      in srgb,
-      var(--elmethis-color-neutral) 12.5%,
-      var(--elmethis-color-surface-raised)
-    );
-
     > div:nth-child(2) {
       padding-inline: clamp(0px, 50% - 80px, 1.5rem);
     }
@@ -124,10 +73,6 @@
      Their leading digits are then clipped even at scrollLeft = 0. */
   ol > li {
     list-style-position: inside;
-
-    &::marker {
-      color: var(--elmethis-scoped-color);
-    }
   }
 
   /* Elmethis applies numbering and suppresses bullets at arbitrary depth
@@ -137,7 +82,6 @@
 
     &::before {
       content: "" !important;
-      background-color: var(--elmethis-scoped-color);
     }
   }
 
@@ -159,16 +103,6 @@
      first column wider than the entire scrollport, hiding even focused links. */
   table tr > th:first-child {
     position: static;
-  }
-
-  /* Preserve Shiki's token hues, but bound lightness and remove the
-     theme's transparency on punctuation. Elmethis sets color !important. */
-  pre:global(.shiki),
-  pre:global(.shiki) span {
-    color: light-dark(
-      oklch(from var(--shiki-light) min(l, 0.5) c h / 1),
-      oklch(from var(--shiki-dark) max(l, 0.8) c h / 1)
-    ) !important;
   }
 
   /* Let ElmCodeBlock's caption wrap, moving it to its own row when the
@@ -205,11 +139,6 @@
   /* ElmAudioPlayer clips its controls in narrow cards and nested blocks.
      Reserve the slider's expanded width so Mute stays under the pointer. */
   div:has(> audio) {
-    --elmethis-color-primary: light-dark(
-      var(--elmethis-primitive-color-gold-900),
-      var(--elmethis-primitive-color-gold-300)
-    );
-    --elmethis-color-primary-strong: var(--elmethis-color-neutral-strong);
     container-type: inline-size;
     overflow-x: auto;
     padding-inline: clamp(0.5rem, 50% - 80px, 1.5rem);
@@ -220,18 +149,6 @@
       overflow-wrap: anywhere;
       overflow: visible;
       text-overflow: clip;
-    }
-
-    /* ElmAudioPlayer uses the same tokens for the seek bar and the
-       native volume range. Contrast the empty track with both surfaces. */
-    [role="slider"],
-    input[type="range"] {
-      --elmethis-color-neutral-weak: light-dark(
-        var(--elmethis-primitive-color-gold-muted-800),
-        var(--elmethis-primitive-color-gold-muted-700)
-      );
-      --elmethis-color-primary: light-dark(black, white);
-      --elmethis-color-primary-strong: var(--elmethis-color-primary);
     }
 
     input[type="range"] {
@@ -305,18 +222,9 @@
     }
   }
 
-  a[href] {
-    text-decoration-line: underline;
-
-    /* ElmBookmark clips its full-size link and dims the URL, which may
-       be the only text when a Notion link preview has no title. */
-    &:has(> img + div):focus-visible {
-      outline-offset: -4px;
-    }
-
-    > img + div > div {
-      opacity: 1;
-    }
+  /* Keep the focus ring inside ElmBookmark's clipped link. */
+  a[href]:has(> img + div):focus-visible {
+    outline-offset: -4px;
   }
 
   /* ElmInlineText wraps links in a span even outside paragraphs. An
@@ -327,10 +235,6 @@
   }
 
   span > a[href] {
-    color: light-dark(
-      var(--elmethis-primitive-color-cyan-base-900),
-      var(--elmethis-primitive-color-cyan-base-100)
-    );
     display: inline;
     padding-inline: 0;
   }
@@ -350,16 +254,15 @@
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
   background-color: var(--elmethis-color-surface-base);
 
-  button {
-    color: light-dark(white, black);
-  }
+  /* Match ElmButton's 65% ink where its contrast-color() is unsupported. */
+  @supports not (color: contrast-color(black)) {
+    button {
+      color: light-dark(rgb(255 255 255 / 65%), rgb(0 0 0 / 65%));
+    }
 
-  button.primary {
-    color: black;
-  }
-
-  button:not([aria-disabled="true"]) {
-    opacity: 1;
+    button.primary {
+      color: rgb(0 0 0 / 65%);
+    }
   }
 
   button[aria-disabled="true"] {

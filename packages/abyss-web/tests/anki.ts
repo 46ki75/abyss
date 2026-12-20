@@ -36,10 +36,52 @@ function section(text: string): components["schemas"]["AnkiSpec"] {
 export function blocks(
   question = "Question",
   answer = "Answer text",
+  explanation = "Reason",
 ): components["schemas"]["AnkiBlocks"] {
   return {
     front: section(question),
     back: section(answer),
-    explanation: section("Reason"),
+    explanation: section(explanation),
   };
+}
+
+export const notionColors = [
+  "gray",
+  "brown",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+  "pink",
+  "red",
+];
+
+export function paletteCard() {
+  const sample = blocks(
+    "Which colors are highlighted?",
+    "All nine Notion colors.",
+    "The first row uses text colors. The second uses the corresponding highlights.",
+  );
+  const { elements } = sample.front;
+  for (const row of ["text", "highlight"]) {
+    elements.root.children!.push(row);
+    const children = notionColors.map((name) => {
+      const key = `${row}-${name}`;
+      const token = `--elmethis-color-notion-${name}`;
+      const paint =
+        row === "text"
+          ? { color: `var(${token})` }
+          : { backgroundColor: `var(${token}-surface)` };
+      elements[key] = { type: "RichText", props: { text: name, ...paint } };
+      return key;
+    });
+    elements[row] = {
+      type: "Paragraph",
+      props: {},
+      children: children.flatMap((id, i) => (i ? ["space", id] : [id])),
+    };
+  }
+  elements.space = { type: "RichText", props: { text: " " } };
+  return sample;
 }

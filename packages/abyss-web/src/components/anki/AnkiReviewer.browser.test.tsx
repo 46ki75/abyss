@@ -1,7 +1,9 @@
-import { render } from "@solidjs/testing-library";
+import { Renderer } from "@elmethis/solid-json-render";
+import { elmethisBlockRegistry } from "@elmethis/solid-json-render/blocks";
+import { render, within } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
-import { blocks } from "../../../tests/anki";
+import { blocks, notionColors, paletteCard } from "../../../tests/anki";
 import { contrast, pixelContrast } from "../../../tests/contrast";
 import { tap, tapAt } from "../../../tests/pointer";
 import { isCenterVisible } from "../../focus";
@@ -13,6 +15,18 @@ function renderCard(sample: ReturnType<typeof blocks>, scheme = "light") {
       <AnkiReviewer blocks={sample} onRate={vi.fn()} />
     </div>
   ));
+}
+
+// Render the same spec outside the page and reviewer styles. This follows
+// Elmethis theme updates without duplicating its palette in test fixtures.
+function elmethis(sample: ReturnType<typeof blocks>, scheme: string) {
+  const { container } = render(() => (
+    <Renderer registry={elmethisBlockRegistry} spec={sample.front} />
+  ));
+  container.style.colorScheme = scheme;
+  container.style.backgroundColor = "var(--elmethis-color-surface-raised)";
+  container.style.color = "var(--elmethis-color-neutral)";
+  return { container, ...within(container) };
 }
 
 test.each([
@@ -375,7 +389,7 @@ test("a wide row header cannot cover a focused answer in a scrolling table", asy
 });
 
 test.each(["light", "dark"])(
-  "highlighted syntax tokens have 4.5:1 contrast in %s mode",
+  "highlighted code retains Shiki's %s token colors and transparency",
   async (scheme) => {
     const sample = blocks();
     sample.front.elements.line = {
@@ -391,14 +405,14 @@ test.each(["light", "dark"])(
     const tokens = view.container.querySelectorAll<HTMLElement>(
       "pre.shiki span[style]",
     );
-    const colors = new Set<string>();
-    for (const token of tokens) {
-      colors.add(getComputedStyle(token).color);
-      expect
-        .soft(contrast(token), token.textContent ?? "")
-        .toBeGreaterThanOrEqual(4.5);
-    }
-    expect(colors.size).toBeGreaterThan(1);
+    const reference = elmethis(sample, scheme);
+    await reference.findByText("World");
+    const colors = (nodes: NodeListOf<Element>) =>
+      Array.from(nodes, (token) => getComputedStyle(token).color);
+    expect(new Set(colors(tokens)).size).toBeGreaterThan(1);
+    expect(colors(tokens)).toEqual(
+      colors(reference.container.querySelectorAll("pre.shiki span[style]")),
+    );
   },
 );
 
@@ -607,7 +621,7 @@ test.each([
 );
 
 test.each(["light", "dark"])(
-  "media captions and both audio times have 4.5:1 contrast in %s mode",
+  "media captions and both audio times use Elmethis colors in %s mode",
   async (scheme) => {
     const sample = blocks();
     const { elements } = sample.front;
@@ -628,15 +642,22 @@ test.each(["light", "dark"])(
         context.createMediaStreamDestination().stream;
       const times = view.getAllByText("0:00");
       expect(times).toHaveLength(2);
-      const ratios = [
-        ...times,
+      const captions = [
         view.getByText("Image caption"),
         view.getByText("Video caption"),
-      ].map((el) => contrast(el));
-      expect(
-        Math.min(...ratios),
-        JSON.stringify(ratios),
-      ).toBeGreaterThanOrEqual(4.5);
+      ];
+      const reference = elmethis(sample, scheme);
+      reference.container.querySelector("audio")!.srcObject =
+        view.container.querySelector("audio")!.srcObject;
+      const color = (el: HTMLElement) => getComputedStyle(el).color;
+      expect(times.map(color)).toEqual(
+        reference.getAllByText("0:00").map(color),
+      );
+      for (const caption of captions) {
+        expect(color(caption)).toBe(
+          color(reference.getByText(caption.textContent!)),
+        );
+      }
     } finally {
       await context.close();
     }
@@ -804,7 +825,7 @@ async function pixels(element: HTMLElement) {
 }
 
 test.each(["light", "dark"])(
-  "Play and Pause have 3:1 contrast against their painted gradient in %s mode",
+  "Play and Pause paint visible icons over Elmethis's %s gradient",
   async (scheme) => {
     await page.viewport(390, 740);
     const sample = blocks();
@@ -814,8 +835,16 @@ test.each(["light", "dark"])(
     const context = new AudioContext();
     try {
       audio.srcObject = context.createMediaStreamDestination().stream;
+      const buttons = within(view.container);
+      const reference = elmethis(sample, scheme);
+      reference.container.querySelector("audio")!.srcObject = audio.srcObject;
+      const gradient = getComputedStyle(
+        reference.getByRole("button", { name: "Play" }),
+      ).backgroundImage;
+      expect(gradient).not.toBe("none");
       for (const name of ["Play", "Pause"]) {
-        const button = await view.findByRole("button", { name });
+        const button = await buttons.findByRole("button", { name });
+        expect.soft(getComputedStyle(button).backgroundImage).toBe(gradient);
         const icon = button.querySelector("svg")!;
         const visible = await pixels(button);
         icon.style.visibility = "hidden";
@@ -834,7 +863,7 @@ test.each(["light", "dark"])(
             ),
             name,
           )
-          .toBeGreaterThanOrEqual(3);
+          .toBeGreaterThan(1);
         button.click();
       }
     } finally {
@@ -845,7 +874,7 @@ test.each(["light", "dark"])(
 );
 
 test.each(["light", "dark"])(
-  "the painted audio tracks, fills and thumbs have 3:1 contrast in %s mode",
+  "the painted audio controls use Elmethis's %s tracks, fills and thumbs",
   async (scheme) => {
     await page.viewport(390, 740);
     const sample = blocks();
@@ -865,10 +894,18 @@ test.each(["light", "dark"])(
       const player = audio.parentElement!;
       const frame = await pixels(player);
       const box = player.getBoundingClientRect();
+      const reference = elmethis(sample, scheme);
+      reference.container.querySelector("audio")!.srcObject = audio.srcObject;
       for (const name of ["Seek", "Volume"]) {
-        const slider = view
-          .getByRole("slider", { name })
-          .getBoundingClientRect();
+        const control = within(player).getByRole("slider", { name });
+        const original = reference.getByRole("slider", { name });
+        for (const token of ["primary", "primary-strong", "neutral-weak"]) {
+          const prop = `--elmethis-color-${token}`;
+          expect
+            .soft(getComputedStyle(control).getPropertyValue(prop))
+            .toBe(getComputedStyle(original).getPropertyValue(prop));
+        }
+        const slider = control.getBoundingClientRect();
         // The volume fill is a gradient and the thumb is a native pseudo-element.
         function sampleAt(fraction: number, dy = 0) {
           const x =
@@ -890,9 +927,8 @@ test.each(["light", "dark"])(
           pixelContrast(thumb, track),
           pixelContrast(thumb, surface),
         ];
-        expect
-          .soft(Math.min(...ratios), `${name}: ${JSON.stringify(ratios)}`)
-          .toBeGreaterThanOrEqual(3);
+        // All four parts must paint distinct pixels, not a custom contrast target.
+        expect.soft(Math.min(...ratios), name).toBeGreaterThan(1);
       }
     } finally {
       await context.close();
@@ -916,9 +952,7 @@ test.each([375, 1024])(
     const before = new Uint32Array((await pixels(front)).data.buffer);
     await userEvent.tab({ shift: true });
     expect(link.matches(":focus-visible")).toBe(true);
-    expect(
-      contrast(link, "outlineColor", link.parentElement!),
-    ).toBeGreaterThanOrEqual(3);
+    expect(getComputedStyle(link).outlineStyle).not.toBe("none");
     // A computed outline can still be entirely clipped by the bookmark wrapper.
     const after = new Uint32Array((await pixels(front)).data.buffer);
     const changed = after.filter((pixel, i) => pixel !== before[i]).length;
@@ -927,13 +961,20 @@ test.each([375, 1024])(
 );
 
 test.each(["light", "dark"])(
-  "a bookmark destination remains readable in %s mode without a separate title",
+  "bookmark destinations retain Elmethis color and opacity in %s mode",
   (scheme) => {
     const sample = blocks();
     const url = "https://example.test/notes";
     sample.front.elements.line = { type: "Bookmark", props: { url } };
     const view = renderCard(sample, scheme);
-    expect(contrast(view.getByText(url))).toBeGreaterThanOrEqual(4.5);
+    const destination = view.getByText(url);
+    const reference = elmethis(sample, scheme).getByText(url);
+    expect(getComputedStyle(destination).color).toBe(
+      getComputedStyle(reference).color,
+    );
+    expect(getComputedStyle(destination.parentElement!).opacity).toBe(
+      getComputedStyle(reference.parentElement!).opacity,
+    );
   },
 );
 
@@ -1004,7 +1045,7 @@ test.each([390, 1024])(
 );
 
 test.each(["light", "dark"])(
-  "list numbers and bullets are readable in %s mode",
+  "list numbers and bullets match Elmethis in %s mode",
   (scheme) => {
     const sample = blocks();
     const { elements } = sample.front;
@@ -1015,33 +1056,52 @@ test.each(["light", "dark"])(
     elements.item = { type: "ListItem", props: {}, children: ["word"] };
     const view = renderCard(sample, scheme);
     const [number, bullet] = view.getAllByRole("listitem");
-    expect
-      .soft(contrast(number, "color", number, "::marker"))
-      .toBeGreaterThanOrEqual(4.5);
-    expect(
-      contrast(bullet, "backgroundColor", bullet, "::before"),
-    ).toBeGreaterThanOrEqual(3);
+    const [originalNumber, originalBullet] = elmethis(
+      sample,
+      scheme,
+    ).getAllByRole("listitem");
+    expect(getComputedStyle(number, "::marker").color).toBe(
+      getComputedStyle(originalNumber, "::marker").color,
+    );
+    expect(getComputedStyle(bullet, "::before").backgroundColor).toBe(
+      getComputedStyle(originalBullet, "::before").backgroundColor,
+    );
   },
 );
 
-const colors = [
-  "gray",
-  "brown",
-  "orange",
-  "yellow",
-  "green",
-  "blue",
-  "purple",
-  "pink",
-  "red",
-];
-
 test.each(["light", "dark"])(
-  "Notion paragraph and inline colors have at least 4.5:1 contrast in %s mode",
-  (scheme) => {
+  "the %s card palette paints the same pixels as standalone Elmethis",
+  async (scheme) => {
+    await page.viewport(1024, 740);
+    const sample = paletteCard();
+    const view = renderCard(sample, scheme);
+    const front = view.getByRole("region", { name: "Front" });
+    const card = front.querySelector<HTMLElement>(":scope > div > div")!;
+    const actual = await pixels(card);
+    // Match the card's subpixel origin and width for identical font rasterization.
+    const rect = card.getBoundingClientRect();
+    const { container } = elmethis(sample, scheme);
+    Object.assign(container.style, {
+      position: "fixed",
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+    });
+    const expected = await pixels(container);
+    expect(actual.width).toBe(expected.width);
+    expect(actual.height).toBe(expected.height);
+    expect(
+      actual.data.filter((byte, i) => byte !== expected.data[i]).length,
+    ).toBe(0);
+  },
+);
+
+test.for(["light", "dark"])(
+  "all Notion foregrounds match Elmethis on paragraphs and inline text in %s mode",
+  async (scheme, { annotate }) => {
     const sample = blocks();
     const { elements } = sample.front;
-    for (const name of colors) {
+    for (const name of notionColors) {
       const color = `var(--elmethis-color-notion-${name})`;
       const paragraph = `Paragraph ${name}`;
       const inline = `Inline ${name}`;
@@ -1057,23 +1117,27 @@ test.each(["light", "dark"])(
     }
     const view = renderCard(sample, scheme);
     const palette = new Set<string>();
-    for (const name of colors) {
-      const paragraph = view.getByText(`Paragraph ${name}`);
-      const inline = view.getByText(`Inline ${name}`);
+    const ratios: string[] = [];
+    const card = within(view.container);
+    const reference = elmethis(sample, scheme);
+    for (const name of notionColors) {
+      const paragraph = card.getByText(`Paragraph ${name}`);
+      const inline = card.getByText(`Inline ${name}`);
       const color = getComputedStyle(inline).color;
       expect(getComputedStyle(paragraph).color).toBe(color);
       palette.add(color);
-      expect(contrast(paragraph), `Paragraph ${name}`).toBeGreaterThanOrEqual(
-        4.5,
-      );
-      expect(contrast(inline), `Inline ${name}`).toBeGreaterThanOrEqual(4.5);
+      ratios.push(`${name} ${contrast(inline).toFixed(2)}:1`);
+      expect
+        .soft(color, name)
+        .toBe(getComputedStyle(reference.getByText(`Inline ${name}`)).color);
     }
-    expect(palette.size).toBe(colors.length);
+    expect(palette.size).toBe(notionColors.length);
+    await annotate(`Text contrast on the ${scheme} card: ${ratios.join(", ")}`);
   },
 );
 
 test.each(["light", "dark"])(
-  "nested Notion highlights stay readable without painting the paragraph twice in %s mode",
+  "nested %s highlights keep Elmethis foregrounds without painting the paragraph twice",
   (scheme) => {
     const sample = blocks();
     const { elements } = sample.front;
@@ -1100,7 +1164,7 @@ test.each(["light", "dark"])(
       props: { text: "code", decoration: ["code"] },
     };
     const runs = ["plain", "link", "code"];
-    for (const name of colors) {
+    for (const name of notionColors) {
       runs.push(`${name}Run`);
       elements[`${name}Run`] = {
         type: "RichText",
@@ -1119,17 +1183,15 @@ test.each(["light", "dark"])(
     const view = renderCard(sample, scheme);
     const paragraphs = view.container.querySelectorAll("p");
     expect(paragraphs).toHaveLength(3);
-    for (const paragraph of paragraphs) {
+    const original = elmethis(sample, scheme).container.querySelectorAll("p");
+    const colors = (paragraph: Element) =>
+      Array.from(
+        paragraph.children,
+        (run) => getComputedStyle(run.firstElementChild ?? run).color,
+      );
+    for (const [i, paragraph] of paragraphs.entries()) {
       expect(paragraph.children).toHaveLength(runs.length);
-      for (const run of paragraph.children) {
-        const text = run.firstElementChild ?? run;
-        expect
-          .soft(
-            contrast(text),
-            `${text.textContent} on ${paragraph.style.cssText}`,
-          )
-          .toBeGreaterThanOrEqual(4.5);
-      }
+      expect(colors(paragraph)).toEqual(colors(original[i]));
       expect
         .soft(getComputedStyle(paragraph.firstElementChild!).backgroundColor)
         .toBe("rgba(0, 0, 0, 0)");

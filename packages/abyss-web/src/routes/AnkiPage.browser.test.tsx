@@ -1,9 +1,10 @@
+import { ElmButton } from "@elmethis/solid";
+import { render } from "@solidjs/testing-library";
 import { expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import fixture from "../../../../crates/abyss-http-api-rust/tests/fixtures/anki.json";
 import { blocks, card } from "../../tests/anki";
 import { queue, renderAnki } from "../../tests/anki-page";
-import { contrast } from "../../tests/contrast";
 import { holdActivationKey } from "../../tests/keyboard";
 import { clickThroughUpdate, tap, tapAt } from "../../tests/pointer";
 import { isCenterVisible } from "../focus";
@@ -805,71 +806,93 @@ test("the image dialog blocks both reveal and grade shortcuts", async () => {
 });
 
 test.each(["light", "dark"])(
-  "Anki controls and headings have at least 4.5:1 text and 3:1 indicator contrast in %s mode",
+  "Anki controls retain Elmethis's %s colors and keyboard focus indicators",
   async (scheme) => {
     const sample = structuredClone(fixture);
     Object.assign(sample.front.elements, {
       audio: { type: "Audio", props: { src: "/tests/anki.svg" } },
     });
     sample.front.elements.root.children.push("audio");
-    using view = review(Response.json(sample));
+    using view = review(
+      Response.json(sample),
+      Response.json({ ...first, is_review_required: true }),
+    );
     view.container.style.colorScheme = scheme;
     const show = await view.findByRole("button", { name: "Show answer" });
-    // New fades in from its disabled state when the first card arrives.
     const create = view.button("New");
-    for (const transition of create.getAnimations()) {
-      if (transition instanceof CSSTransition) transition.finish();
+    const { container } = render(() => (
+      <>
+        <ElmButton>Normal</ElmButton>
+        <ElmButton primary>Primary</ElmButton>
+      </>
+    ));
+    container.style.colorScheme = scheme;
+    const [normal, primary] = container.querySelectorAll("button");
+    const appearance = (button: HTMLElement) => {
+      const { color, backgroundColor } = getComputedStyle(button);
+      return { color, backgroundColor };
+    };
+    function token(name: string) {
+      container.style.color = `var(--elmethis-color-${name})`;
+      return getComputedStyle(container).color;
     }
-    const ratios = [contrast(create), contrast(show)];
-    const indicators: number[] = [];
-    function focus(button: HTMLElement, surface: HTMLElement) {
+    function focus(button: HTMLElement) {
       button.focus();
       expect(button.matches(":focus-visible")).toBe(true);
       expect(getComputedStyle(button).outlineStyle).not.toBe("none");
-      indicators.push(contrast(button, "outlineColor", surface));
     }
+    expect.soft(appearance(create)).toEqual(appearance(normal));
+    expect.soft(appearance(show)).toEqual(appearance(normal));
     await userEvent.tab();
-    focus(create, view.container);
+    focus(create);
+    const flag = view.button("Toggle review required");
+    expect(appearance(flag)).toEqual(appearance(normal));
+    focus(flag);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => flag.getAttribute("aria-pressed")).toBe("true");
+    expect(appearance(flag)).toEqual(appearance(primary));
     const hint = view.button("Hint");
-    focus(hint, view.getByRole("region", { name: "Front" }));
-    for (const icon of hint.querySelectorAll("svg"))
-      indicators.push(contrast(icon));
+    focus(hint);
+    const icons = hint.querySelectorAll("svg");
+    expect(icons).toHaveLength(2);
+    for (const icon of icons)
+      expect.soft(getComputedStyle(icon).color).toBe(token("primary"));
     await userEvent.keyboard("{Enter}");
-    for (const icon of hint.querySelectorAll("svg"))
-      indicators.push(contrast(icon));
+    expect.soft(getComputedStyle(icons[1]).color).toBe(token("accent-error"));
     const dock = view.getByRole("group", { name: "Review actions" });
-    focus(show, dock);
+    focus(show);
     await userEvent.keyboard("{Enter}");
-    focus(view.button("Confident"), dock);
+    focus(view.button("Confident"));
     const tab = view.getByRole("tab", { selected: true });
-    indicators.push(contrast(tab, "borderBottomColor"));
-    ratios.push(
-      ...Array.from(dock.querySelectorAll("button"), (button) =>
-        contrast(button),
-      ),
-    );
-    expect(
-      Math.min(...indicators),
-      JSON.stringify(indicators),
-    ).toBeGreaterThanOrEqual(3);
-    for (const name of ["Front", "Back", "Explanation"]) {
-      ratios.push(contrast(view.getByRole("heading", { name })));
+    expect.soft(getComputedStyle(tab).borderBottomColor).toBe(token("primary"));
+    const grades = dock.querySelectorAll("button");
+    expect(grades).toHaveLength(6);
+    for (const [index, grade] of grades.entries()) {
+      expect
+        .soft(appearance(grade))
+        .toEqual(appearance(index < 3 ? normal : primary));
     }
-    ratios.push(contrast(await view.findByRole("alert")));
-    expect(ratios).toHaveLength(12);
-    expect(Math.min(...ratios), JSON.stringify(ratios)).toBeGreaterThanOrEqual(
-      4.5,
-    );
+    for (const name of ["Front", "Back", "Explanation"]) {
+      const heading = view.getByRole("heading", { name });
+      expect.soft(getComputedStyle(heading).color).toBe(token("neutral"));
+    }
+    const audioError = await view.findByRole("alert");
+    expect.soft(getComputedStyle(audioError).color).toBe(token("accent-error"));
   },
 );
 
-test("inline card links are underlined without breaking text wrapping", async () => {
-  using view = review(Response.json(fixture));
-  const link = await view.findByRole("link", { name: "Details" });
-  const style = getComputedStyle(link);
-  expect(style.display).toBe("inline");
-  expect(style.textDecorationLine).toContain("underline");
-});
+test.each(["light", "dark"])(
+  "inline card links keep Elmethis's %s accent and wrap with text",
+  async (scheme) => {
+    using view = review(Response.json(fixture));
+    view.container.style.colorScheme = scheme;
+    const link = await view.findByRole("link", { name: "Details" });
+    const style = getComputedStyle(link);
+    expect(style.display).toBe("inline");
+    view.container.style.color = "var(--elmethis-color-accent-link)";
+    expect(style.color).toBe(getComputedStyle(view.container).color);
+  },
+);
 
 test.each(["New", "Toggle review required"])(
   "Enter after a pointer click on %s reveals instead of writing again",

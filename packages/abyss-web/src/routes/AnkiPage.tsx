@@ -293,6 +293,7 @@ export function AnkiPage() {
                       type="button"
                       aria-label="Toggle review required"
                       title="Toggle review required"
+                      primary={card().is_review_required}
                       aria-pressed={
                         card().is_review_required ? "true" : "false"
                       }

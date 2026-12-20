@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import example from "../../../../../crates/abyss-http-api-rust/tests/fixtures/anki.json";
+import { paletteCard } from "../../../tests/anki";
 import { AnkiReviewer } from "./AnkiReviewer";
 
 const meta = {
@@ -14,6 +15,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Question: Story = {};
+
+export const NotionColors: Story = {
+  args: { blocks: paletteCard() },
+};
 
 export const Answer: Story = {
   play: async ({ canvas, userEvent, args }) => {

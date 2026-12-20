@@ -16,12 +16,6 @@
   }
 }
 
-/* Keep nested callout tints from accumulating on top of each other. */
-.callout {
-  background-color: var(--elmethis-color-surface-raised);
-  border-radius: 0.5rem;
-}
-
 /* Wrap the content below the icon in narrow callouts. Bookmarks, columns
    and players use inline-size containment and can't set a useful basis. */
 .callout > div {
@@ -177,7 +171,7 @@
   }
 
   > button:focus-visible {
-    outline: 2px solid var(--elmethis-color-neutral-strong);
+    outline: 2px solid var(--elmethis-color-primary);
     outline-offset: -4px;
   }
 }
@@ -219,7 +213,7 @@
     justify-content: space-between;
     border-radius: 0.25rem;
     padding-inline: min(0.5rem, 4%);
-    color: var(--elmethis-color-neutral-strong);
+    color: var(--elmethis-color-primary);
 
     &:hover {
       background: var(--elmethis-color-primary-hover);
@@ -237,7 +231,7 @@
 
     &[aria-expanded="true"] svg:last-child {
       transform: rotate(135deg);
-      color: var(--elmethis-color-notion-red);
+      color: var(--elmethis-color-accent-error);
     }
   }
 }
@@ -328,7 +322,7 @@
     }
 
     &[aria-selected="true"] {
-      border-bottom-color: var(--elmethis-color-neutral-strong);
+      border-bottom-color: var(--elmethis-color-primary);
       cursor: default;
     }
   }
