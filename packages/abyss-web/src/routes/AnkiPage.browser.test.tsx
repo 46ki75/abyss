@@ -276,6 +276,42 @@ test.each(["link", "answer", "touch", "scrolled"])(
   },
 );
 
+test.each(["double click", "disabled grade"])(
+  "a %s during preview cannot arm a grade for Space when the queue finishes",
+  async (pointer) => {
+    await page.viewport(375, 667);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Question", "Long answer.\n".repeat(50))),
+      last.promise,
+      graded(),
+    );
+    const show = await view.findByRole("button", { name: "Show answer" });
+    if (pointer === "double click") await userEvent.dblClick(show);
+    else {
+      await userEvent.keyboard("{Enter}");
+      await tap(view.button("Correct"));
+    }
+    const answer = view.getByRole("group", { name: "Answer" });
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    const y = window.scrollY;
+    const scrolled = new Promise<void>((resolve) => {
+      window.addEventListener("scrollend", () => resolve(), { once: true });
+    });
+    await userEvent.keyboard(" ");
+    expect(view.requests.map((request) => request.method)).toEqual([
+      "GET",
+      "GET",
+      "GET",
+    ]);
+    expect(document.activeElement === answer).toBe(true);
+    await scrolled;
+    expect(window.scrollY).toBeGreaterThan(y);
+  },
+);
+
 test("finishing the queue during a held tap never submits a preview grade", async () => {
   await page.viewport(390, 740);
   const last = Promise.withResolvers<Response>();

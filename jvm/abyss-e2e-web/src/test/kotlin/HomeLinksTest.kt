@@ -287,7 +287,7 @@ class HomeLinksTest {
         var previewUrl: String? = null
         var firstUrl: String? = null
         var nextUrl: String? = null
-        val sections = mutableMapOf<String, JsonObject>()
+        val sections = mutableMapOf<String, String?>()
         page.context().routeWebSocket("**/*") { it.close() }
         page.context().route("**/*") { route ->
             val request = route.request()
@@ -316,8 +316,8 @@ class HomeLinksTest {
                     }
                 }
                 url == previewUrl || url == firstUrl -> proxyRead(route) { response ->
-                    check(response.status() == 200)
-                    sections[url] = JsonParser.parseString(response.text()).asJsonObject
+                    // A failed provisional read is irrelevant if pagination replaces it.
+                    sections[url] = if (response.status() == 200) response.text() else null
                 }
                 url == nextUrl -> proxyRead(route)
                 else -> route.abort()
@@ -328,7 +328,8 @@ class HomeLinksTest {
         // Allow for paginated reads and the client's 52-second blocks deadline.
         val options = LocatorAssertions.HasAttributeOptions().setTimeout(120_000.0)
         assertThat(reviewer).hasAttribute("aria-busy", "false", options)
-        return reviewer to checkNotNull(sections[checkNotNull(firstUrl)])
+        val body = checkNotNull(sections[checkNotNull(firstUrl)])
+        return reviewer to JsonParser.parseString(body).asJsonObject
     }
 
     private fun mockAnki(page: Page) {

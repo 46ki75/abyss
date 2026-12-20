@@ -287,10 +287,15 @@ export function AnkiReviewer(props: {
                     props.disabled || props.gradingDisabled ? "true" : undefined
                   }
                   onClick={(event) => {
-                    if (props.disabled || props.gradingDisabled) return;
-                    // A double click on Show answer lands on a grade button.
-                    if (repeated(event)) answer.focus({ preventScroll: true });
-                    else props.onRate(rating);
+                    if (props.disabled) return;
+                    // A second click on Show answer can land on a grade. A
+                    // disabled preview grade must not stay armed for Space.
+                    if (
+                      repeated(event) ||
+                      (props.gradingDisabled && event.detail)
+                    )
+                      answer.focus({ preventScroll: true });
+                    else if (!props.gradingDisabled) props.onRate(rating);
                   }}
                 >
                   <kbd aria-hidden="true">{key.toUpperCase()}</kbd>

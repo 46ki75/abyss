@@ -92,8 +92,10 @@ export function createAnkiReview() {
       setState(next);
       return;
     }
-    // Keep a revealed preview mounted when the final order confirms it.
-    if (!started) setState({ ...next, pending: "blocks" });
+    // Keep a confirmed preview mounted, but publish totals immediately if
+    // its blocks are still in flight when the final page arrives.
+    if (!started || latest.pending !== "preview")
+      setState({ ...next, pending: "blocks" });
     const content = await (started ?? readCard(card));
     if (lifetime.signal.aborted) return;
     setState({ ...next, blockError: undefined, ...content });

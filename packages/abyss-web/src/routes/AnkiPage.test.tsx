@@ -53,6 +53,30 @@ test("shows the first answer before the last page, but gates writes and totals o
   ]);
 });
 
+test("publishes the validated queue while a slow first card is still loading", async () => {
+  const content = Promise.withResolvers<Response>();
+  using view = renderAnki(
+    queue([first], "next"),
+    content.promise,
+    queue([second]),
+    Response.json(blocks("Second")),
+  );
+  await view.findByText("Queue: 2");
+  expect(view.getByText("Due: 1")).toBeTruthy();
+  expect(view.getByText("Loading card…")).toBeTruthy();
+  expect(
+    view.getByRole("link", { name: "Edit in Notion" }).getAttribute("href"),
+  ).toBe(first.url);
+  expect(
+    view.button("Toggle review required").getAttribute("aria-disabled"),
+  ).toBe("true");
+  expect(view.requests).toHaveLength(3);
+  content.resolve(Response.json(blocks()));
+  await view.findByText("Question");
+  expect(view.requests).toHaveLength(4);
+  expect(view.requests[3].url).toContain(`/${second.page_id}/blocks`);
+});
+
 test("a failed continuation withdraws the preview and never caches a partial queue", async () => {
   const last = Promise.withResolvers<Response>();
   using view = renderAnki(
