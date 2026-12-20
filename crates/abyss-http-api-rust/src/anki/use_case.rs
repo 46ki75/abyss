@@ -11,6 +11,10 @@ pub(super) struct Anki<R> {
 pub(super) enum Error {
     InvalidInput,
     IncompleteQueue,
+    QueueUnavailable {
+        kind: &'static str,
+        status: Option<u16>,
+    },
     NotFound,
     TooDeep,
     Unavailable,
@@ -26,7 +30,10 @@ impl<R: AnkiRepository> Anki<R> {
             .await
             .map_err(|error| match error {
                 ListError::Incomplete => Error::IncompleteQueue,
-                ListError::Source(_) => Error::Unavailable,
+                ListError::Source(error) => {
+                    let (kind, status) = R::list_failure(&error);
+                    Error::QueueUnavailable { kind, status }
+                }
             })
     }
 

@@ -1,10 +1,13 @@
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.microsoft.playwright.APIResponse
 import com.microsoft.playwright.Browser
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.Playwright
 import com.microsoft.playwright.PlaywrightException
 import com.microsoft.playwright.Route
+import com.microsoft.playwright.assertions.LocatorAssertions
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.ServiceWorkerPolicy
@@ -16,6 +19,10 @@ import org.junit.jupiter.params.provider.CsvSource
 
 class HomeLinksTest {
     private val base = (System.getenv("BASE_URL") ?: "http://127.0.0.1:3000").trimEnd('/')
+    private val isPreview = base.matches(Regex("""https://abyss-[a-z0-9]{9}-46ki75s-projects\.vercel\.app"""))
+    private val previewToken = System.getenv("ABYSS_PREVIEW_OIDC_TOKEN")?.also {
+        require(isPreview) { "Refusing to send the OIDC token outside an Abyss deployment" }
+    }
 
     @ParameterizedTest(name = "{0} health link")
     @CsvSource("Node.js, node", "Rust, rust")
@@ -113,6 +120,41 @@ class HomeLinksTest {
     }
 
     @Test
+    fun revealFirstAnkiAnswer() {
+        val loopback = Regex("""https?://(?:127\.0\.0\.1|localhost|\[::1])(?::[0-9]{1,5})?""")
+        require(isPreview || base.matches(loopback)) { "Anki reads require an Abyss deployment or loopback" }
+
+        var stage = "loading a nonempty Anki queue and its first card"
+        try {
+            withPage { page ->
+                val (reviewer, blocks) = openFirstAnkiCard(page)
+                stage = "checking the Anki reviewer"
+                fun named(name: String) = Locator.GetByRoleOptions().setName(name).setExact(true)
+                fun section(name: String) = reviewer.getByRole(AriaRole.REGION, named(name))
+                fun checkSection(name: String) {
+                    val region = section(name)
+                    assertThat(region).isVisible()
+                    checkParagraphs(region, blocks[name.lowercase()].asJsonObject)
+                }
+                val actions = reviewer.getByRole(AriaRole.GROUP, named("Review actions"))
+                val show = actions.getByRole(AriaRole.BUTTON, named("Show answer"))
+                checkSection("Front")
+                assertThat(show).isEnabled()
+                assertThat(section("Back")).hasCount(0)
+                assertThat(section("Explanation")).hasCount(0)
+
+                stage = "revealing the first Anki answer"
+                show.click()
+                checkSection("Back")
+                checkSection("Explanation")
+            }
+        } catch (_: Throwable) {
+            // Even assertion failures and suppressed close errors can contain private DOM, URLs or headers.
+            throw AssertionError("Failed while $stage")
+        }
+    }
+
+    @Test
     fun useApiReference() = withHomePage { page ->
         val spec = page.waitForResponse("$base/openapi.json") {
             apiLinks(page).getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName("API reference")).click()
@@ -137,33 +179,100 @@ class HomeLinksTest {
     private fun apiLinks(page: Page) =
         page.getByRole(AriaRole.NAVIGATION, Page.GetByRoleOptions().setName("API resources"))
 
-    private fun withHomePage(test: (Page) -> Unit) {
+    private fun withPage(test: (Page) -> Unit) {
         Playwright.create().use { playwright ->
             playwright.chromium().launch().use { browser ->
                 val page = browser.newPage(Browser.NewPageOptions().setServiceWorkers(ServiceWorkerPolicy.BLOCK))
-                authenticatePreview(page)
-                // Register last so browser journeys never fetch private records or their favicons.
-                var firstLoad = true
-                page.route("$base/api/rust/bookmark") { route ->
-                    val body = if (firstLoad) bookmarks else "[]"
-                    firstLoad = false
-                    route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(body))
-                }
-                page.route("$base/api/rust/english-phrase") { route ->
-                    route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(phrases))
-                }
-                mockAnki(page)
-                assertEquals(200, page.navigate("$base/")?.status())
-                val heading = Page.GetByRoleOptions().setName("Abyss").setLevel(1)
-                assertThat(page.getByRole(AriaRole.HEADING, heading)).isVisible()
                 test(page)
             }
         }
     }
 
+    private fun withHomePage(test: (Page) -> Unit) = withPage { page ->
+        if (previewToken != null) page.route("$base/**") { proxyRead(it) }
+        // Register last so the mocked journeys never fetch private records or their favicons.
+        var firstLoad = true
+        page.route("$base/api/rust/bookmark") { route ->
+            val body = if (firstLoad) bookmarks else "[]"
+            firstLoad = false
+            route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(body))
+        }
+        page.route("$base/api/rust/english-phrase") { route ->
+            route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(phrases))
+        }
+        mockAnki(page)
+        assertEquals(200, page.navigate("$base/")?.status())
+        val heading = Page.GetByRoleOptions().setName("Abyss").setLevel(1)
+        assertThat(page.getByRole(AriaRole.HEADING, heading)).isVisible()
+        test(page)
+    }
+
     private val ankiUrl = "$base/api/rust/anki"
     private val cardId = "00000000-0000-4000-8000-000000000001"
     private val cardUrl = "$ankiUrl/$cardId"
+
+    // Compare text in memory, not in selectors or assertion diffs. Only direct
+    // paragraphs are guaranteed to be visible outside disclosures and tabs.
+    private fun checkParagraphs(region: Locator, spec: JsonObject) {
+        val whitespace = Regex("""\s+""")
+        val rendered = region.innerText().replace(whitespace, " ")
+        val elements = spec["elements"].asJsonObject
+        val root = elements[spec["root"].asString].asJsonObject
+        for (key in root["children"].asJsonArray) {
+            val block = elements[key.asString].asJsonObject
+            if (block["type"].asString != "Paragraph") continue
+            for (child in block["children"].asJsonArray) {
+                val run = elements[child.asString].asJsonObject
+                if (run["type"].asString == "RichText") {
+                    val text = run["props"].asJsonObject["text"].asString
+                    check(rendered.contains(text.replace(whitespace, " ").trim()))
+                }
+            }
+        }
+    }
+
+    private fun openFirstAnkiCard(page: Page): Pair<Locator, JsonObject> {
+        val assets = setOf("script", "stylesheet", "font")
+        val cards = linkedSetOf<String>()
+        var blocksUrl: String? = null
+        var blocks: JsonObject? = null
+        page.context().routeWebSocket("**/*") { it.close() }
+        page.context().route("**/*") { route ->
+            val request = route.request()
+            val url = request.url()
+            val type = request.resourceType()
+            when {
+                type == "document" && url == "$base/anki/" -> proxyRead(route)
+                type in assets && url.startsWith("$base/assets/") -> proxyRead(route)
+                type != "fetch" -> route.abort()
+                url.substringBefore('?') == ankiUrl -> proxyRead(route) { response ->
+                    check(response.status() == 200)
+                    val queue = JsonParser.parseString(response.text()).asJsonObject
+                    for (item in queue["items"].asJsonArray) {
+                        val id = item.asJsonObject["page_id"].asString
+                        // A rescheduled card takes its last position in the queue.
+                        cards.remove(id)
+                        cards.add(id)
+                    }
+                    if (queue["next_cursor"].isJsonNull) {
+                        check(cards.isNotEmpty())
+                        blocksUrl = "$ankiUrl/${cards.first()}/blocks"
+                    }
+                }
+                url == blocksUrl -> proxyRead(route) { response ->
+                    check(response.status() == 200)
+                    blocks = JsonParser.parseString(response.text()).asJsonObject
+                }
+                else -> route.abort()
+            }
+        }
+        check(page.navigate("$base/anki/")?.status() == 200)
+        val reviewer = page.getByRole(AriaRole.REGION, Page.GetByRoleOptions().setName("Anki").setExact(true))
+        // Allow for paginated reads and the client's 52-second blocks deadline.
+        val options = LocatorAssertions.HasAttributeOptions().setTimeout(120_000.0)
+        assertThat(reviewer).hasAttribute("aria-busy", "false", options)
+        return reviewer to checkNotNull(blocks)
+    }
 
     private fun mockAnki(page: Page) {
         val card = JsonParser.parseString(ankiCard).asJsonObject
@@ -231,26 +340,26 @@ class HomeLinksTest {
         ]
     """.trimIndent()
 
-    private fun authenticatePreview(page: Page) {
-        val token = System.getenv("ABYSS_PREVIEW_OIDC_TOKEN") ?: return
-        require(base.matches(Regex("""https://abyss-[a-z0-9]{9}-46ki75s-projects\.vercel\.app"""))) {
-            "Refusing to send the OIDC token outside an Abyss deployment"
+    private fun proxyRead(route: Route, inspect: (APIResponse) -> Unit = {}) {
+        val request = route.request()
+        if (request.method() != "GET" || !request.url().startsWith("$base/")) return route.abort()
+        val options = Route.FetchOptions().setMaxRedirects(0).setTimeout(60_000.0)
+        if (previewToken != null) {
+            options.setHeaders(request.headers() + ("x-vercel-trusted-oidc-idp-token" to previewToken))
         }
-        // Trusted Sources checks every request. Never forward the token on redirects.
-        page.route("$base/**") { route ->
-            val headers = route.request().headers() + ("x-vercel-trusted-oidc-idp-token" to token)
-            val options = Route.FetchOptions().setHeaders(headers).setMaxRedirects(0)
-            val response = try {
-                route.fetch(options)
-            } catch (_: PlaywrightException) {
-                // Playwright includes request headers in fetch errors and JUnit reports.
-                error("Could not fetch ${route.request().url()} from the protected Preview")
-            }
-            try {
-                route.fulfill(Route.FulfillOptions().setResponse(response))
-            } finally {
-                response.dispose()
-            }
+        val response = try {
+            route.fetch(options)
+        } catch (_: PlaywrightException) {
+            // Playwright includes request headers in fetch errors and JUnit reports.
+            error("Could not fetch from Abyss")
+        }
+        try {
+            // Do not let Chromium follow a redirect outside the route guard either.
+            check(response.status() !in 300..399) { "Unexpected redirect from Abyss" }
+            inspect(response)
+            route.fulfill(Route.FulfillOptions().setResponse(response))
+        } finally {
+            response.dispose()
         }
     }
 }

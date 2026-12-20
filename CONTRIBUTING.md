@@ -50,7 +50,7 @@ Vite prerenders `/docs` and copies `/openapi.json` into `dist/client`. Scalar lo
 
 [Axum middleware](crates/abyss-http-api-rust/src/logging.rs) and [Nitro hooks](packages/abyss-http-api-node/server/logging.ts) log once when a response is ready. `duration_ms` excludes body transmission. Both APIs use human-readable output when stdout is a terminal and JSON Lines otherwise, including on Vercel. In JSON mode, 4xx responses log at `WARN`, 5xx at `ERROR`, and other responses at `INFO`. Only errors go to stderr.
 
-Use the matched `http.route` template, never the raw URL. Omit it when no route matches. Keep credentials, headers, bodies, and internal error details out of log fields. The JSON uses [OpenTelemetry HTTP attribute names](https://opentelemetry.io/docs/specs/semconv/registry/attributes/http/); it is not an OTLP export.
+Use the matched `http.route` template, never the raw URL. Omit it when no route matches. Keep credentials, headers, bodies, and internal error details out of log fields. For Anki queue failures, use the fixed `error.type` category and optional `upstream.status_code` to distinguish configuration, Notion, transport, decoding, and card validation failures. Never log cursors or card identifiers. The JSON uses [OpenTelemetry HTTP attribute names](https://opentelemetry.io/docs/specs/semconv/registry/attributes/http/); it is not an OTLP export.
 
 ## API coverage
 
@@ -73,7 +73,7 @@ The Tests workflow saves available JUnit reports even when tests fail. GitHub ke
 
 ## End-to-end tests
 
-The API suite reads [bookmarks and English phrases](README.md#notion-collections) through the Rust API. It does not access Anki or write to Notion. Configure `NOTION_TOKEN`, `NOTION_BOOKMARK_DATA_SOURCE_ID`, and `NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID` on the development or Preview server, not in the test client or GitHub Actions. Without those settings, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
+Configure the [three Notion collections](README.md#notion-collections) with a nonproduction connection on the development or Preview server. Never give the test clients or GitHub Actions Notion credentials. Both suites are read-only against Notion. Seed the Anki test collection with at least one valid card for review and a second card to exercise cursor pagination. Without these services, use `mise run --silent qa:smoke` for local routing and readiness checks instead.
 
 With `mise run dev` running, use a second terminal at the repository root:
 
@@ -82,8 +82,8 @@ mise run --silent qa:e2e:install  # Install headless Chromium once and after Pla
 mise run --silent qa:e2e          # Run both suites against http://127.0.0.1:3000
 ```
 
-- `mise run --silent qa:e2e:api` checks [both readiness endpoints](crates/abyss-e2e-api/tests/readiness.rs) and the cache policy and record structure of [bookmarks](crates/abyss-e2e-api/tests/bookmark.rs) and [English phrases](crates/abyss-e2e-api/tests/english_phrase.rs). It validates JSON Render element references and optional audio URLs without downloading audio. Empty collections are valid. No browser is required.
-- `mise run --silent qa:e2e:web` uses [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HomeLinksTest.kt) in Chromium to check theme switching, bookmark search and refresh, English phrase navigation, Anki reveal and grading, health links, bookmark and English phrase routes in Scalar, and a Node.js health request from Scalar. Browser tests intercept all three collections with synthetic responses, including Anki writes, to avoid changing Notion or exposing private records in reports.
+- `mise run --silent qa:e2e:api` checks [both readiness endpoints](crates/abyss-e2e-api/tests/readiness.rs) and the cache policy and record structure of [bookmarks](crates/abyss-e2e-api/tests/bookmark.rs), [English phrases](crates/abyss-e2e-api/tests/english_phrase.rs), and [Anki](crates/abyss-e2e-api/tests/anki.rs). The Anki test requests one card first, follows every cursor, then reads the first card and all three JSON Render sections. Check the run output: a single-card source verifies reads but not pagination. Bookmarks and phrases may be empty.
+- `mise run --silent qa:e2e:web` runs [Kotlin and Playwright](jvm/abyss-e2e-web/src/test/kotlin/HomeLinksTest.kt) in Chromium. The live `/anki/` journey loads the queue at the default page size, verifies the first card's blocks request, and reveals its answer and explanation. It blocks writes and external resources. Separate browser journeys use synthetic records for grading, bookmark search and refresh, and English phrase navigation. The suite also checks theme switching, health links, and Scalar.
 
 For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a unique Abyss deployment URL. Leave it unset for local tests. From a linked checkout, use the project's [development OIDC identity](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#default-access) to test a Preview without copying a token into your shell history:
 

@@ -64,16 +64,18 @@ Set `NOTION_ANKI_DATA_SOURCE_ID` to the shared card collection. The API creates 
 
 Keep [Vercel Authentication for All Deployments](https://vercel.com/docs/deployment-protection#all-deployments) enabled. There is no second login or per-user authorization: anyone who can access the deployment, including through a protection bypass, can modify cards. Use a test database and a nonproduction connection for Preview and local development.
 
-Use these exact Notion property names: `title` (title), `description` (rich text), `tags` (multi-select), `isReviewRequired` (checkbox), `easeFactor` and `repetitionCount` (numbers), and `nextReviewAt` (date). The two numbers and date must be populated. The server converts [Notion dates](https://developers.notion.com/reference/page-property-values#date) with an offset or named time zone to UTC. Dates without a time are due at midnight UTC. The manual review flag does not change the schedule.
+Use these exact Notion property names: `title` (title), `description` (rich text), `tags` (multi-select), `isReviewRequired` (checkbox), `easeFactor` and `repetitionCount` (numbers), and `nextReviewAt` (date). The server converts [Notion dates](https://developers.notion.com/reference/page-property-values#date) with an offset or named time zone to UTC. Dates without a time are due at midnight UTC.
 
-| Method | Path under `/api/rust/anki` | Behavior                                                                                                                                                                         |
-| ------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | Collection root             | Returns `{ items, next_cursor }` sorted by `nextReviewAt` ascending, including future cards. Pass `page_size` (1–100, default 100) and `next_cursor` until the cursor is `null`. |
-| GET    | `/{page_id}`                | Returns card metadata including the server-calculated `is_due`.                                                                                                                  |
-| GET    | `/{page_id}/blocks`         | Returns independent `front`, `back`, and `explanation` JSON Render specs for the Elmethis block catalog.                                                                         |
-| POST   | Collection root             | Send `{}` or `{ "title": "Example" }` to create an immediately due card with ease 2.5, zero repetitions, and three blank sections.                                               |
-| PATCH  | `/{page_id}`                | Set `is_review_required`, `in_trash`, or both. `in_trash: true` moves the page to Notion Trash, not the archive. Use `false` to restore it.                                      |
-| POST   | `/{page_id}/reviews`        | Send `{ "rating": 4 }`. The server reads the stored schedule, computes and saves the new one, and returns the saved metadata.                                                    |
+For existing cards, a blank `nextReviewAt` means due now, a blank `easeFactor` defaults to 2.5, and a blank `repetitionCount` defaults to 0. Each default applies independently. Reading or flagging a card does not fill in blank cells. Grading saves the updated schedule to Notion.
+
+| Method | Path under `/api/rust/anki` | Behavior                                                                                                                                                         |
+| ------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | Collection root             | Returns `{ items, next_cursor }` in Notion’s ascending `nextReviewAt` order. Pass `page_size` (1–100, default 100) and `next_cursor` until the cursor is `null`. |
+| GET    | `/{page_id}`                | Returns card metadata including the server-calculated `is_due`.                                                                                                  |
+| GET    | `/{page_id}/blocks`         | Returns independent `front`, `back`, and `explanation` JSON Render specs for the Elmethis block catalog.                                                         |
+| POST   | Collection root             | Send `{}` or `{ "title": "Example" }` to create an immediately due card with ease 2.5, zero repetitions, and three blank sections.                               |
+| PATCH  | `/{page_id}`                | Set `is_review_required`, `in_trash`, or both. `in_trash: true` moves the page to Notion Trash, not the archive. Use `false` to restore it.                      |
+| POST   | `/{page_id}/reviews`        | Send `{ "rating": 4 }`. The server reads the stored schedule, computes and saves the new one, and returns the saved metadata.                                    |
 
 The queue supports up to [10,000 results per Notion query](https://developers.notion.com/reference/query-a-data-source#pagination-limit). If Notion marks a query incomplete, the list endpoint returns HTTP 502 (`Incomplete Anki query`) instead of a partial queue. Reducing `page_size` does not change this limit.
 

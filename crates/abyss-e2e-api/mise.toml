@@ -1,2 +1,2 @@
 [tasks.e2e]
-run = "cargo nextest run --locked --run-ignored only"
+run = "cargo nextest run --locked --run-ignored only --success-output immediate"

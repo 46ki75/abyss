@@ -68,6 +68,11 @@ pub trait AnkiRepository: Send + Sync + 'static {
     /// Failure accessing the collection.
     type Error: std::error::Error + Send + Sync;
 
+    /// Safe queue failure category and optional upstream HTTP status for request logs.
+    fn list_failure(_error: &Self::Error) -> (&'static str, Option<u16>) {
+        ("anki.source", None)
+    }
+
     /// Read one page in ascending due order.
     fn list(
         &self,

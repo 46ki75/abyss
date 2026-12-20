@@ -17,6 +17,12 @@ mod tests;
 /// Reads and writes cards in the configured Anki data source.
 pub struct NotionAnkiRepository(DataSource);
 
+// A blank Notion cell is valid on read, but cannot confirm a schedule we just wrote.
+enum SchedulePolicy {
+    AllowBlanks,
+    RequireSaved,
+}
+
 impl NotionAnkiRepository {
     /// Anki uses `NOTION_TOKEN` and `NOTION_ANKI_DATA_SOURCE_ID`.
     pub fn from_env() -> Result<Self, reqwest::Error> {
@@ -32,7 +38,12 @@ impl NotionAnkiRepository {
         self.0.id()?.parse().map_err(|_| NotionError::DataSource)
     }
 
-    async fn write(&self, id: Option<Uuid>, body: Value) -> Result<Card, NotionError> {
+    async fn write(
+        &self,
+        id: Option<Uuid>,
+        body: Value,
+        policy: SchedulePolicy,
+    ) -> Result<Card, NotionError> {
         let source = self.source_id()?;
         let request = match id {
             Some(id) => self.0.request(Method::PATCH, &format!("pages/{id}"))?,
@@ -41,7 +52,7 @@ impl NotionAnkiRepository {
         // Do not replay a mutation when the outcome of the first write is unknown.
         let response = request.json(&body).send().await?;
         let page: Page = DataSource::decode(response).await?;
-        page.into_card(source, id)
+        page.into_card(source, id, policy)
     }
 }
 
@@ -56,6 +67,21 @@ impl From<NotionError> for ListError<NotionError> {
 
 impl AnkiRepository for NotionAnkiRepository {
     type Error = NotionError;
+
+    fn list_failure(error: &NotionError) -> (&'static str, Option<u16>) {
+        match error {
+            NotionError::MissingToken | NotionError::DataSource => ("anki.configuration", None),
+            NotionError::NotFound => ("anki.upstream", Some(404)),
+            NotionError::Status(status) => ("anki.upstream", Some(status.as_u16())),
+            NotionError::Request(e) if e.is_timeout() => ("anki.timeout", None),
+            NotionError::Request(e) if e.is_decode() => ("anki.decode", None),
+            NotionError::Request(_) => ("anki.transport", None),
+            NotionError::InvalidMetadata(kind) => (kind, None),
+            NotionError::InvalidResponse | NotionError::IncompleteQuery => {
+                ("anki.invalid_response", None)
+            }
+        }
+    }
 
     async fn list(
         &self,
@@ -73,7 +99,13 @@ impl AnkiRepository for NotionAnkiRepository {
         let (pages, next_cursor) = self.0.query_page::<Page>(&body).await?;
         let items = pages
             .into_iter()
-            .map(|page| page.into_card(source, None))
+            .map(|page| {
+                page.into_card(source, None, SchedulePolicy::AllowBlanks)
+                    .map_err(|err| match err {
+                        NotionError::InvalidMetadata(_) => err,
+                        _ => NotionError::InvalidMetadata("anki.card_metadata"),
+                    })
+            })
             .collect::<Result<_, _>>()?;
         Ok(CardPage { items, next_cursor })
     }
@@ -83,7 +115,7 @@ impl AnkiRepository for NotionAnkiRepository {
         let request = self.0.request(Method::GET, &format!("pages/{id}"))?;
         match DataSource::read::<Page>(request)
             .await
-            .and_then(|page| page.into_card(source, Some(id)))
+            .and_then(|page| page.into_card(source, Some(id), SchedulePolicy::AllowBlanks))
         {
             Ok(card) => Ok(Some(card)),
             Err(NotionError::NotFound) => Ok(None),
@@ -123,14 +155,18 @@ impl AnkiRepository for NotionAnkiRepository {
                 "parent":{"type":"data_source_id", "data_source_id":self.source_id()?},
                 "properties":properties, "children":children,
             }),
+            SchedulePolicy::RequireSaved,
         )
         .await
     }
 
     async fn update(&self, card: &Card, change: Change) -> Result<Card, Self::Error> {
         let mut body = json!({});
-        match change {
-            Change::Review(schedule) => body["properties"] = schedule_properties(schedule),
+        let policy = match change {
+            Change::Review(schedule) => {
+                body["properties"] = schedule_properties(schedule);
+                SchedulePolicy::RequireSaved
+            }
             Change::Flags {
                 is_review_required,
                 in_trash,
@@ -141,9 +177,10 @@ impl AnkiRepository for NotionAnkiRepository {
                 if let Some(trashed) = in_trash {
                     body["in_trash"] = json!(trashed);
                 }
+                SchedulePolicy::AllowBlanks
             }
-        }
-        self.write(Some(card.page_id), body).await
+        };
+        self.write(Some(card.page_id), body, policy).await
     }
 }
 
@@ -224,12 +261,27 @@ struct Properties {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Property {
-    Title { title: Vec<PlainText> },
-    RichText { rich_text: Vec<PlainText> },
-    Number { number: f64 },
-    Date { date: Date },
-    MultiSelect { multi_select: Vec<Tag> },
-    Checkbox { checkbox: bool },
+    Title {
+        title: Vec<PlainText>,
+    },
+    RichText {
+        rich_text: Vec<PlainText>,
+    },
+    // Notion sends explicit nulls for blank cells. A missing key is malformed.
+    Number {
+        #[serde(deserialize_with = "Option::deserialize")]
+        number: Option<f64>,
+    },
+    Date {
+        #[serde(deserialize_with = "Option::deserialize")]
+        date: Option<Date>,
+    },
+    MultiSelect {
+        multi_select: Vec<Tag>,
+    },
+    Checkbox {
+        checkbox: bool,
+    },
 }
 
 #[derive(Deserialize)]
@@ -260,7 +312,12 @@ impl Date {
 }
 
 impl Page {
-    fn into_card(self, source: Uuid, expected: Option<Uuid>) -> Result<Card, NotionError> {
+    fn into_card(
+        self,
+        source: Uuid,
+        expected: Option<Uuid>,
+        policy: SchedulePolicy,
+    ) -> Result<Card, NotionError> {
         if self.object != "page" || expected.is_some_and(|id| self.id != id) {
             return Err(NotionError::InvalidResponse);
         }
@@ -287,16 +344,29 @@ impl Page {
         if !Url::parse(&self.url).is_ok_and(|url| matches!(url.scheme(), "http" | "https")) {
             return Err(NotionError::InvalidResponse);
         }
+        if matches!(policy, SchedulePolicy::RequireSaved)
+            && (ease_factor.is_none() || count.is_none() || date.is_none())
+        {
+            return Err(NotionError::InvalidResponse);
+        }
+        let mut schedule = Schedule::new(Timestamp::now());
+        if let Some(ease) = ease_factor {
+            schedule.ease_factor = ease;
+        }
+        if let Some(count) = count {
+            // A float-to-u32 cast truncates and saturates like Internal's unsigned().
+            schedule.repetition_count = count as u32;
+        }
+        if let Some(date) = date {
+            schedule.next_review_at = date
+                .due_at()
+                .map_err(|_| NotionError::InvalidMetadata("anki.review_date"))?;
+        }
         Ok(Card {
             page_id: self.id,
             title: text(title),
             description: text(rich_text),
-            // A float-to-u32 cast truncates and saturates like Internal's unsigned().
-            schedule: Schedule {
-                ease_factor,
-                repetition_count: count as u32,
-                next_review_at: date.due_at().map_err(|_| NotionError::InvalidResponse)?,
-            },
+            schedule,
             created_at: self.created_time,
             updated_at: self.last_edited_time,
             tags,

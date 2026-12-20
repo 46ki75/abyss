@@ -57,6 +57,14 @@ impl IntoResponse for Error {
                     error: "Card exceeds the renderer nesting limit",
                 },
             ),
+            Self::QueueUnavailable { kind, status } => {
+                let failure = crate::logging::Failure {
+                    kind,
+                    upstream_status: status,
+                };
+                return (axum::Extension(failure), Self::Unavailable.into_response())
+                    .into_response();
+            }
             Self::Unavailable => (StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_ERROR),
         };
         (status, Json(error)).into_response()
@@ -71,9 +79,12 @@ pub(super) struct AnkiResponse {
     title: Option<String>,
     #[schema(required = true)]
     description: Option<String>,
+    /// Defaults to 2.5 if the Notion number is blank.
     ease_factor: f64,
+    /// Defaults to zero if the Notion number is blank.
     #[schema(format = Int64, minimum = 0, maximum = 4_294_967_295_u32)]
     repetition_count: u32,
+    /// A blank Notion date is due immediately and uses the server's current time.
     #[schema(format = "date-time")]
     next_review_at: String,
     /// Due at the time the server generated this response.
@@ -205,7 +216,7 @@ fn page_id(path: PageId) -> Result<Uuid, Error> {
     path.map(|Path(id)| id).map_err(|_| Error::InvalidInput)
 }
 
-/// List one page of cards, earliest review first, including future cards.
+/// List cards in Notion's ascending `nextReviewAt` order, including blank and future dates.
 #[utoipa::path(get, path = "/anki", tag = "anki",
     params(
         ("page_size" = Option<u8>, Query, minimum = 1, maximum = 100, description = "Cards per page (default 100)"),

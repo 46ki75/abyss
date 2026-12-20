@@ -36,6 +36,15 @@ fn page() -> Value {
     })
 }
 
+fn unscheduled_page() -> Value {
+    let mut row = page();
+    let props = &mut row["properties"];
+    props["nextReviewAt"]["date"] = Value::Null;
+    props["easeFactor"]["number"] = Value::Null;
+    props["repetitionCount"]["number"] = Value::Null;
+    row
+}
+
 struct TestApi {
     url: String,
     client: Client,
@@ -177,6 +186,201 @@ async fn paginates_in_due_order_and_returns_normalized_metadata() -> Result<(), 
 }
 
 #[tokio::test]
+async fn keeps_cards_with_blank_schedules_on_page_eleven() -> Result<(), NotionError> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let stub = Router::new().route(
+        QUERY,
+        post(move |Json(body): Json<Value>| {
+            let index = count.fetch_add(1, Ordering::Relaxed);
+            async move {
+                let cursor = |n| format!("s:synthetic:{}:{}+/=&", n * 100, "x".repeat(480));
+                assert_eq!(body["page_size"], 100);
+                if index > 0 {
+                    assert_eq!(body["start_cursor"], cursor(index));
+                }
+                let mut rows = if index < 10 {
+                    vec![page(); 100]
+                } else {
+                    let mut no_date = page();
+                    no_date["properties"]["nextReviewAt"]["date"] = Value::Null;
+                    no_date["properties"]["easeFactor"]["number"] = json!(2.1);
+                    vec![no_date, unscheduled_page()]
+                };
+                for (i, row) in rows.iter_mut().enumerate() {
+                    row["id"] = json!(Uuid::from_u128((index * 100 + i + 1) as u128));
+                }
+                Json(json!({
+                    "results": rows,
+                    "has_more": index < 10,
+                    "next_cursor": (index < 10).then(|| cursor(index + 1)),
+                }))
+            }
+        }),
+    );
+    with_api(stub, async |api| {
+        let mut suffix = String::new();
+        let mut total = 0;
+        for number in 1..=11 {
+            let data = api.request(Method::GET, &suffix, Value::Null, 200).await?;
+            total += data["items"].as_array().expect("queue items").len();
+            if number == 11 {
+                assert_eq!(data.get("next_cursor"), Some(&Value::Null));
+                let items = &data["items"];
+                assert_eq!(items[0]["ease_factor"], 2.1);
+                assert_eq!(items[0]["repetition_count"], 1);
+                assert_eq!(items[1]["ease_factor"], 2.5);
+                assert_eq!(items[1]["repetition_count"], 0);
+                for i in 0..2 {
+                    assert_eq!(items[i]["is_due"], true);
+                    assert_eq!(
+                        items[i]["page_id"],
+                        json!(Uuid::from_u128(1001 + i as u128))
+                    );
+                }
+                break;
+            }
+            let mut url = Url::parse(&api.url).expect("API URL");
+            url.query_pairs_mut()
+                .append_pair("next_cursor", data["next_cursor"].as_str().expect("cursor"));
+            suffix = format!("?{}", url.query().expect("query"));
+        }
+        assert_eq!(total, 1002);
+        assert_eq!(calls.load(Ordering::Relaxed), 11);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn recovers_a_transient_continuation_without_restarting_or_skipping()
+-> Result<(), NotionError> {
+    for (status, after, expected_calls) in [
+        (500, "0", 2),
+        (502, "0", 2),
+        (503, "0", 2),
+        (504, "0", 2),
+        (529, "0", 2),
+        (429, "30", 1),
+        (503, "invalid", 1),
+        (400, "0", 1),
+    ] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let stub = Router::new().route(
+            QUERY,
+            post(move |Json(body): Json<Value>| {
+                let attempt = count.fetch_add(1, Ordering::Relaxed);
+                async move {
+                    assert_eq!(body["start_cursor"], "next/+=");
+                    assert_eq!(body["page_size"], 100);
+                    assert!(attempt < 2);
+                    // A persistent 500 still fails the queue after one retry.
+                    let (status, body) = if attempt == 0 || status == 500 {
+                        (
+                            StatusCode::from_u16(status).expect("valid status"),
+                            json!({"message":"private"}),
+                        )
+                    } else {
+                        (
+                            StatusCode::OK,
+                            json!({"results":[page()], "has_more":false}),
+                        )
+                    };
+                    (status, [(header::RETRY_AFTER, after)], Json(body))
+                }
+            }),
+        );
+        with_api(stub, async |api| {
+            let recovers = expected_calls == 2 && status != 500;
+            let data = api
+                .request(
+                    Method::GET,
+                    "?next_cursor=next%2F%2B%3D",
+                    Value::Null,
+                    if recovers { 200 } else { 500 },
+                )
+                .await?;
+            if recovers {
+                assert_eq!(data["items"][0]["page_id"], CARD);
+            }
+            assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn classifies_failed_continuations_without_disclosing_notion_data() -> Result<(), NotionError>
+{
+    use crate::{anki::use_case::Anki, logging::Failure};
+    use axum::response::IntoResponse;
+
+    let mut invalid = page();
+    invalid["properties"]["nextReviewAt"]["date"]["start"] = json!("not a date");
+    let mut malformed = page();
+    malformed["properties"]["description"] = Value::Null;
+    for (status, body, kind, upstream) in [
+        (
+            StatusCode::OK,
+            json!({"results":[page(), invalid],"has_more":false}),
+            "anki.review_date",
+            None,
+        ),
+        (
+            StatusCode::OK,
+            json!({"results":[malformed],"has_more":false}),
+            "anki.card_metadata",
+            None,
+        ),
+        (
+            StatusCode::OK,
+            json!({"results":[],"has_more":true,"next_cursor":"private-cursor"}),
+            "anki.invalid_response",
+            None,
+        ),
+        (
+            StatusCode::OK,
+            json!({"unexpected":"private-data"}),
+            "anki.decode",
+            None,
+        ),
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"message":"private-error"}),
+            "anki.upstream",
+            Some(400),
+        ),
+    ] {
+        let stub = Router::new().route(QUERY, post(async move || (status, Json(body))));
+        with_source(stub, Some(ID), async |source| {
+            let anki = Anki {
+                repository: NotionAnkiRepository(source),
+            };
+            let Err(error) = anki.list(100, Some("private-cursor")).await else {
+                panic!("must not publish a partial queue");
+            };
+            let response = error.into_response();
+            let failure = response
+                .extensions()
+                .get::<Failure>()
+                .expect("log category");
+            assert_eq!((failure.kind, failure.upstream_status), (kind, upstream));
+            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            let bytes = axum::body::to_bytes(response.into_body(), 100)
+                .await
+                .expect("small error");
+            assert_eq!(bytes, r#"{"error":"Internal Server Error"}"#);
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn distinguishes_a_capped_query_from_an_empty_or_complete_queue() -> Result<(), NotionError> {
     for more in [true, false] {
         let stub = Router::new().route(QUERY, post(async move || Json(json!({
@@ -200,7 +404,11 @@ fn trims_metadata_like_the_original_javascript_api() -> Result<(), NotionError> 
     row["properties"]["description"]["rich_text"] = json!([{"plain_text":" \u{feff}"}]);
     let card = serde_json::from_value::<Page>(row)
         .expect("valid page")
-        .into_card(ID.parse().expect("source ID"), None)?;
+        .into_card(
+            ID.parse().expect("source ID"),
+            None,
+            SchedulePolicy::AllowBlanks,
+        )?;
     assert_eq!(card.title.as_deref(), Some("Card\u{85}"));
     assert_eq!(card.description, None);
     Ok(())
@@ -351,6 +559,118 @@ async fn grades_from_the_stored_state_and_returns_only_the_confirmed_write()
         assert_eq!(result["is_due"], false);
         assert_eq!(result["is_review_required"], true);
         assert_eq!(result["updated_at"], "2026-03-02T12:00:00Z");
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn blank_schedule_numbers_do_not_reset_other_values() -> Result<(), NotionError> {
+    for (ease, count, expected_ease, expected_count) in [
+        (Value::Null, json!(7), 2.5, 7),
+        (json!(1.8), Value::Null, 1.8, 0),
+    ] {
+        let mut row = page();
+        row["properties"]["easeFactor"]["number"] = ease;
+        row["properties"]["repetitionCount"]["number"] = count;
+        row["properties"]["nextReviewAt"]["date"]["start"] = json!("2999-01-02");
+        let stub = Router::new().route(PAGE_PATH, get(async move || Json(row)));
+        with_api(stub, async |api| {
+            let card = api
+                .request(Method::GET, &format!("/{CARD}"), Value::Null, 200)
+                .await?;
+            assert_eq!(card["ease_factor"], expected_ease);
+            assert_eq!(card["repetition_count"], expected_count);
+            assert_eq!(card["next_review_at"], "2999-01-02T00:00:00.000Z");
+            assert_eq!(card["is_due"], false);
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn blank_schedule_is_not_written_until_grading() -> Result<(), NotionError> {
+    let writes = Arc::new(AtomicUsize::new(0));
+    let count = writes.clone();
+    let stub = Router::new().route(
+        PAGE_PATH,
+        get(async || Json(unscheduled_page())).patch(move |Json(body): Json<Value>| {
+            let index = count.fetch_add(1, Ordering::Relaxed);
+            async move {
+                let mut saved = unscheduled_page();
+                let props = &body["properties"];
+                if index == 0 {
+                    assert_eq!(props, &json!({"isReviewRequired":{"checkbox":false}}));
+                    saved["properties"]["isReviewRequired"]["checkbox"] = json!(false);
+                } else {
+                    assert_eq!(props["easeFactor"]["number"], 2.5);
+                    assert_eq!(props["repetitionCount"]["number"], 1);
+                    for (key, ty) in [
+                        ("easeFactor", "number"),
+                        ("repetitionCount", "number"),
+                        ("nextReviewAt", "date"),
+                    ] {
+                        saved["properties"][key][ty] = props[key][ty].clone();
+                    }
+                }
+                Json(saved)
+            }
+        }),
+    );
+    with_api(stub, async |api| {
+        let path = format!("/{CARD}");
+        let before = Timestamp::now().as_millisecond();
+        let read = api.request(Method::GET, &path, Value::Null, 200).await?;
+        let due = read["next_review_at"]
+            .as_str()
+            .expect("due date")
+            .parse::<Timestamp>()
+            .expect("timestamp");
+        assert!((before..=Timestamp::now().as_millisecond()).contains(&due.as_millisecond()));
+        assert_eq!(read["is_due"], true);
+        assert_eq!(writes.load(Ordering::Relaxed), 0);
+        let flag = api
+            .request(
+                Method::PATCH,
+                &path,
+                json!({"is_review_required":false}),
+                200,
+            )
+            .await?;
+        assert_eq!(flag["is_review_required"], false);
+        assert_eq!(flag["is_due"], true);
+        let graded = api
+            .request(
+                Method::POST,
+                &format!("{path}/reviews"),
+                json!({"rating":4}),
+                200,
+            )
+            .await?;
+        assert_eq!(graded["repetition_count"], 1);
+        assert_eq!(graded["is_due"], false);
+        assert_eq!(writes.load(Ordering::Relaxed), 2);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn a_blank_write_response_does_not_confirm_a_grade() -> Result<(), NotionError> {
+    let stub = Router::new().route(
+        PAGE_PATH,
+        get(async || Json(page())).patch(async || Json(unscheduled_page())),
+    );
+    with_api(stub, async |api| {
+        api.request(
+            Method::POST,
+            &format!("/{CARD}/reviews"),
+            json!({"rating":4}),
+            500,
+        )
+        .await?;
         Ok(())
     })
     .await
@@ -635,7 +955,14 @@ async fn rejects_malformed_schedules_and_mismatched_page_ids_before_grading()
     let mut invalid_date = page();
     invalid_date["properties"]["nextReviewAt"]["date"]["start"] = json!("not a date");
     let mut missing_number = page();
-    missing_number["properties"]["repetitionCount"]["number"] = Value::Null;
+    missing_number["properties"]["repetitionCount"] = json!({"type":"number"});
+    let mut wrong_type = page();
+    wrong_type["properties"]["easeFactor"]["number"] = json!("invalid");
+    let mut missing_property = page();
+    missing_property["properties"]
+        .as_object_mut()
+        .expect("properties")
+        .remove("nextReviewAt");
     let mut missing_zone = page();
     missing_zone["properties"]["nextReviewAt"]["date"]["start"] = json!("2026-01-01T09:00:00");
     let mut invalid_zone = missing_zone.clone();
@@ -644,6 +971,8 @@ async fn rejects_malformed_schedules_and_mismatched_page_ids_before_grading()
         wrong_id,
         invalid_date,
         missing_number,
+        wrong_type,
+        missing_property,
         missing_zone,
         invalid_zone,
     ] {
