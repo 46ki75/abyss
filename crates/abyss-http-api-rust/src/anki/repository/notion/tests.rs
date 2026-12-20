@@ -177,6 +177,185 @@ async fn paginates_in_due_order_and_returns_normalized_metadata() -> Result<(), 
 }
 
 #[tokio::test]
+async fn follows_a_long_opaque_cursor_past_one_thousand_cards() -> Result<(), NotionError> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let stub = Router::new().route(
+        QUERY,
+        post(move |Json(body): Json<Value>| {
+            let index = count.fetch_add(1, Ordering::Relaxed);
+            async move {
+                let cursor = |n| format!("s:synthetic:{}:{}+/=&", n * 100, "x".repeat(480));
+                assert_eq!(body["page_size"], 100);
+                if index > 0 {
+                    assert_eq!(body["start_cursor"], cursor(index));
+                }
+                let rows: Vec<_> = (0..if index < 10 { 100 } else { 1 })
+                    .map(|i| {
+                        let mut row = page();
+                        row["id"] = json!(Uuid::from_u128((index * 100 + i + 1) as u128));
+                        row
+                    })
+                    .collect();
+                Json(json!({
+                    "results": rows,
+                    "has_more": index < 10,
+                    "next_cursor": (index < 10).then(|| cursor(index + 1)),
+                }))
+            }
+        }),
+    );
+    with_api(stub, async |api| {
+        let mut suffix = String::new();
+        let mut total = 0;
+        for number in 1..=11 {
+            let data = api.request(Method::GET, &suffix, Value::Null, 200).await?;
+            total += data["items"].as_array().expect("queue items").len();
+            if number == 11 {
+                assert_eq!(data.get("next_cursor"), Some(&Value::Null));
+                break;
+            }
+            let mut url = Url::parse(&api.url).expect("API URL");
+            url.query_pairs_mut()
+                .append_pair("next_cursor", data["next_cursor"].as_str().expect("cursor"));
+            suffix = format!("?{}", url.query().expect("query"));
+        }
+        assert_eq!(total, 1001);
+        assert_eq!(calls.load(Ordering::Relaxed), 11);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn recovers_a_transient_continuation_without_restarting_or_skipping()
+-> Result<(), NotionError> {
+    for (status, after, expected_calls) in [
+        (500, "0", 2),
+        (502, "0", 2),
+        (503, "0", 2),
+        (504, "0", 2),
+        (529, "0", 2),
+        (429, "30", 1),
+        (503, "invalid", 1),
+        (400, "0", 1),
+    ] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let stub = Router::new().route(
+            QUERY,
+            post(move |Json(body): Json<Value>| {
+                let attempt = count.fetch_add(1, Ordering::Relaxed);
+                async move {
+                    assert_eq!(body["start_cursor"], "next/+=");
+                    assert_eq!(body["page_size"], 100);
+                    assert!(attempt < 2);
+                    // A persistent 500 still fails the queue after one retry.
+                    let (status, body) = if attempt == 0 || status == 500 {
+                        (
+                            StatusCode::from_u16(status).expect("valid status"),
+                            json!({"message":"private"}),
+                        )
+                    } else {
+                        (
+                            StatusCode::OK,
+                            json!({"results":[page()], "has_more":false}),
+                        )
+                    };
+                    (status, [(header::RETRY_AFTER, after)], Json(body))
+                }
+            }),
+        );
+        with_api(stub, async |api| {
+            let recovers = expected_calls == 2 && status != 500;
+            let data = api
+                .request(
+                    Method::GET,
+                    "?next_cursor=next%2F%2B%3D",
+                    Value::Null,
+                    if recovers { 200 } else { 500 },
+                )
+                .await?;
+            if recovers {
+                assert_eq!(data["items"][0]["page_id"], CARD);
+            }
+            assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn classifies_failed_continuations_without_disclosing_notion_data() -> Result<(), NotionError>
+{
+    use crate::{anki::use_case::Anki, logging::Failure};
+    use axum::response::IntoResponse;
+
+    let mut invalid = page();
+    invalid["properties"]["nextReviewAt"]["date"] = Value::Null;
+    let mut malformed = page();
+    malformed["properties"]["description"] = Value::Null;
+    for (status, body, kind, upstream) in [
+        (
+            StatusCode::OK,
+            json!({"results":[page(), invalid],"has_more":false}),
+            "anki.missing_review_date",
+            None,
+        ),
+        (
+            StatusCode::OK,
+            json!({"results":[malformed],"has_more":false}),
+            "anki.card_metadata",
+            None,
+        ),
+        (
+            StatusCode::OK,
+            json!({"results":[],"has_more":true,"next_cursor":"private-cursor"}),
+            "anki.invalid_response",
+            None,
+        ),
+        (
+            StatusCode::OK,
+            json!({"unexpected":"private-data"}),
+            "anki.decode",
+            None,
+        ),
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"message":"private-error"}),
+            "anki.upstream",
+            Some(400),
+        ),
+    ] {
+        let stub = Router::new().route(QUERY, post(async move || (status, Json(body))));
+        with_source(stub, Some(ID), async |source| {
+            let anki = Anki {
+                repository: NotionAnkiRepository(source),
+            };
+            let Err(error) = anki.list(100, Some("private-cursor")).await else {
+                panic!("must not publish a partial queue");
+            };
+            let response = error.into_response();
+            let failure = response
+                .extensions()
+                .get::<Failure>()
+                .expect("log category");
+            assert_eq!((failure.kind, failure.upstream_status), (kind, upstream));
+            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            let bytes = axum::body::to_bytes(response.into_body(), 100)
+                .await
+                .expect("small error");
+            assert_eq!(bytes, r#"{"error":"Internal Server Error"}"#);
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn distinguishes_a_capped_query_from_an_empty_or_complete_queue() -> Result<(), NotionError> {
     for more in [true, false] {
         let stub = Router::new().route(QUERY, post(async move || Json(json!({

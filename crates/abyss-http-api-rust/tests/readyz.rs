@@ -106,6 +106,13 @@ async fn logs_each_response_without_request_or_dependency_secrets() -> TestResul
     for (method, path, route, status, level) in [
         ("GET", health, Some(health), 200, "INFO"),
         ("GET", ready, Some(ready), 503, "ERROR"),
+        (
+            "GET",
+            "/api/rust/anki",
+            Some("/api/rust/anki"),
+            500,
+            "ERROR",
+        ),
         ("GET", "/api/rust/private-path", None, 404, "WARN"),
         ("PROPFIND", "/api/rust/private-path", None, 404, "WARN"),
         (
@@ -131,11 +138,11 @@ async fn logs_each_response_without_request_or_dependency_secrets() -> TestResul
                 common::offline_anki(),
             ),
             method,
-            &format!("{path}?key=private-query"),
+            &format!("{path}?next_cursor=private-query"),
         )
         .await?;
         assert_eq!(response.status(), status);
-        let (output, other) = if status == 503 {
+        let (output, other) = if status >= 500 {
             (stderr, stdout)
         } else {
             (stdout, stderr)
@@ -146,6 +153,11 @@ async fn logs_each_response_without_request_or_dependency_secrets() -> TestResul
         assert_eq!(line.lines().count(), 1);
         assert!(!line.contains("private-") && !line.contains("internal dependency failure"));
         let log: Value = serde_json::from_str(line)?;
+        if path == "/api/rust/anki" {
+            assert_eq!(log["error.type"], "anki.configuration");
+        } else {
+            assert!(log.get("error.type").is_none());
+        }
         assert_eq!(log["level"], level);
         assert_eq!(log["service.name"], "abyss-http-api-rust");
         assert_eq!(log["message"], "Request completed");

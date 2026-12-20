@@ -34,6 +34,13 @@ pub fn subscriber(
         .with(format)
 }
 
+/// Safe diagnostics attached to the response, not sent to the client.
+#[derive(Clone, Copy)]
+pub(crate) struct Failure {
+    pub kind: &'static str,
+    pub upstream_status: Option<u16>,
+}
+
 pub(crate) async fn log_request(
     method: Method,
     route: Option<MatchedPath>,
@@ -44,6 +51,7 @@ pub(crate) async fn log_request(
     let response = next.run(request).await;
     let duration_ms = started.elapsed().as_micros() as f64 / 1000.0;
     let status = response.status();
+    let failure = response.extensions().get::<Failure>();
     let method = match method.as_str() {
         "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "CONNECT" | "OPTIONS" | "TRACE" | "PATCH" => {
             method.as_str()
@@ -60,6 +68,8 @@ pub(crate) async fn log_request(
                 http.request.method = method,
                 http.route = route.as_ref().map(MatchedPath::as_str),
                 http.response.status_code = status.as_u16(),
+                "error.type" = failure.map(|f| f.kind),
+                upstream.status_code = failure.and_then(|f| f.upstream_status),
                 duration_ms,
                 "Request completed"
             )

@@ -28,6 +28,10 @@ pub enum NotionError {
     IncompleteQuery,
     #[error("Unexpected Notion response")]
     InvalidResponse,
+    #[error("Unexpected Notion page metadata")]
+    InvalidMetadata(&'static str),
+    #[error("Notion rejected the request")]
+    Status(StatusCode),
 }
 
 impl DataSource {
@@ -93,13 +97,18 @@ impl DataSource {
             .ok_or(NotionError::InvalidResponse)?
             .send()
             .await?;
-        if response.status() == StatusCode::TOO_MANY_REQUESTS {
-            let seconds = response
-                .headers()
-                .get(RETRY_AFTER)
-                .and_then(|value| value.to_str().ok()?.parse::<u64>().ok())
-                .unwrap_or(1);
-            if seconds <= 1 {
+        // Notion also uses 529 for overload. Keep the existing one-retry
+        // budget and never shorten Retry-After to fit it.
+        if matches!(
+            response.status().as_u16(),
+            429 | 500 | 502 | 503 | 504 | 529
+        ) {
+            let delay = match response.headers().get(RETRY_AFTER) {
+                Some(value) => value.to_str().ok().and_then(|s| s.parse::<u64>().ok()),
+                None => Some(1),
+            };
+            if let Some(seconds @ 0..=1) = delay {
+                drop(response);
                 tokio::time::sleep(Duration::from_secs(seconds)).await;
                 response = request.send().await?;
             }
@@ -113,6 +122,9 @@ impl DataSource {
         match response.status() {
             StatusCode::NOT_FOUND => Err(NotionError::NotFound),
             status if status.is_success() => Ok(response.json().await?),
+            status if status.is_client_error() || status.is_server_error() => {
+                Err(NotionError::Status(status))
+            }
             _ => Err(NotionError::InvalidResponse),
         }
     }

@@ -57,6 +57,14 @@ impl IntoResponse for Error {
                     error: "Card exceeds the renderer nesting limit",
                 },
             ),
+            Self::QueueUnavailable { kind, status } => {
+                let failure = crate::logging::Failure {
+                    kind,
+                    upstream_status: status,
+                };
+                return (axum::Extension(failure), Self::Unavailable.into_response())
+                    .into_response();
+            }
             Self::Unavailable => (StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_ERROR),
         };
         (status, Json(error)).into_response()

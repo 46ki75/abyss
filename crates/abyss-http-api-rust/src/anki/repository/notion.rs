@@ -57,6 +57,21 @@ impl From<NotionError> for ListError<NotionError> {
 impl AnkiRepository for NotionAnkiRepository {
     type Error = NotionError;
 
+    fn list_failure(error: &NotionError) -> (&'static str, Option<u16>) {
+        match error {
+            NotionError::MissingToken | NotionError::DataSource => ("anki.configuration", None),
+            NotionError::NotFound => ("anki.upstream", Some(404)),
+            NotionError::Status(status) => ("anki.upstream", Some(status.as_u16())),
+            NotionError::Request(e) if e.is_timeout() => ("anki.timeout", None),
+            NotionError::Request(e) if e.is_decode() => ("anki.decode", None),
+            NotionError::Request(_) => ("anki.transport", None),
+            NotionError::InvalidMetadata(kind) => (kind, None),
+            NotionError::InvalidResponse | NotionError::IncompleteQuery => {
+                ("anki.invalid_response", None)
+            }
+        }
+    }
+
     async fn list(
         &self,
         size: u8,
@@ -73,7 +88,12 @@ impl AnkiRepository for NotionAnkiRepository {
         let (pages, next_cursor) = self.0.query_page::<Page>(&body).await?;
         let items = pages
             .into_iter()
-            .map(|page| page.into_card(source, None))
+            .map(|page| {
+                page.into_card(source, None).map_err(|err| match err {
+                    NotionError::InvalidMetadata(_) => err,
+                    _ => NotionError::InvalidMetadata("anki.card_metadata"),
+                })
+            })
             .collect::<Result<_, _>>()?;
         Ok(CardPage { items, next_cursor })
     }
@@ -226,8 +246,8 @@ struct Properties {
 enum Property {
     Title { title: Vec<PlainText> },
     RichText { rich_text: Vec<PlainText> },
-    Number { number: f64 },
-    Date { date: Date },
+    Number { number: Option<f64> },
+    Date { date: Option<Date> },
     MultiSelect { multi_select: Vec<Tag> },
     Checkbox { checkbox: bool },
 }
@@ -293,9 +313,15 @@ impl Page {
             description: text(rich_text),
             // A float-to-u32 cast truncates and saturates like Internal's unsigned().
             schedule: Schedule {
-                ease_factor,
-                repetition_count: count as u32,
-                next_review_at: date.due_at().map_err(|_| NotionError::InvalidResponse)?,
+                ease_factor: ease_factor
+                    .ok_or(NotionError::InvalidMetadata("anki.missing_ease_factor"))?,
+                repetition_count: count.ok_or(NotionError::InvalidMetadata(
+                    "anki.missing_repetition_count",
+                ))? as u32,
+                next_review_at: date
+                    .ok_or(NotionError::InvalidMetadata("anki.missing_review_date"))?
+                    .due_at()
+                    .map_err(|_| NotionError::InvalidMetadata("anki.review_date"))?,
             },
             created_at: self.created_time,
             updated_at: self.last_edited_time,
