@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1800">
+  <rect width="800" height="1800" fill="lightblue"/>
+  <circle cx="400" cy="1400" r="300" fill="navy"/>
+</svg>

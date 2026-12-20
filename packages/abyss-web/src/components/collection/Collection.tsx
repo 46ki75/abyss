@@ -12,7 +12,7 @@ export function Collection(
     refreshLabel: string;
     busy: boolean;
     error?: string;
-    onRefresh: () => void;
+    onRefresh: (event: MouseEvent) => void;
   }>,
 ) {
   // Inserting or removing feedback would move the control being pressed.
@@ -58,8 +58,8 @@ export function Collection(
             )
               event.preventDefault();
           }}
-          onClick={() => {
-            if (!disabled()) props.onRefresh();
+          onClick={(event) => {
+            if (!disabled()) props.onRefresh(event);
           }}
         >
           <ElmMdiIcon path={mdiRefresh} />

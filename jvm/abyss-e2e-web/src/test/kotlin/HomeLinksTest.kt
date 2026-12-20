@@ -1,4 +1,5 @@
 import com.google.gson.JsonParser
+import com.microsoft.playwright.Browser
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.Playwright
@@ -6,6 +7,8 @@ import com.microsoft.playwright.PlaywrightException
 import com.microsoft.playwright.Route
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.AriaRole
+import com.microsoft.playwright.options.ServiceWorkerPolicy
+import java.util.regex.Pattern
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -84,6 +87,32 @@ class HomeLinksTest {
     }
 
     @Test
+    fun reviewAnkiCard() = withHomePage { page ->
+        val link = page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("Anki").setExact(true))
+        assertThat(link).hasAttribute("href", "/anki/")
+        link.click()
+        assertThat(page).hasURL("$base/anki/")
+        assertThat(page).hasTitle("Anki | Abyss")
+
+        val back = page.getByText("Paris")
+        val explanation = page.getByText("The city lies on the Seine.")
+        assertThat(page.getByText("What is the capital of France?")).isVisible()
+        assertThat(back).hasCount(0)
+        assertThat(explanation).hasCount(0)
+        page.keyboard().press("Enter")
+        assertThat(back).isVisible()
+        assertThat(explanation).isVisible()
+
+        val review = page.waitForResponse("$cardUrl/reviews") { page.keyboard().press("s") }
+        assertEquals("POST", review.request().method())
+        assertEquals(
+            JsonParser.parseString("""{"rating":4}"""),
+            JsonParser.parseString(review.request().postData()),
+        )
+        assertThat(page.getByText("Review complete.")).isVisible()
+    }
+
+    @Test
     fun useApiReference() = withHomePage { page ->
         val spec = page.waitForResponse("$base/openapi.json") {
             apiLinks(page).getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName("API reference")).click()
@@ -111,7 +140,7 @@ class HomeLinksTest {
     private fun withHomePage(test: (Page) -> Unit) {
         Playwright.create().use { playwright ->
             playwright.chromium().launch().use { browser ->
-                val page = browser.newPage()
+                val page = browser.newPage(Browser.NewPageOptions().setServiceWorkers(ServiceWorkerPolicy.BLOCK))
                 authenticatePreview(page)
                 // Register last so browser journeys never fetch private records or their favicons.
                 var firstLoad = true
@@ -123,6 +152,7 @@ class HomeLinksTest {
                 page.route("$base/api/rust/english-phrase") { route ->
                     route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(phrases))
                 }
+                mockAnki(page)
                 assertEquals(200, page.navigate("$base/")?.status())
                 val heading = Page.GetByRoleOptions().setName("Abyss").setLevel(1)
                 assertThat(page.getByRole(AriaRole.HEADING, heading)).isVisible()
@@ -131,14 +161,64 @@ class HomeLinksTest {
         }
     }
 
+    private val ankiUrl = "$base/api/rust/anki"
+    private val cardId = "00000000-0000-4000-8000-000000000001"
+    private val cardUrl = "$ankiUrl/$cardId"
+
+    private fun mockAnki(page: Page) {
+        val card = JsonParser.parseString(ankiCard).asJsonObject
+        val requests = Pattern.compile("/api/rust/anki")
+        // The page mock runs before the Preview proxy. The context guard also covers popups.
+        page.context().route(requests) { it.abort() }
+        page.route(requests) { route ->
+            val request = route.request()
+            val url = request.url()
+            val body = when {
+                request.method() == "GET" && url.substringBefore('?') == ankiUrl ->
+                    """{"items":[$card],"next_cursor":null}"""
+                request.method() == "GET" && url == "$cardUrl/blocks" -> ankiBlocks
+                request.method() == "POST" && url == "$cardUrl/reviews" && card["is_due"].asBoolean -> {
+                    card.addProperty("is_due", false)
+                    card.addProperty("repetition_count", 1)
+                    card.addProperty("next_review_at", "2099-01-01T00:00:00Z")
+                    card.toString()
+                }
+                else -> {
+                    route.abort()
+                    error("Unexpected Anki request")
+                }
+            }
+            route.fulfill(Route.FulfillOptions().setContentType("application/json").setBody(body))
+        }
+    }
+
+    private val ankiCard = """
+        {
+          "page_id":"$cardId","title":"Geography","description":null,"url":"https://notion.test/$cardId",
+          "tags":[],"is_due":true,"is_review_required":false,"in_trash":false,
+          "ease_factor":2.5,"repetition_count":0,"next_review_at":"2020-01-01T00:00:00Z",
+          "created_at":"2020-01-01T00:00:00Z","updated_at":"2020-01-01T00:00:00Z"
+        }
+    """.trimIndent()
+
+    private val ankiBlocks = """
+        {
+          "front":${textSpec("question", "What is the capital of France?")},
+          "back":${textSpec("answer", "Paris")},
+          "explanation":${textSpec("reason", "The city lies on the Seine.")}
+        }
+    """.trimIndent()
+
+    private fun textSpec(id: String, text: String) = """{"root":"root","elements":{
+        "root":{"type":"Column","props":{},"children":["$id"]},
+        "$id":{"type":"Paragraph","props":{},"children":["word"]},
+        "word":{"type":"RichText","props":{"text":"$text"}}
+    }}"""
+
     private val phrases = listOf("Good morning!", "Good night!").mapIndexed { id, text ->
         """{
           "id":"$id","description":"Example","text":"$text","tts":null,"url":"https://notion.test/$id",
-          "spec":{"root":"root","elements":{
-            "root":{"type":"Column","props":{},"children":["$id"]},
-            "$id":{"type":"Paragraph","props":{},"children":["word"]},
-            "word":{"type":"RichText","props":{"text":"$text"}}
-          }}
+          "spec":${textSpec(id.toString(), text)}
         }"""
     }.joinToString(prefix = "[", postfix = "]")
 

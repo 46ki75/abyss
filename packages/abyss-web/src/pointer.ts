@@ -6,6 +6,57 @@ import {
   useContext,
 } from "solid-js";
 
+/** A second tap can hit a replacement control with a fresh click count. */
+export function createRepeatClickGuard() {
+  let last:
+    | {
+        x: number;
+        y: number;
+        time: number;
+        control?: WeakRef<Element>;
+      }
+    | undefined;
+  const repeats = new WeakMap<MouseEvent, Element | null>();
+  // Closing a dialog or tapping an aria-disabled control can be the first
+  // click. Capture it even when no action handler runs.
+  onSettled(() => {
+    function record(event: MouseEvent) {
+      if (!event.detail) return; // Keyboard or assistive activation.
+      const { clientX: x, clientY: y, timeStamp: time } = event;
+      // The zoomed image and its backdrop both dismiss the dialog.
+      const control =
+        event.target instanceof Element
+          ? event.target.closest("button, a[href], dialog[open]")
+          : null;
+      const previous = last?.control?.deref();
+      // When a control disappears, allow one touch target of drift in
+      // any direction, including just outside the old button's bounds.
+      const drift =
+        last?.control && !previous?.getClientRects().length ? 44 : 16;
+      if (
+        event.detail > 1 ||
+        (last &&
+          time - last.time < 500 &&
+          ((control && control === previous) ||
+            Math.hypot(x - last.x, y - last.y) < drift))
+      )
+        repeats.set(event, previous ?? null);
+      last = {
+        x,
+        y,
+        time,
+        control: control ? new WeakRef(control) : undefined,
+      };
+    }
+    window.addEventListener("click", record, true);
+    return () => window.removeEventListener("click", record, true);
+  });
+  // A disclosure or media button can legitimately be toggled twice. Only
+  // suppress it if it replaced the original control under the pointer.
+  return (event: MouseEvent, replacement?: Element) =>
+    repeats.has(event) && repeats.get(event) !== replacement;
+}
+
 export const PointerHold = createContext<Accessor<Node | null> | null>(null);
 
 /** The original press target through click dispatch. Touch can retarget on release. */
