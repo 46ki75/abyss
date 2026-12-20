@@ -78,6 +78,43 @@ class HomeLinksTest {
     }
 
     @Test
+    fun navigateWithoutReloading() = withHomePage { page ->
+        // A prerendered link works before hydration too, but needs a new document.
+        assertThat(page.getByRole(AriaRole.SEARCHBOX)).isVisible()
+        val header = page.getByRole(AriaRole.BANNER)
+        header.evaluate("element => element.dataset.mounted = 'yes'")
+        fun checkPage(label: String, path: String, title: String) {
+            assertThat(page).hasURL("$base$path")
+            assertThat(page).hasTitle(title)
+            assertThat(headerLink(page, label)).hasAttribute("aria-current", "page")
+            assertThat(header.locator("[aria-current=page]")).hasCount(1)
+            assertThat(header).hasAttribute("data-mounted", "yes")
+        }
+
+        headerLink(page, "English phrases").press("Enter")
+        checkPage("English phrases", "/english-phrase/", "English phrases | Abyss")
+        assertThat(page.getByText("Good morning!")).isVisible()
+        headerLink(page, "Anki").click()
+        checkPage("Anki", "/anki/", "Anki | Abyss")
+        val referrer = page.locator("meta[name=referrer]")
+        val question = page.getByText("What is the capital of France?")
+        assertThat(referrer).hasAttribute("content", "no-referrer")
+        assertThat(question).isVisible()
+        page.goBack()
+        checkPage("English phrases", "/english-phrase/", "English phrases | Abyss")
+        assertThat(question).hasCount(0)
+        assertThat(referrer).hasCount(0)
+        assertThat(page.getByText("Good morning!")).isVisible()
+        page.goForward()
+        checkPage("Anki", "/anki/", "Anki | Abyss")
+        assertThat(referrer).hasAttribute("content", "no-referrer")
+        assertThat(question).isVisible()
+        headerLink(page, "Bookmarks").click()
+        checkPage("Bookmarks", "/", "Abyss")
+        assertThat(page.getByText("No bookmarks yet.")).isVisible()
+    }
+
+    @Test
     fun practiceEnglishPhrases() = withHomePage { page ->
         assertThat(headerLink(page, "Bookmarks")).hasAttribute("aria-current", "page")
         val link = headerLink(page, "English phrases")
@@ -98,6 +135,7 @@ class HomeLinksTest {
 
     @Test
     fun reviewAnkiCard() = withHomePage { page ->
+        assertThat(page.getByRole(AriaRole.SEARCHBOX)).isVisible()
         val link = headerLink(page, "Anki")
         assertThat(link).hasAttribute("href", "/anki/")
         link.click()

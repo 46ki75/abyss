@@ -28,6 +28,8 @@ To preview components without starting the services, run `mise run --silent stor
 
 For Vercel, use the repository root as the project root. Only `packages/abyss-web/dist/client` is served for the frontend. The Solid server bundle is used during prerendering, not deployed as a function.
 
+Each page has a static HTML entry point for direct visits and reloads. After hydration, Solid Router switches between Bookmarks, English phrases, and Anki without reloading the document. API resources and the Scalar reference use native browser navigation.
+
 ## Notion collections
 
 The Rust API uses one `NOTION_TOKEN` per environment for bookmarks, English phrases, and [Anki](#anki). Share only the required databases with the connection. Bookmarks and English phrases only need **Read content**. Anki also needs **Insert content** and **Update content**. These [capabilities](https://developers.notion.com/reference/capabilities) apply to the connection, not just the Anki database.
