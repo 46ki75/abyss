@@ -129,13 +129,16 @@ export function createAnkiReview() {
       if (signal.aborted) return;
       const pass = { cards, index: 0 };
       client.setQueryData(passKey, pass);
-      if (
-        preview &&
-        (preview.card.page_id !== cards[0]?.page_id ||
-          preview.card.updated_at !== cards[0]?.updated_at)
-      ) {
-        client.removeQueries(blockQuery(preview.card));
-        preview = undefined;
+      if (preview) {
+        const { card } = preview;
+        const index = cards.findIndex(
+          (item) =>
+            item.page_id === card.page_id &&
+            item.updated_at === card.updated_at,
+        );
+        // A moved card can still reuse its blocks. Only evict an obsolete revision.
+        if (index < 0) client.removeQueries(blockQuery(card));
+        if (index !== 0) preview = undefined;
       }
       await showCard(pass, preview?.read);
     } catch (error) {

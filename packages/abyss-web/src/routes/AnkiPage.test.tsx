@@ -182,6 +182,35 @@ test("a rescheduled card repeated on a later page takes its latest position and 
   expect(view.queryByText("Not due yet")).toBeNull();
 });
 
+test("a displaced preview with the same revision reuses its blocks when it comes up next", async () => {
+  const last = Promise.withResolvers<Response>();
+  using view = renderAnki(
+    queue([first, second], "cursor"),
+    Response.json(blocks("Provisional")),
+    last.promise,
+    Response.json(blocks("Second")),
+    Response.json(second),
+  );
+  await view.findByText("Provisional");
+  key("Enter");
+  last.resolve(queue([first]));
+  await view.findByText("Second");
+  expect(view.queryByText("Answer text")).toBeNull();
+  expect(view.requests).toHaveLength(4);
+  key("Enter");
+  key("s");
+  await view.findByText("Provisional");
+  expect(view.getByText("Card 2")).toBeTruthy();
+  expect(view.queryByText("Answer text")).toBeNull();
+  expect(view.requests.map((request) => request.method)).toEqual([
+    "GET",
+    "GET",
+    "GET",
+    "GET",
+    "POST",
+  ]);
+});
+
 test("a later version of the preview replaces its content and hides its answer", async () => {
   const last = Promise.withResolvers<Response>();
   using view = renderAnki(
