@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { onCleanup, type ParentProps } from "solid-js";
 
-const collectionLifetime = 30 * 60_000;
+export const collectionLifetime = 30 * 60_000;
 export const ankiLifetime = 5 * 60_000;
 
 /** One in-memory cache per app shell, never shared across server renders. */
