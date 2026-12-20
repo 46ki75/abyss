@@ -72,19 +72,18 @@ export function createRepeatClickGuard(
         onReplacement?.(event, previous, control);
       // Only a completed click starts a new repeat window.
       if (event.type === "mousedown") return;
+      // A blocked tap must not authorize a third tap on its replacement.
+      // Dismissing zoom is always accepted: the dialog, not its opener,
+      // disappears under the next tap even with a very fast dismissal.
+      const carry = repeats.has(event) && !control?.closest("dialog[open]");
       last = {
         x,
         y,
         time,
         disabled:
           control?.getAttribute("aria-disabled") === "true" ||
-          (repeats.has(event) && !!last?.disabled),
-        // A blocked tap must not authorize a third tap on its replacement.
-        target: repeats.has(event)
-          ? last?.target
-          : target
-            ? new WeakRef(target)
-            : undefined,
+          (carry && !!last?.disabled),
+        target: carry ? last?.target : target ? new WeakRef(target) : undefined,
       };
     }
     const controller = new AbortController();

@@ -1019,6 +1019,48 @@ test.each(["Refresh Anki queue", "Refresh card", "Bookmarks"])(
   },
 );
 
+test.each([0, 28])(
+  "rapidly opening and dismissing a zoom protects the next tap with %ipx drift",
+  async (drift) => {
+    await page.viewport(390, 740);
+    const sample = blocks();
+    sample.back.elements.line = {
+      type: "BlockImage",
+      props: { src: "/tests/anki-portrait.svg", alt: "Diagram" },
+    };
+    using view = review(Response.json(sample), graded());
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}");
+    const preview = view.getByRole<HTMLImageElement>("img", {
+      name: "Diagram",
+    });
+    await preview.decode();
+    preview.scrollIntoView({ block: "center" });
+    const dock = view.getByRole("group", { name: "Review actions" });
+    const grade = view.button("Incorrect");
+    const x = 195;
+    const y = dock.getBoundingClientRect().top - 6;
+    expect(document.elementFromPoint(x, y) === preview).toBe(true);
+    const start = Date.now() / 1000;
+    await tapAt(x, y, undefined, start);
+    const dialog = view.getByRole<HTMLDialogElement>("dialog");
+    const image = dialog.querySelector("img")!;
+    await image.decode();
+    expect(document.elementFromPoint(x, y) === image).toBe(true);
+    await tapAt(x, y, undefined, start + 0.16);
+    expect(dialog.open).toBe(false);
+    expect(
+      (drift ? grade : preview).contains(
+        document.elementFromPoint(x, y + drift),
+      ),
+    ).toBe(true);
+    await tapAt(x, y + drift, undefined, start + 0.325);
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET"]);
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement === grade).toBe(false);
+  },
+);
+
 test.each(["Close", "image", "backdrop"])(
   "repeated taps on the dialog's %s cannot grade the card underneath",
   async (target) => {
