@@ -89,9 +89,8 @@ For a protected Preview, both clients send `ABYSS_PREVIEW_OIDC_TOKEN` only to a 
 
 ```sh
 BASE_URL=https://abyss-abcdef123-46ki75s-projects.vercel.app \
-  mise exec -- pnpm exec vercel env run -e development -- sh -c \
-  'unset NOTION_TOKEN NOTION_BOOKMARK_DATA_SOURCE_ID NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID
-   unset NOTION_ANKI_DATA_SOURCE_ID
+  mise exec -- pnpm exec vercel env run -e development -- bash -ec \
+  'unset -v "${!NOTION_@}"
    ABYSS_PREVIEW_OIDC_TOKEN="${VERCEL_OIDC_TOKEN:?}" mise run --silent qa:e2e'
 ```
 
