@@ -152,6 +152,14 @@ export function AnkiPage() {
 
   createEffect(view, (next, previous) => {
     if (!previous || !page?.isConnected) return;
+    // The toolbar survives a reordered or revised preview. Do not leave its
+    // controls armed for a different card, even when blocks arrive immediately.
+    if (
+      previous.pending === "preview" &&
+      next.blocks !== previous.blocks &&
+      tools.contains(document.activeElement)
+    )
+      position.focus({ preventScroll: true });
     const created = next.created && next.created !== previous.created;
     const failed =
       next.blockError &&
@@ -256,7 +264,11 @@ export function AnkiPage() {
               // previously focused control should be armed when loading ends.
               if (event.target.closest('button[aria-disabled="true"]')) {
                 event.preventDefault();
-                if (document.activeElement?.matches("button, a[href]"))
+                // Toolbar presses also end grading shortcuts on a focused answer.
+                if (
+                  tools.contains(event.target) ||
+                  document.activeElement?.matches("button, a[href]")
+                )
                   position.focus({ preventScroll: true });
               }
             }}

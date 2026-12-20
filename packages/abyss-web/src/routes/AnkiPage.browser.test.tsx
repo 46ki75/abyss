@@ -390,6 +390,85 @@ test.each([
   },
 );
 
+test.each(["New", "Toggle review required", "Refresh card"])(
+  "pressing disabled %s disarms grade shortcuts on the scrolled-away preview answer",
+  async (name) => {
+    await page.viewport(390, 740);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Question\n".repeat(60))),
+      last.promise,
+      graded(),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    await userEvent.keyboard("{Enter}");
+    const answer = view.getByRole("group", { name: "Answer" });
+    expect(document.activeElement === answer).toBe(true);
+    window.scrollTo(0, 0);
+    const button = view.button(name);
+    expect(isCenterVisible(button)).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await tap(button);
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    expect(isCenterVisible(answer)).toBe(false);
+    await userEvent.keyboard("s");
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(document.activeElement === answer).toBe(false);
+  },
+);
+
+test.each(["moved", "revised"])(
+  "a %s preview cannot leave keyboard focus on the replacement card's flag",
+  async (change) => {
+    await page.viewport(390, 740);
+    const last = Promise.withResolvers<Response>();
+    const moved = change === "moved";
+    const long = "Tall question.\n".repeat(70);
+    using view = renderReview(
+      queue(moved ? [first, card(2, false)] : [first], "next"),
+      Response.json(blocks(`Preview\n${long}`)),
+      last.promise,
+      Response.json(blocks(`Replacement\n${long}`)),
+      Response.json({ ...(moved ? second : first), is_review_required: true }),
+    );
+    await view.findByText(/Preview/);
+    view.getByRole("link", { name: "Edit in Notion" }).focus();
+    await userEvent.tab();
+    const flag = view.button("Toggle review required");
+    expect(document.activeElement === flag).toBe(true);
+    const scrolled = new Promise<void>((resolve) => {
+      window.addEventListener("scrollend", () => resolve(), { once: true });
+    });
+    await userEvent.keyboard("{PageDown}");
+    await scrolled;
+    expect(isCenterVisible(flag)).toBe(false);
+    last.resolve(
+      queue([
+        moved
+          ? first
+          : { ...card(1, false), updated_at: "2026-01-02T00:00:00Z" },
+      ]),
+    );
+    await view.findByText(/Replacement/);
+    const warningVisible = isCenterVisible(view.getByText("Not due yet"));
+    const frontVisible = isCenterVisible(
+      view.getByRole("heading", { name: "Front" }),
+    );
+    await userEvent.keyboard(" ");
+    expect(view.requests.map((r) => r.method)).toEqual([
+      "GET",
+      "GET",
+      "GET",
+      "GET",
+    ]);
+    expect(warningVisible).toBe(true);
+    expect(frontVisible).toBe(true);
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
 test("finishing the queue during a held tap never submits a preview grade", async () => {
   await page.viewport(390, 740);
   const last = Promise.withResolvers<Response>();
