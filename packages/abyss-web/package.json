@@ -13,7 +13,7 @@
     "@elmethis/solid-json-render": "0.1.0",
     "@formkit/auto-animate": "0.11.0",
     "@mdi/js": "7.4.47",
-    "@scalar/api-reference": "1.88.0",
+    "@scalar/api-reference": "1.88.2",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.5",
     "@tanstack/solid-query": "6.0.0-rc.6",
@@ -22,20 +22,20 @@
     "solid-js": "2.0.5"
   },
   "devDependencies": {
-    "@scalar/openapi-parser": "0.29.35",
+    "@scalar/openapi-parser": "0.29.37",
     "@solidjs/testing-library": "1.0.0-rc.2",
     "@solidjs/vite-plugin": "3.0.1",
-    "@storybook/addon-a11y": "11.0.5",
-    "@storybook/addon-docs": "11.0.5",
+    "@storybook/addon-a11y": "11.0.7",
+    "@storybook/addon-docs": "11.0.7",
     "@vitest/browser-playwright": "5.1.2",
     "happy-dom": "21.0.4",
     "openapi-typescript": "7.13.0",
-    "playwright": "1.65.2",
+    "playwright": "1.66.0",
     "prerender-crawler": "0.3.0",
-    "storybook": "11.0.5",
+    "storybook": "11.0.7",
     "storybook-solidjs-vite": "11.0.1",
     "typescript": "5.9.3",
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   }
 }
