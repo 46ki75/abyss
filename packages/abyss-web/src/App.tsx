@@ -112,23 +112,26 @@ function Layout(props: ParentProps) {
 
   // A header tap can precede route setup or scroll a cached write control
   // under the next tap. Capture both gestures in the persistent layout.
+  let main!: HTMLElement;
   const guards = {
     held: createPointerHold(),
-    repeated: createRepeatClickGuard(),
+    repeated: createRepeatClickGuard((event, previous, control) => {
+      // Intercept the displaced tap before the router, a button handler,
+      // or a label's native checkbox activation. Keep same-target retries.
+      const navigation = previous?.matches("header nav a[href]");
+      if (
+        !navigation &&
+        !control?.matches(
+          event.type === "mousedown" ? "button, a[href]" : "a[href]",
+        )
+      )
+        return;
+      event.preventDefault();
+      if (event.type === "click") event.stopPropagation();
+      if (document.activeElement?.matches("button, a[href], input"))
+        main.focus({ preventScroll: true });
+    }),
   };
-  let main!: HTMLElement;
-  // A cached page can put a link or button beneath the next press. A
-  // canceled drag skips click but would still arm the new control for Enter.
-  function guardReplacement(event: MouseEvent) {
-    if (!(event.target instanceof Element)) return;
-    const control = event.target.closest(
-      event.type === "mousedown" ? "button, a[href]" : "a[href]",
-    );
-    if (!control || !guards.repeated(event, control)) return;
-    event.preventDefault();
-    if (document.activeElement?.matches("button, a[href]"))
-      main.focus({ preventScroll: true });
-  }
 
   // Enter should reveal an Anki answer, not reactivate the persistent link.
   createEffect(current, () => main.focus({ preventScroll: true }), {
@@ -138,13 +141,7 @@ function Layout(props: ParentProps) {
   return (
     <div class="home">
       <Header current={current()} />
-      <main
-        class="home-content"
-        ref={main}
-        tabindex={-1}
-        onMouseDown={guardReplacement}
-        onClick={guardReplacement}
-      >
+      <main class="home-content" ref={main} tabindex={-1}>
         <CollectionQueries>
           <PointerGuards value={guards}>{props.children}</PointerGuards>
         </CollectionQueries>

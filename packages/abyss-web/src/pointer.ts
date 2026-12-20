@@ -13,7 +13,13 @@ export const PointerGuards = createContext<{
 } | null>(null);
 
 /** A second tap can hit a replacement control with a fresh click count. */
-export function createRepeatClickGuard() {
+export function createRepeatClickGuard(
+  onReplacement?: (
+    event: MouseEvent,
+    previous: Element | undefined,
+    control: Element | null,
+  ) => void,
+) {
   const inherited = useContext(PointerGuards);
   if (inherited) return inherited.repeated;
 
@@ -53,6 +59,8 @@ export function createRepeatClickGuard() {
         )
           repeats.set(event, previous ?? null);
       }
+      if (repeats.has(event) && control !== previous)
+        onReplacement?.(event, previous, control);
       // Detect repeats before native focus changes, but only a completed
       // click starts a new repeat window.
       if (event.type === "mousedown") return;

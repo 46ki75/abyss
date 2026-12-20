@@ -152,12 +152,14 @@ export function AnkiPage() {
 
   createEffect(view, (next, previous) => {
     if (!previous || !page?.isConnected) return;
-    // The toolbar survives a reordered or revised preview. Do not leave its
-    // controls armed for a different card, even when blocks arrive immediately.
+    // Keep deliberate keyboard focus only on visible controls of the same
+    // card. Enabling an offscreen button must not turn Enter into a write.
+    const focused = document.activeElement;
     if (
       previous.pending === "preview" &&
-      next.blocks !== previous.blocks &&
-      tools.contains(document.activeElement)
+      focused &&
+      tools.contains(focused) &&
+      (next.blocks !== previous.blocks || !isCenterVisible(focused))
     )
       position.focus({ preventScroll: true });
     const created = next.created && next.created !== previous.created;
@@ -166,7 +168,6 @@ export function AnkiPage() {
       (previous.blockError !== next.blockError ||
         previous.pending === "blocks");
     if (!created && !failed && next.queueError === previous.queueError) return;
-    const focused = document.activeElement;
     if (
       (created || failed) &&
       (focused === position ||

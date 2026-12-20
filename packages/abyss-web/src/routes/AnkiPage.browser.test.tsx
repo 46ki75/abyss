@@ -419,6 +419,43 @@ test.each(["New", "Toggle review required", "Refresh card"])(
   },
 );
 
+test.each(["New", "Toggle review required", "Refresh card"])(
+  "confirming the same preview cannot arm an offscreen %s button for Enter",
+  async (name) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Tall question.\n".repeat(70))),
+      last.promise,
+      Response.json(name === "Refresh card" ? blocks("Refreshed") : first),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    view.getByRole("link", { name: "Edit in Notion" }).focus();
+    await userEvent.tab({ shift: name === "New" });
+    if (name === "Refresh card") await userEvent.tab();
+    const button = view.button(name);
+    expect(document.activeElement === button).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    const end = new Promise<void>((resolve) =>
+      window.addEventListener("scrollend", () => resolve(), { once: true }),
+    );
+    await userEvent.keyboard("{PageDown}");
+    await end;
+    expect(isCenterVisible(button)).toBe(false);
+    const front = view.getByRole("heading", { name: "Front" });
+    const y = front.getBoundingClientRect().top;
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    expect(front.getBoundingClientRect().top).toBeCloseTo(y, 0);
+    await userEvent.keyboard("{Enter}");
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(open).not.toHaveBeenCalled();
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
 test.each(["moved", "revised"])(
   "a %s preview cannot leave keyboard focus on the replacement card's flag",
   async (change) => {

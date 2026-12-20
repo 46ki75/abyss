@@ -173,10 +173,13 @@ export function AnkiReviewer(props: {
     // move a keyboard user away from navigation while the card loads.
     const front = review.firstElementChild;
     const summary = props.summary;
+    // The router focuses main on navigation, not an interactive control.
+    const focused = document.activeElement;
     if (
       !front ||
-      (document.activeElement !== summary &&
-        hasKeyboardFocus(document.activeElement))
+      (hasKeyboardFocus(focused) &&
+        focused !== summary &&
+        focused !== review.closest("main"))
     )
       return;
     front.scrollIntoView({ block: "nearest" });
