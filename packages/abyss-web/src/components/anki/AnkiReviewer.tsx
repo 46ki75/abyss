@@ -47,6 +47,8 @@ function Section(props: { label: string; icon: string; spec: Spec }) {
 export function AnkiReviewer(props: {
   blocks: { front: Spec; back: Spec; explanation: Spec };
   disabled?: boolean;
+  /** Allow revealing a provisional question but never grade an incomplete queue. */
+  gradingDisabled?: boolean;
   summary?: HTMLElement;
   /** Share across keyed reviewers so a second tap cannot reveal the next card. */
   isRepeatClick?: ReturnType<typeof createRepeatClickGuard>;
@@ -94,7 +96,8 @@ export function AnkiReviewer(props: {
     }
     // The answer receives focus on reveal. Single-letter commands must not
     // write a grade once the user has left the reviewer.
-    if (!review.contains(document.activeElement)) return;
+    if (props.gradingDisabled || !review.contains(document.activeElement))
+      return;
     const grade = grades.find(({ key }) => key === event.key.toLowerCase());
     if (!grade) return;
     event.preventDefault();
@@ -247,7 +250,9 @@ export function AnkiReviewer(props: {
         aria-label="Review actions"
         onKeyDown={(event) => {
           if (
-            (event.repeat || props.disabled) &&
+            (event.repeat ||
+              props.disabled ||
+              (revealed() && props.gradingDisabled)) &&
             (event.key === "Enter" || event.key === " ")
           )
             event.preventDefault();
@@ -278,9 +283,11 @@ export function AnkiReviewer(props: {
                   primary={rating >= 3}
                   class={rating >= 3 ? styles.primary : undefined}
                   aria-keyshortcuts={key}
-                  aria-disabled={props.disabled ? "true" : undefined}
+                  aria-disabled={
+                    props.disabled || props.gradingDisabled ? "true" : undefined
+                  }
                   onClick={(event) => {
-                    if (props.disabled) return;
+                    if (props.disabled || props.gradingDisabled) return;
                     // A double click on Show answer lands on a grade button.
                     if (repeated(event)) answer.focus({ preventScroll: true });
                     else props.onRate(rating);

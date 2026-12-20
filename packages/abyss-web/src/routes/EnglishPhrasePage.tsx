@@ -1,8 +1,4 @@
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/solid-query";
+import { useQuery } from "@tanstack/solid-query";
 import {
   createEffect,
   createMemo,
@@ -22,15 +18,6 @@ import styles from "./EnglishPhrasePage.module.css";
 type Phrase = components["schemas"]["EnglishPhraseResponse"];
 
 export function EnglishPhrasePage() {
-  const client = new QueryClient();
-  return (
-    <QueryClientProvider client={client}>
-      <EnglishPhrases />
-    </QueryClientProvider>
-  );
-}
-
-function EnglishPhrases() {
   const query = useQuery(() => ({
     queryKey: ["english-phrase"],
     queryFn: async ({ signal }) => {
@@ -41,10 +28,6 @@ function EnglishPhrases() {
       return data;
     },
     select: (data) => markRaw(data),
-    retry: false,
-    networkMode: "always",
-    staleTime: Infinity,
-    gcTime: 0,
   }));
 
   const held = createPointerHold();

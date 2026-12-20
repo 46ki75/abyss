@@ -2,6 +2,7 @@ import { render } from "@solidjs/testing-library";
 import { expect, test } from "vitest";
 import { bookmark } from "../../tests/bookmark";
 import { api } from "../openapi/client";
+import { CollectionQueries } from "../queries";
 import { BookmarkContainer } from "./BookmarkContainer";
 
 test("refresh retains the last list on failure, hides error details, and can recover to an empty list", async () => {
@@ -21,7 +22,11 @@ test("refresh retains the last list on failure, hides error details, and can rec
   };
   api.use(stub);
   try {
-    const view = render(() => <BookmarkContainer />);
+    const view = render(() => (
+      <CollectionQueries>
+        <BookmarkContainer />
+      </CollectionQueries>
+    ));
     const refresh = view.getByRole<HTMLButtonElement>("button", {
       name: "Refresh bookmarks",
     });

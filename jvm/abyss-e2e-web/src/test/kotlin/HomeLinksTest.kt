@@ -100,6 +100,8 @@ class HomeLinksTest {
         val question = page.getByText("What is the capital of France?")
         assertThat(referrer).hasAttribute("content", "no-referrer")
         assertThat(question).isVisible()
+        var repeatReads = 0
+        page.onRequest { if (it.url().startsWith("$base/api/rust/")) repeatReads++ }
         page.goBack()
         checkPage("English phrases", "/english-phrase/", "English phrases | Abyss")
         assertThat(question).hasCount(0)
@@ -111,7 +113,8 @@ class HomeLinksTest {
         assertThat(question).isVisible()
         headerLink(page, "Bookmarks").click()
         checkPage("Bookmarks", "/", "Abyss")
-        assertThat(page.getByText("No bookmarks yet.")).isVisible()
+        assertThat(page.getByRole(AriaRole.SEARCHBOX)).isVisible()
+        assertEquals(0, repeatReads)
     }
 
     @Test
@@ -281,8 +284,10 @@ class HomeLinksTest {
     private fun openFirstAnkiCard(page: Page): Pair<Locator, JsonObject> {
         val assets = setOf("script", "stylesheet", "font")
         val cards = linkedSetOf<String>()
-        var blocksUrl: String? = null
-        var blocks: JsonObject? = null
+        var previewUrl: String? = null
+        var firstUrl: String? = null
+        var nextUrl: String? = null
+        val sections = mutableMapOf<String, JsonObject>()
         page.context().routeWebSocket("**/*") { it.close() }
         page.context().route("**/*") { route ->
             val request = route.request()
@@ -301,15 +306,20 @@ class HomeLinksTest {
                         cards.remove(id)
                         cards.add(id)
                     }
+                    // Only permit the provisional first card and the final first two.
+                    // A duplicate on a later page can change the first card.
                     if (queue["next_cursor"].isJsonNull) {
-                        check(cards.isNotEmpty())
-                        blocksUrl = "$ankiUrl/${cards.first()}/blocks"
+                        firstUrl = "$ankiUrl/${cards.first()}/blocks"
+                        nextUrl = cards.elementAtOrNull(1)?.let { "$ankiUrl/$it/blocks" }
+                    } else if (previewUrl == null && cards.isNotEmpty()) {
+                        previewUrl = "$ankiUrl/${cards.first()}/blocks"
                     }
                 }
-                url == blocksUrl -> proxyRead(route) { response ->
+                url == previewUrl || url == firstUrl -> proxyRead(route) { response ->
                     check(response.status() == 200)
-                    blocks = JsonParser.parseString(response.text()).asJsonObject
+                    sections[url] = JsonParser.parseString(response.text()).asJsonObject
                 }
+                url == nextUrl -> proxyRead(route)
                 else -> route.abort()
             }
         }
@@ -318,7 +328,7 @@ class HomeLinksTest {
         // Allow for paginated reads and the client's 52-second blocks deadline.
         val options = LocatorAssertions.HasAttributeOptions().setTimeout(120_000.0)
         assertThat(reviewer).hasAttribute("aria-busy", "false", options)
-        return reviewer to checkNotNull(blocks)
+        return reviewer to checkNotNull(sections[checkNotNull(firstUrl)])
     }
 
     private fun mockAnki(page: Page) {

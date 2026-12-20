@@ -12,19 +12,81 @@ const error = () =>
 const key = (key: string) =>
   flush(() => fireEvent.keyDown(document.body, { key }));
 
+test("shows the first answer before the last page, but gates writes and totals on the full queue", async () => {
+  const last = Promise.withResolvers<Response>();
+  using view = renderAnki(
+    queue([first], "next"),
+    Response.json(blocks()),
+    last.promise,
+    Response.json(blocks("Second")),
+    Response.json({ ...first, is_due: false }),
+  );
+  await view.findByText("Question");
+  expect(view.getByText(/Loading full queue/)).toBeTruthy();
+  expect(view.queryByText(/Due:|Queue:/)).toBeNull();
+  key("Enter");
+  const answer = view.getByText("Answer text");
+  expect(view.button("Correct").getAttribute("aria-disabled")).toBe("true");
+  key("s");
+  view.button("Correct").click();
+  view.button("New").click();
+  view.button("Toggle review required").click();
+  expect(view.requests.map((request) => request.method)).toEqual([
+    "GET",
+    "GET",
+    "GET",
+  ]);
+  last.resolve(queue([second]));
+  await view.findByText("Queue: 2");
+  expect(view.getByText("Answer text")).toBe(answer);
+  expect(view.button("Correct").hasAttribute("aria-disabled")).toBe(false);
+  expect(view.queryByText("Second")).toBeNull();
+  expect(view.requests[3].url).toContain(`/${second.page_id}/blocks`);
+  key("s");
+  await view.findByText("Second");
+  expect(view.requests.map((r) => r.method)).toEqual([
+    "GET",
+    "GET",
+    "GET",
+    "GET",
+    "POST",
+  ]);
+});
+
+test("a failed continuation withdraws the preview and never caches a partial queue", async () => {
+  const last = Promise.withResolvers<Response>();
+  using view = renderAnki(
+    queue([first], "next"),
+    Response.json(blocks()),
+    last.promise,
+    queue([second]),
+    Response.json(blocks("Recovered")),
+  );
+  await view.findByText("Question");
+  key("Enter");
+  last.resolve(error());
+  await view.findByText(/Could not load the Anki queue/);
+  expect(view.queryByText("Question")).toBeNull();
+  expect(view.queryByText("Answer text")).toBeNull();
+  expect(view.queryByRole("group", { name: "Review actions" })).toBeNull();
+  view.button("Refresh Anki queue").click();
+  await view.findByText("Recovered");
+  expect(view.requests.every((r) => r.method === "GET")).toBe(true);
+});
+
 test("paginates in server order, including future cards, and submits one rating before advancing", async () => {
   const pending = Promise.withResolvers<Response>();
   using view = renderAnki(
     queue([first], "next +/="),
-    queue([first, second]),
     Response.json(blocks()),
-    pending.promise,
+    queue([first, second]),
     Response.json(blocks("Second", "Other answer")),
+    pending.promise,
     Response.json(second),
   );
   expect(view.getByRole("status").textContent).toContain("Loading Anki");
   await view.findByText("Question");
-  expect(view.getByText("Due: 1")).toBeTruthy();
+  await view.findByText("Due: 1");
   expect(view.getByText("Queue: 2")).toBeTruthy();
   expect(view.container.textContent).not.toContain(first.title);
   expect(
@@ -32,10 +94,11 @@ test("paginates in server order, including future cards, and submits one rating 
   ).toBe(first.url);
   expect(view.requests.map((r) => new URL(r.url).pathname)).toEqual([
     "/api/rust/anki",
-    "/api/rust/anki",
     `/api/rust/anki/${first.page_id}/blocks`,
+    "/api/rust/anki",
+    `/api/rust/anki/${second.page_id}/blocks`,
   ]);
-  expect(new URL(view.requests[1].url).searchParams.get("next_cursor")).toBe(
+  expect(new URL(view.requests[2].url).searchParams.get("next_cursor")).toBe(
     "next +/=",
   );
   key("Enter");
@@ -45,9 +108,9 @@ test("paginates in server order, including future cards, and submits one rating 
   view.button("Correct").click();
   view.button("New").click();
   view.button("Refresh Anki queue").click();
-  await waitFor(() => expect(view.requests).toHaveLength(4));
+  await waitFor(() => expect(view.requests).toHaveLength(5));
   expect(view.getByText("Answer text")).toBeTruthy();
-  const review = view.requests[3];
+  const review = view.requests[4];
   expect(review.method).toBe("POST");
   expect(new URL(review.url).pathname).toBe(
     `/api/rust/anki/${first.page_id}/reviews`,
@@ -80,17 +143,192 @@ test("a rescheduled card repeated on a later page takes its latest position and 
   };
   using view = renderAnki(
     queue([first, due], "cursor"),
+    Response.json(blocks("Provisional")),
     queue([card(3), moved]),
     Response.json(blocks()),
+    Response.json(blocks("Prefetched")),
   );
   await view.findByText("Question");
   expect(view.getByText("Due: 2")).toBeTruthy();
   expect(view.getByText("Queue: 3")).toBeTruthy();
-  expect(new URL(view.requests[2].url).pathname).toBe(
+  expect(view.queryByText("Provisional")).toBeNull();
+  expect(new URL(view.requests[3].url).pathname).toBe(
     `/api/rust/anki/${due.page_id}/blocks`,
   );
   expect(view.queryByText("Not due yet")).toBeNull();
 });
+
+test("a later version of the preview replaces its content and hides its answer", async () => {
+  const last = Promise.withResolvers<Response>();
+  using view = renderAnki(
+    queue([first], "cursor"),
+    Response.json(blocks()),
+    last.promise,
+    Response.json(blocks("Updated")),
+  );
+  await view.findByText("Question");
+  key("Enter");
+  expect(view.getByText("Answer text")).toBeTruthy();
+  last.resolve(queue([{ ...first, updated_at: "2026-01-02T00:00:00Z" }]));
+  await view.findByText("Updated");
+  expect(view.queryByText("Answer text")).toBeNull();
+  expect(view.getByText("Queue: 1")).toBeTruthy();
+  expect(view.requests).toHaveLength(4);
+});
+
+test("only a complete pass survives navigation, even when the first blocks finish late", async () => {
+  const early = Promise.withResolvers<Response>();
+  const last = Promise.withResolvers<Response>();
+  using view = renderAnki(
+    queue([first], "cursor"),
+    early.promise,
+    last.promise,
+    queue([second]),
+    Response.json(blocks("New pass")),
+  );
+  await waitFor(() => expect(view.requests).toHaveLength(3));
+  view.revisit();
+  expect(view.requests[1].signal.aborted).toBe(true);
+  expect(view.requests[2].signal.aborted).toBe(true);
+  early.resolve(Response.json(blocks()));
+  last.resolve(queue([card(3)]));
+  await view.findByText("New pass");
+  expect(view.queryByText("Question")).toBeNull();
+  expect(view.getByText("Queue: 1")).toBeTruthy();
+});
+
+test("reuses a complete pass, joins a pending prefetch, and resumes after confirmed grades and flags", async () => {
+  const prefetch = Promise.withResolvers<Response>();
+  const saved = {
+    ...first,
+    is_due: false,
+    next_review_at: "2099-01-01T00:00:00Z",
+  };
+  using view = renderAnki(
+    queue([first, card(2), card(3)]),
+    Response.json(blocks()),
+    prefetch.promise,
+    Response.json(saved),
+    Response.json(blocks("Third")),
+    Response.json({ ...card(2), is_review_required: true }),
+  );
+  await view.findByText("Question");
+  expect(view.requests).toHaveLength(3);
+  expect(view.requests[2].url).toContain(`/${second.page_id}/blocks`);
+  key("Enter");
+  key("s");
+  await view.findByText("Loading card…");
+  expect(view.requests).toHaveLength(4);
+  prefetch.resolve(Response.json(blocks("Second")));
+  await view.findByText("Second");
+  expect(view.requests[4].url).toContain(`/${card(3).page_id}/blocks`);
+  expect(view.queryByText("Third")).toBeNull();
+  view.button("Toggle review required").click();
+  await waitFor(() =>
+    expect(
+      view.button("Toggle review required").getAttribute("aria-pressed"),
+    ).toBe("true"),
+  );
+  key("Enter");
+  view.revisit();
+  await view.findByText("Second");
+  expect(view.getByText("Due: 2")).toBeTruthy();
+  expect(view.getByText("Card 2")).toBeTruthy();
+  expect(
+    view.button("Toggle review required").getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(view.queryByText("Answer text")).toBeNull();
+  expect(view.requests.map((r) => r.method)).toEqual([
+    "GET",
+    "GET",
+    "GET",
+    "POST",
+    "GET",
+    "PATCH",
+  ]);
+});
+
+test("manual refresh bypasses cached blocks and replaces the cached queue", async () => {
+  using view = renderAnki(
+    queue([first]),
+    Response.json(blocks()),
+    Response.json(blocks("Edited")),
+    queue([first]),
+    Response.json(blocks("Reloaded")),
+  );
+  await view.findByText("Question");
+  view.button("Refresh card").click();
+  await view.findByText("Edited");
+  view.revisit();
+  await view.findByText("Edited");
+  expect(view.requests).toHaveLength(3);
+  view.button("Refresh Anki queue").click();
+  await view.findByText("Reloaded");
+  expect(view.requests).toHaveLength(5);
+});
+
+test.each(["age", "due"])(
+  "expires a cached pass on %s and trusts the server's new due status",
+  async (reason) => {
+    const now = Date.now();
+    using clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const future = {
+      ...second,
+      next_review_at: new Date(now + 60_000).toISOString(),
+    };
+    using view = renderAnki(
+      queue([reason === "age" ? first : future]),
+      Response.json(blocks()),
+      queue([card(3, false)]),
+      Response.json(blocks("Fresh")),
+    );
+    await view.findByText("Question");
+    clock.mockReturnValue(now + (reason === "age" ? 300_001 : 60_001));
+    view.revisit();
+    await view.findByText("Fresh");
+    expect(view.getByText("Due: 0")).toBeTruthy();
+    expect(view.requests).toHaveLength(4);
+  },
+);
+
+test.each(["create", "uncertain", "aborted"])(
+  "does not restore a stale pass after a %s write",
+  async (operation) => {
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const pending = Promise.withResolvers<Response>();
+    using view = renderAnki(
+      queue([first]),
+      Response.json(blocks()),
+      operation === "create"
+        ? Response.json(second)
+        : operation === "uncertain"
+          ? error()
+          : pending.promise,
+      queue([second]),
+      Response.json(blocks("Fresh")),
+    );
+    await view.findByText("Question");
+    if (operation === "create") {
+      view.button("New").click();
+      await view.findByText(/Card created/);
+    } else {
+      key("Enter");
+      key("s");
+      if (operation === "uncertain") await view.findByText(/Check Notion/);
+    }
+    view.revisit();
+    pending.resolve(Response.json(first));
+    await view.findByText("Fresh");
+    expect(view.requests.map((r) => r.method)).toEqual([
+      "GET",
+      "GET",
+      "POST",
+      "GET",
+      "GET",
+    ]);
+    expect(open).toHaveBeenCalledTimes(operation === "create" ? 1 : 0);
+  },
+);
 
 test("flag updates use the saved state without hiding the answer; refreshing content hides it", async () => {
   using view = renderAnki(
@@ -228,6 +466,7 @@ test("a response for a different card cannot advance the queue", async () => {
   using view = renderAnki(
     queue([first, second]),
     Response.json(blocks()),
+    Response.json(blocks("Second")),
     Response.json(second),
   );
   await view.findByText("Question");
@@ -235,7 +474,8 @@ test("a response for a different card cannot advance the queue", async () => {
   key("d");
   await view.findByText(/Could not confirm the grade/);
   expect(view.getByText("Answer text")).toBeTruthy();
-  expect(view.requests).toHaveLength(3);
+  expect(view.requests).toHaveLength(4);
+  expect(view.requests.at(-1)!.method).toBe("POST");
 });
 
 test.each(["queue", "blocks", "create"])(
@@ -271,13 +511,17 @@ test.each(["HTML", "JSON"])(
             headers: { "content-type": "text/html" },
           })
         : Response.json({ error: "Bad Gateway" }, { status: 502 });
-    using view = renderAnki(queue([first], "next"), failure);
+    using view = renderAnki(
+      queue([first], "next"),
+      Response.json(blocks()),
+      failure,
+    );
     const alert = await view.findByRole("alert");
     expect(alert.textContent).toBe(
       "Could not load the Anki queue. Refresh to try again.",
     );
     expect(view.queryByRole("link")).toBeNull();
-    expect(view.requests).toHaveLength(2);
+    expect(view.requests).toHaveLength(3);
   },
 );
 
@@ -293,6 +537,7 @@ test.each([
       Response.json({ error: message }, { status }),
       ...(missing ? [queue([second])] : []),
       Response.json(blocks("Recovered")),
+      ...(!missing ? [Response.json(blocks("Next"))] : []),
     );
     const alert = await view.findByRole("alert");
     expect(alert.textContent).toMatch(guidance);
@@ -308,7 +553,7 @@ test.each([
     expect(view.requests.every((request) => request.method === "GET")).toBe(
       true,
     );
-    expect(new URL(view.requests.at(-1)!.url).pathname).toBe(
+    expect(new URL(view.requests[missing ? 3 : 2].url).pathname).toBe(
       `/api/rust/anki/${missing ? second.page_id : first.page_id}/blocks`,
     );
   },
@@ -317,8 +562,10 @@ test.each([
 test("rejects incomplete or cyclic queues, and recovers from a block failure without submitting blind grades", async () => {
   using view = renderAnki(
     queue([first], "cursor"),
+    Response.json(blocks()),
     queue([second], "cursor"),
     queue([first], "next"),
+    Response.json(blocks()),
     Response.json({ error: "Incomplete Anki query" }, { status: 502 }),
     queue([first]),
     error(),
@@ -332,7 +579,7 @@ test("rejects incomplete or cyclic queues, and recovers from a block failure wit
   await view.findByText(/Could not load this card/);
   key("Enter");
   key("s");
-  expect(view.requests).toHaveLength(6);
+  expect(view.requests).toHaveLength(8);
   view.button("Refresh card").click();
   await view.findByText("Question");
   expect(view.queryByRole("alert")).toBeNull();

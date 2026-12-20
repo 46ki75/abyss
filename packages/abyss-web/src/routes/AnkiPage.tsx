@@ -44,6 +44,7 @@ export function AnkiPage() {
     grade,
   } = createAnkiReview();
   const locked = () => busy() || !!view().uncertain;
+  const preview = () => view().pending === "preview";
   const repeated = createRepeatClickGuard();
   let page!: HTMLDivElement;
   let tools!: HTMLDivElement;
@@ -357,17 +358,26 @@ export function AnkiPage() {
               class={styles.summary}
               aria-live="polite"
             >
-              <span>Due: {due()}</span>
-              <span>Queue: {cards().length}</span>
-              <Show when={current()}>
-                {(card) => (
+              <Show
+                when={!preview()}
+                fallback={
                   <span>
-                    Card {view().index + 1}{" "}
-                    <Show when={!card().is_due}>
-                      <span class={styles.future}>Not due yet</span>
-                    </Show>
+                    Loading full queue… Grading will be available when ready.
                   </span>
-                )}
+                }
+              >
+                <span>Due: {due()}</span>
+                <span>Queue: {cards().length}</span>
+                <Show when={current()}>
+                  {(card) => (
+                    <span>
+                      Card {view().index + 1}{" "}
+                      <Show when={!card().is_due}>
+                        <span class={styles.future}>Not due yet</span>
+                      </Show>
+                    </span>
+                  )}
+                </Show>
               </Show>
             </div>
             <Show
@@ -386,7 +396,8 @@ export function AnkiPage() {
                   <AnkiReviewer
                     blocks={blocks}
                     summary={position}
-                    disabled={locked() || !!view().blockError}
+                    disabled={!preview() && (locked() || !!view().blockError)}
+                    gradingDisabled={preview()}
                     isRepeatClick={repeated}
                     onRate={grade}
                   />

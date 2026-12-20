@@ -1,5 +1,7 @@
 import { render } from "@solidjs/testing-library";
+import { createSignal, flush, Show } from "solid-js";
 import { api } from "../src/openapi/client";
+import { CollectionQueries } from "../src/queries";
 import type { components } from "../src/openapi/schema";
 import { AnkiPage } from "../src/routes/AnkiPage";
 
@@ -21,9 +23,20 @@ export function renderAnki(...responses: (Response | Promise<Response>)[]) {
     },
   };
   api.use(stub);
-  const view = render(() => <AnkiPage />);
+  const [mounted, setMounted] = createSignal(true);
+  const view = render(() => (
+    <CollectionQueries>
+      <Show when={mounted()}>
+        <AnkiPage />
+      </Show>
+    </CollectionQueries>
+  ));
   return {
     ...view,
+    revisit() {
+      flush(() => setMounted(false));
+      flush(() => setMounted(true));
+    },
     requests,
     button: (name: string) =>
       view.getByRole<HTMLButtonElement>("button", { name }),

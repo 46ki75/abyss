@@ -30,6 +30,8 @@ For Vercel, use the repository root as the project root. Only `packages/abyss-we
 
 Each page has a static HTML entry point for direct visits and reloads. After hydration, Solid Router switches between Bookmarks, English phrases, and Anki without reloading the document. API resources and the Scalar reference use native browser navigation.
 
+TanStack Query keeps collection data in memory across tab switches, not in persistent browser storage. Bookmarks and English phrases can reuse results for 30 minutes. Anki can resume a complete review pass for up to five minutes, unless a future card reaches its review time. The server determines which cards are due. Manual refresh bypasses the cache, and reloading the document clears it.
+
 ## Notion collections
 
 The Rust API uses one `NOTION_TOKEN` per environment for bookmarks, English phrases, and [Anki](#anki). Share only the required databases with the connection. Bookmarks and English phrases only need **Read content**. Anki also needs **Insert content** and **Update content**. These [capabilities](https://developers.notion.com/reference/capabilities) apply to the connection, not just the Anki database.
@@ -44,7 +46,7 @@ Set `NOTION_BOOKMARK_DATA_SOURCE_ID`. The source must have `Name` (title), `URL`
 
 The home page shows favorites and groups bookmarks by tag in Notion's order. Search names or URLs to see up to five matches. Press Enter to open the first result in a new tab, or use a card's edit icon to open its page in Notion.
 
-After hydration and on manual refresh, the browser calls `GET /api/rust/bookmark`. This read-only endpoint returns `id`, `name`, `url`, `favicon`, `tag`, `nsfw`, `favorite`, and `notion_url` for each page. The site searches these records in memory without embedding them in the static build or persisting them to browser storage.
+`GET /api/rust/bookmark` returns `id`, `name`, `url`, `favicon`, `tag`, `nsfw`, `favorite`, and `notion_url` for each page. The site searches these records in memory without embedding them in the static build.
 
 ### English phrases
 
@@ -60,7 +62,9 @@ Set `NOTION_ENGLISH_PHRASE_DATA_SOURCE_ID`. After hydration, TanStack Query fetc
 
 Open [Anki](http://127.0.0.1:3000/anki/) to review cards in order of their next review, including cards that are not due yet. **Due** counts cards marked due by the server. Press **Enter** or **Space** to reveal the back and explanation. Grade with **Q** (Forgetful), **W** (Incorrect), **E** (Almost), **A** (Lucky), **S** (Correct), or **D** (Confident). The reviewer advances only after the server confirms the grade.
 
-Use **New** to create a blank card, **Edit** to open the current card in Notion, and the flag to mark it for manual review. **Refresh card** reloads the current card's content. **Refresh Anki queue** starts a new pass, including newly created cards. The browser loads the queue after hydration and keeps it in memory only.
+On a first visit, you can read and reveal the first card while the remaining queue pages load. Totals, grading, flagging, and creation wait for the complete queue. If a later page changes the first card, the reviewer replaces the preview and hides the answer. If pagination fails, refresh the queue to try again.
+
+Use **New** to create a blank card, **Edit** to open the current card in Notion, and the flag to mark it for manual review. **Refresh card** reloads the current card's content. **Refresh Anki queue** starts a new pass, including newly created cards. The browser prefetches the next card's content without displaying it. Confirmed grades and flags update the cached pass. Creation or an unconfirmed write invalidates it.
 
 Set `NOTION_ANKI_DATA_SOURCE_ID` to the shared card collection. The API creates cards in this source and checks that existing cards belong to it before updating them.
 

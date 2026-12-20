@@ -14,7 +14,15 @@ const second = card(2);
 const graded = () => Response.json({ ...first, is_due: false });
 
 function review(...responses: (Response | Promise<Response>)[]) {
-  const view = renderAnki(queue([first, second]), ...responses);
+  return renderReview(queue([first]), ...responses);
+}
+
+function pair(...responses: (Response | Promise<Response>)[]) {
+  return renderReview(queue([first, second]), ...responses);
+}
+
+function renderReview(...responses: (Response | Promise<Response>)[]) {
+  const view = renderAnki(...responses);
   view.container.className = "home home-content";
   view.container.style.paddingTop = "10rem";
   return view;
@@ -268,12 +276,50 @@ test.each(["link", "answer", "touch", "scrolled"])(
   },
 );
 
+test("finishing the queue during a held tap never submits a preview grade", async () => {
+  await page.viewport(390, 740);
+  const last = Promise.withResolvers<Response>();
+  using view = renderReview(
+    queue([first], "next"),
+    Response.json(blocks()),
+    last.promise,
+    Response.json(blocks("Second")),
+    graded(),
+  );
+  const reveal = await view.findByRole<HTMLButtonElement>("button", {
+    name: "Show answer",
+  });
+  expect(isCenterVisible(reveal)).toBe(true);
+  await userEvent.keyboard("{Enter}");
+  const answer = view.getByText("Answer text");
+  const grade = view.button("Correct");
+  await tap(grade, async () => {
+    last.resolve(queue([second]));
+    await expect.poll(() => view.requests.length).toBe(4);
+    expect(grade.getAttribute("aria-disabled")).toBe("true");
+  });
+  await view.findByText("Queue: 2");
+  expect(view.getByText("Answer text")).toBe(answer);
+  expect(view.requests.every((r) => r.method === "GET")).toBe(true);
+  expect(grade.hasAttribute("aria-disabled")).toBe(false);
+  grade.focus();
+  await userEvent.keyboard("{Enter}");
+  await view.findByText("Second");
+  expect(view.requests.map((r) => r.method)).toEqual([
+    "GET",
+    "GET",
+    "GET",
+    "GET",
+    "POST",
+  ]);
+});
+
 test("a quick tap far from the reveal point can intentionally grade Confident", async () => {
   await page.viewport(390, 740);
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
-    graded(),
     Response.json(blocks("Second")),
+    graded(),
   );
   const show = await view.findByRole("button", { name: "Show answer" });
   const rect = show.getBoundingClientRect();
@@ -286,7 +332,7 @@ test("a quick tap far from the reveal point can intentionally grade Confident", 
   ).toBe(true);
   await tapAt(x, y, undefined, start + 0.41);
   expect(view.requests).toHaveLength(4);
-  expect(await view.requests[2].json()).toEqual({ rating: 5 });
+  expect(await view.requests[3].json()).toEqual({ rating: 5 });
   await view.findByText("Second");
 });
 
@@ -334,7 +380,7 @@ test("a second tap on a grade cannot copy code from the next card", async () => 
     };
     return id;
   });
-  using view = review(Response.json(blocks()), graded(), Response.json(sample));
+  using view = pair(Response.json(blocks()), Response.json(sample), graded());
   await view.findByText("Question");
   await userEvent.keyboard("{Enter}");
   const grade = view.button("Almost").getBoundingClientRect();
@@ -405,10 +451,10 @@ test.each(["editor", "attachment"])(
       sample.front.elements[key] = sample.front.elements.line;
       return key;
     });
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      graded(),
       loading ? response.promise : Response.json(sample),
+      graded(),
     );
     await view.findByText("Question");
     await userEvent.keyboard("{Enter}");
@@ -609,8 +655,9 @@ test("tapping New while it is disabled shields the completed request from a seco
 
 test("a repeat click on Incorrect cannot flag a card whose content failed to load", async () => {
   await page.viewport(480, 320);
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
+    new Response(null, { status: 500 }),
     graded(),
     new Response(null, { status: 500 }),
     Response.json({ ...second, is_review_required: true }),
@@ -637,6 +684,7 @@ test("a repeat click on Incorrect cannot flag a card whose content failed to loa
   });
   expect(document.activeElement === flag).toBe(false);
   expect(view.requests.map((r) => r.method)).toEqual([
+    "GET",
     "GET",
     "GET",
     "POST",
@@ -920,10 +968,10 @@ test.each(["New", "Toggle review required"])(
 );
 
 test("single-letter grades only apply while the reviewer has focus", async () => {
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
-    graded(),
     Response.json(blocks("Next")),
+    graded(),
   );
   const outside = document.createElement("h1");
   outside.textContent = "Abyss";
@@ -932,11 +980,11 @@ test("single-letter grades only apply while the reviewer has focus", async () =>
   await userEvent.keyboard("{Enter}");
   await userEvent.click(outside);
   await userEvent.keyboard("s");
-  expect(view.requests).toHaveLength(2);
+  expect(view.requests).toHaveLength(3);
   view.getByRole("group", { name: "Answer" }).focus();
   await userEvent.keyboard("s");
   await view.findByText("Next");
-  expect(await view.requests[2].json()).toEqual({ rating: 4 });
+  expect(await view.requests[3].json()).toEqual({ rating: 4 });
 });
 
 test.each(["Refresh card", "Toggle review required", "New"])(
@@ -945,10 +993,10 @@ test.each(["Refresh card", "Toggle review required", "New"])(
     await page.viewport(390, 740);
     using open = vi.spyOn(window, "open").mockReturnValue(null);
     const long = "Long question.\n".repeat(60);
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      graded(),
       Response.json(blocks(`Second\n${long}`)),
+      graded(),
       name === "Refresh card"
         ? Response.json(blocks(`Refreshed\n${long}`))
         : name === "New"
@@ -976,10 +1024,10 @@ test.each(["Refresh card", "Toggle review required", "New"])(
 );
 
 test("grading letters remain active when Tab moves focus onto a grade", async () => {
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
-    graded(),
     Response.json(blocks("Second")),
+    graded(),
   );
   await view.findByText("Question");
   await userEvent.keyboard("{Enter}{Tab}{Tab}{Tab}{Tab}{Tab}");
@@ -987,7 +1035,7 @@ test("grading letters remain active when Tab moves focus onto a grade", async ()
   await userEvent.keyboard("s");
   await view.findByText("Second");
   expect(view.requests).toHaveLength(4);
-  expect(await view.requests[2].json()).toEqual({ rating: 4 });
+  expect(await view.requests[3].json()).toEqual({ rating: 4 });
 });
 
 test("a failed grade focuses its warning after dismissing a zoomed image", async () => {
@@ -1019,10 +1067,10 @@ test("a failed grade focuses its warning after dismissing a zoomed image", async
 test("a pending grade on a subsequent card does not scroll the answer away", async () => {
   await page.viewport(390, 740);
   const saved = Promise.withResolvers<Response>();
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
-    graded(),
     Response.json(blocks("Second\n".repeat(50), "Answer\n".repeat(55))),
+    graded(),
     saved.promise,
   );
   await view.findByText("Question");
@@ -1059,7 +1107,7 @@ test.each(["Refresh card", "Refresh Anki queue"])(
   async (name) => {
     await page.viewport(375, 640);
     const load = (text: string) => [
-      ...(name === "Refresh Anki queue" ? [queue([first, second])] : []),
+      ...(name === "Refresh Anki queue" ? [queue([first])] : []),
       Response.json(blocks(`${text}\n${"Long question.\n".repeat(60)}`)),
     ];
     using view = review(
@@ -1133,7 +1181,7 @@ test.each(["renamed", "added"])(
     const expected =
       change === "added"
         ? view.button("Hint")
-        : view.getByText("Queue: 2").parentElement!;
+        : view.getByText("Queue: 1").parentElement!;
     expect(document.activeElement === expected).toBe(true);
   },
 );
@@ -1155,7 +1203,7 @@ test.each(["unchanged", "removed"])(
     const expected =
       change === "unchanged"
         ? view.getByRole("link", { name: "Details" })
-        : view.getByText("Queue: 2").parentElement!;
+        : view.getByText("Queue: 1").parentElement!;
     expect(document.activeElement === expected).toBe(true);
     expect(isCenterVisible(expected)).toBe(true);
   },
@@ -1173,8 +1221,8 @@ test.each([
     using view = renderAnki(
       queue([card(1, false), card(2, false)]),
       Response.json(blocks(long)),
-      graded(),
       Response.json(blocks("Next\n" + long)),
+      graded(),
     );
     view.container.className = "home home-content";
     view.container.style.paddingTop = "10rem";
@@ -1199,7 +1247,7 @@ test.each([
 test("short viewports start on the question, even when the next card loads slowly", async () => {
   await page.viewport(844, 300);
   const next = Promise.withResolvers<Response>();
-  using view = review(Response.json(blocks()), graded(), next.promise);
+  using view = pair(Response.json(blocks()), next.promise, graded());
   const first = await view.findByText("Question");
   expect(isCenterVisible(first)).toBe(true);
   await userEvent.keyboard("{Enter}s");
@@ -1236,10 +1284,10 @@ test.each(["mouse", "touch"])(
   "a second %s press on Correct cannot reveal the next answer",
   async (pointer) => {
     await page.viewport(375, 667);
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      graded(),
       Response.json(blocks("Second", "Hidden answer")),
+      graded(),
     );
     await view.findByText("Question");
     await userEvent.keyboard("{Enter}");
@@ -1268,10 +1316,10 @@ test.each([
   async (width, height) => {
     await page.viewport(width, height);
     const long = "Long content.\n".repeat(45);
-    using view = review(
+    using view = pair(
       Response.json(blocks(long, `Solution\n${long}`)),
-      graded(),
       Response.json(blocks("Second")),
+      graded(),
     );
     await view.findByRole("button", { name: "Show answer" });
     await userEvent.keyboard("{Enter}");
@@ -1295,7 +1343,7 @@ test.each([
     expect(isCenterVisible(front)).toBe(true);
     expect(document.activeElement?.textContent).toContain("Card 2");
     expect(view.queryByRole("region", { name: "Back" })).toBeNull();
-    expect(await view.requests[2].json()).toEqual({ rating: 4 });
+    expect(await view.requests[3].json()).toEqual({ rating: 4 });
   },
 );
 
@@ -1330,10 +1378,10 @@ test.each(["mouse", "touch"])(
   async (pointer) => {
     await page.viewport(390, 700);
     const saved = Promise.withResolvers<Response>();
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      saved.promise,
       Response.json(blocks("Next question")),
+      saved.promise,
     );
     const show = await view.findByRole("button", { name: "Show answer" });
     await userEvent.click(show);
@@ -1400,10 +1448,10 @@ test.each(["success", "failure"])(
   async (outcome) => {
     await page.viewport(844, 320);
     const saved = Promise.withResolvers<Response>();
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      saved.promise,
       Response.json(blocks("Second")),
+      saved.promise,
     );
     const nav = document.createElement("a");
     nav.href = "/";

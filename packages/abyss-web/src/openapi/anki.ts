@@ -28,7 +28,14 @@ function checkedCard(card?: Card) {
   return card;
 }
 
-export async function loadQueue({ signal }: { signal: AbortSignal }) {
+/** The first candidate can move on a later page. Only the return value is a complete pass. */
+export async function loadQueue({
+  signal,
+  onFirst,
+}: {
+  signal: AbortSignal;
+  onFirst?: (card: Card) => void;
+}) {
   const cards = new Map<string, Card>();
   const cursors = new Set<string>();
   let cursor: string | undefined;
@@ -55,6 +62,11 @@ export async function loadQueue({ signal }: { signal: AbortSignal }) {
     cursor = data.next_cursor;
     if (!cursor || cursors.has(cursor)) throw new Error("Invalid Anki cursor");
     cursors.add(cursor);
+    const candidate = onFirst && cards.values().next().value;
+    if (candidate && onFirst) {
+      onFirst(candidate);
+      onFirst = undefined;
+    }
   }
 }
 

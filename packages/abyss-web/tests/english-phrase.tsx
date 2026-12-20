@@ -1,6 +1,7 @@
 import { render } from "@solidjs/testing-library";
 import { api } from "../src/openapi/client";
 import type { components } from "../src/openapi/schema";
+import { CollectionQueries } from "../src/queries";
 import { EnglishPhrasePage } from "../src/routes/EnglishPhrasePage";
 
 export function renderPage(...responses: (Response | Promise<Response>)[]) {
@@ -15,7 +16,11 @@ export function renderPage(...responses: (Response | Promise<Response>)[]) {
   };
   api.use(stub);
   return {
-    ...render(() => <EnglishPhrasePage />),
+    ...render(() => (
+      <CollectionQueries>
+        <EnglishPhrasePage />
+      </CollectionQueries>
+    )),
     requests,
     [Symbol.dispose]: () => api.eject(stub),
   };

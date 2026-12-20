@@ -1,37 +1,48 @@
+import { useQueryClient } from "@tanstack/solid-query";
 import { createSignal, onSettled, Show } from "solid-js";
 import { BookmarkList } from "../components/bookmark/BookmarkList";
 import { Collection } from "../components/collection/Collection";
 import { api, loadCollection } from "../openapi/client";
 import { mapBookmark, type BookmarkItem } from "./bookmark-model";
 
+const queryKey = ["bookmarks"];
+
+async function loadBookmarks({ signal }: { signal: AbortSignal }) {
+  const { data } = await loadCollection(signal, (options) =>
+    api.GET("/api/rust/bookmark", options),
+  );
+  if (!Array.isArray(data)) throw new Error("Bookmarks unavailable");
+  return data.map(mapBookmark);
+}
+
 export function BookmarkContainer() {
+  const client = useQueryClient();
   const [bookmarks, setBookmarks] = createSignal<BookmarkItem[]>([]);
   const [status, setStatus] = createSignal<"loading" | "ready" | "error">(
     "loading",
   );
-  const controller = new AbortController();
 
-  async function refresh() {
+  async function load() {
     setStatus("loading");
     try {
-      const { data } = await loadCollection(controller.signal, (options) =>
-        api.GET("/api/rust/bookmark", options),
+      setBookmarks(
+        await client.fetchQuery({ queryKey, queryFn: loadBookmarks }),
       );
-      if (!data) {
-        setStatus("error");
-        return;
-      }
-      setBookmarks(data.map(mapBookmark));
       setStatus("ready");
     } catch {
-      if (!controller.signal.aborted) setStatus("error");
+      setStatus("error");
     }
+  }
+
+  function refresh() {
+    client.removeQueries({ queryKey });
+    void load();
   }
 
   // Private records must never be fetched or serialized during prerendering.
   onSettled(() => {
-    void refresh();
-    return () => controller.abort();
+    void load();
+    return () => void client.cancelQueries({ queryKey });
   });
 
   return (

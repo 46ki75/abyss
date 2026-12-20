@@ -10,6 +10,7 @@ import {
 import { Header, pages } from "./components/header/Header";
 import { BookmarkContainer } from "./containers/BookmarkContainer";
 import { createPointerHold, PointerHold } from "./pointer";
+import { CollectionQueries } from "./queries";
 import "@elmethis/core/tokens.css";
 import "./style.css";
 
@@ -117,7 +118,9 @@ function Layout(props: ParentProps) {
     <div class="home">
       <Header current={current()} />
       <main class="home-content" ref={main} tabindex={-1}>
-        <PointerHold value={held}>{props.children}</PointerHold>
+        <CollectionQueries>
+          <PointerHold value={held}>{props.children}</PointerHold>
+        </CollectionQueries>
       </main>
     </div>
   );
