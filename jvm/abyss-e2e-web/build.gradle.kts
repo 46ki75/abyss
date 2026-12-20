@@ -12,7 +12,7 @@ dependencyLocking {
 }
 
 dependencies {
-    testImplementation("com.microsoft.playwright:playwright:1.65.2")
+    testImplementation("com.microsoft.playwright:playwright:1.66.0")
     testImplementation("com.google.code.gson:gson:2.15.0")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
