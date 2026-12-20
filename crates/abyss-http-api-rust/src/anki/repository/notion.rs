@@ -1,4 +1,4 @@
-use std::{env, time::Duration};
+use std::time::Duration;
 
 use jiff::{Timestamp, civil, tz::TimeZone};
 use nia::{BlockKind, BlockTree, ChildBlock, ChildrenPage, FetchLimits, SendBlockSource};
@@ -14,16 +14,13 @@ use crate::notion::{DataSource, NotionError, PlainText};
 #[cfg(test)]
 mod tests;
 
-/// Notion connection dedicated to the writable Anki collection.
+/// Reads and writes cards in the configured Anki data source.
 pub struct NotionAnkiRepository(DataSource);
 
 impl NotionAnkiRepository {
-    /// Does not fall back to the shared read-only `NOTION_TOKEN`.
+    /// Anki uses `NOTION_TOKEN` and `NOTION_ANKI_DATA_SOURCE_ID`.
     pub fn from_env() -> Result<Self, reqwest::Error> {
-        Self::new(
-            env::var("NOTION_ANKI_TOKEN").ok(),
-            env::var("NOTION_ANKI_DATA_SOURCE_ID").ok(),
-        )
+        DataSource::from_env("NOTION_ANKI_DATA_SOURCE_ID").map(Self)
     }
 
     /// Missing configuration fails on use, not during startup or OpenAPI export.

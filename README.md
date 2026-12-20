@@ -30,7 +30,9 @@ For Vercel, use the repository root as the project root. Only `packages/abyss-we
 
 ## Notion collections
 
-The Rust API uses separate Notion data sources. Set `NOTION_TOKEN` to a read-only connection token for bookmarks and English phrases. [Anki](#anki) uses its own writable connection. Each collection needs its own [data source](https://developers.notion.com/reference/query-a-data-source) ID, not the database ID. In Notion, open the database settings, select **Manage data sources**, then choose **Copy data source ID** from the source’s menu.
+The Rust API uses one `NOTION_TOKEN` per environment for bookmarks, English phrases, and [Anki](#anki). Share only the required databases with the connection. Bookmarks and English phrases only need **Read content**. Anki also needs **Insert content** and **Update content**. These [capabilities](https://developers.notion.com/reference/capabilities) apply to the connection, not just the Anki database.
+
+Each collection needs its own [data source](https://developers.notion.com/reference/query-a-data-source) ID, not the database ID. In Notion, open the database settings, select **Manage data sources**, then choose **Copy data source ID** from the source’s menu.
 
 For local access, put the settings in the ignored root `.env.local` (or use `vercel env pull` from a linked checkout) and restart `mise run dev`. If the token or a source ID is missing or blank, the affected endpoint returns HTTP 500 without contacting Notion. Other routes and hermetic tests still work. Keep production data out of Preview and local development.
 
@@ -58,9 +60,9 @@ Open [Anki](http://127.0.0.1:3000/anki/) to review cards in order of their next 
 
 Use **New** to create a blank card, **Edit** to open the current card in Notion, and the flag to mark it for manual review. **Refresh card** reloads the current card's content. **Refresh Anki queue** starts a new pass, including newly created cards. The browser loads the queue after hydration and keeps it in memory only.
 
-The Rust API manages one shared Notion collection. Set `NOTION_ANKI_DATA_SOURCE_ID` and a dedicated `NOTION_ANKI_TOKEN` with read, insert, and update content permissions **only for the Anki database**. The API never falls back to `NOTION_TOKEN`.
+Set `NOTION_ANKI_DATA_SOURCE_ID` to the shared card collection. The API creates cards in this source and checks that existing cards belong to it before updating them.
 
-Keep [Vercel Authentication for All Deployments](https://vercel.com/docs/deployment-protection#all-deployments) enabled. There is no second login or per-user authorization: anyone who can access the deployment, including through a protection bypass, can modify cards. Use a separate test database and token for Preview and loopback development.
+Keep [Vercel Authentication for All Deployments](https://vercel.com/docs/deployment-protection#all-deployments) enabled. There is no second login or per-user authorization: anyone who can access the deployment, including through a protection bypass, can modify cards. Use a test database and a nonproduction connection for Preview and local development.
 
 Use these exact Notion property names: `title` (title), `description` (rich text), `tags` (multi-select), `isReviewRequired` (checkbox), `easeFactor` and `repetitionCount` (numbers), and `nextReviewAt` (date). The two numbers and date must be populated. The server converts [Notion dates](https://developers.notion.com/reference/page-property-values#date) with an offset or named time zone to UTC. Dates without a time are due at midnight UTC. The manual review flag does not change the schedule.
 
