@@ -59,6 +59,7 @@ export async function tapAt(
   clientY: number,
   update?: () => Promise<void>,
   timestamp?: number,
+  duration = 0.012,
 ) {
   const frame = window.frameElement!.getBoundingClientRect();
   const x = frame.left + (clientX * frame.width) / window.innerWidth;
@@ -75,7 +76,7 @@ export async function tapAt(
       await update?.();
     } finally {
       lastRelease =
-        (timestamp === undefined ? Date.now() / 1000 : timestamp + 0.012) +
+        (timestamp === undefined ? Date.now() / 1000 : timestamp + duration) +
         offset;
       await session.send("Input.dispatchTouchEvent", {
         type: "touchEnd",

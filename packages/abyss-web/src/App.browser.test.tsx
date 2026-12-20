@@ -132,39 +132,44 @@ test.each([
   },
 );
 
-test("repeated navigation taps cannot start recording on a cached phrase page", async () => {
-  await page.viewport(320, 256);
-  const context = new AudioContext();
-  const { stream } = context.createMediaStreamDestination();
-  using microphone = vi
-    .spyOn(navigator.mediaDevices, "getUserMedia")
-    .mockResolvedValue(stream);
-  using startRecording = vi.spyOn(MediaRecorder.prototype, "start");
-  try {
-    using view = renderRoute("/english-phrase/");
-    await view.findByRole("button", { name: "Start recording" });
-    const x = 90;
-    const y = 173;
-    const start = await view.revisit("English phrases", x, y);
-    const record = await view.findByRole("button", { name: "Start recording" });
-    expect(record.contains(document.elementFromPoint(x, y))).toBe(true);
-    await tapAt(x, y, undefined, start + 0.421);
-    expect(microphone).not.toHaveBeenCalled();
-    await tapAt(x, y, undefined, start + 0.62);
-    expect(view.requests).toEqual(["GET", "GET"]);
-    expect(microphone).not.toHaveBeenCalled();
-    expect(startRecording).not.toHaveBeenCalled();
-    expect(document.activeElement === record).toBe(false);
-    await tapAt(x, y, undefined, start + 1.2);
-    await view.findByRole("button", { name: "Stop recording" });
-    expect(startRecording).toHaveBeenCalledOnce();
-    await tapAt(x, y, undefined, start + 1.4);
-    await view.findByRole("button", { name: "Start recording" });
-    expect(stream.active).toBe(false);
-  } finally {
-    await context.close();
-  }
-});
+test.each([0.012, 0.14])(
+  "a repeated navigation tap held for %ss cannot start recording on a cached phrase page",
+  async (duration) => {
+    await page.viewport(320, 256);
+    const context = new AudioContext();
+    const { stream } = context.createMediaStreamDestination();
+    using microphone = vi
+      .spyOn(navigator.mediaDevices, "getUserMedia")
+      .mockResolvedValue(stream);
+    using startRecording = vi.spyOn(MediaRecorder.prototype, "start");
+    try {
+      using view = renderRoute("/english-phrase/");
+      await view.findByRole("button", { name: "Start recording" });
+      const x = 90;
+      const y = 173;
+      const start = await view.revisit("English phrases", x, y);
+      const record = await view.findByRole("button", {
+        name: "Start recording",
+      });
+      expect(record.contains(document.elementFromPoint(x, y))).toBe(true);
+      await tapAt(x, y, undefined, start + 0.421, duration);
+      expect(microphone).not.toHaveBeenCalled();
+      await tapAt(x, y, undefined, start + 0.62);
+      expect(view.requests).toEqual(["GET", "GET"]);
+      expect(microphone).not.toHaveBeenCalled();
+      expect(startRecording).not.toHaveBeenCalled();
+      expect(document.activeElement === record).toBe(false);
+      await tapAt(x, y, undefined, start + 1.2);
+      await view.findByRole("button", { name: "Stop recording" });
+      expect(startRecording).toHaveBeenCalledOnce();
+      await tapAt(x, y, undefined, start + 1.4);
+      await view.findByRole("button", { name: "Start recording" });
+      expect(stream.active).toBe(false);
+    } finally {
+      await context.close();
+    }
+  },
+);
 
 test("dragging off a repeated navigation press cannot arm the cached recorder for Enter", async () => {
   await page.viewport(320, 256);
@@ -216,9 +221,13 @@ test("repeated navigation taps cannot open the cached phrase's Notion link", asy
   }
 });
 
-test.each([0, 24])(
-  "a second tap on Anki with %ipx drift cannot create a card when cached content scrolls New under the link",
-  async (drift) => {
+test.each([
+  [0, 0.012],
+  [24, 0.012],
+  [24, 0.14],
+])(
+  "a second tap on Anki with %ipx drift held for %ss cannot create a card when cached content scrolls New under the link",
+  async (drift, duration) => {
     await page.viewport(375, 667);
     using open = vi.spyOn(window, "open").mockReturnValue(null);
     using view = renderRoute("/anki/");
@@ -229,7 +238,7 @@ test.each([0, 24])(
     await view.findByRole("button", { name: "Show answer" });
     const create = view.getByRole("button", { name: "New" });
     expect(create.contains(document.elementFromPoint(x - drift, y))).toBe(true);
-    await tapAt(x - drift, y, undefined, start + 0.421);
+    await tapAt(x - drift, y, undefined, start + 0.421, duration);
     expect(view.requests).toEqual(["GET", "GET", "GET"]);
     expect(open).not.toHaveBeenCalled();
   },

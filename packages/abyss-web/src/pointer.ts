@@ -36,8 +36,15 @@ export function createRepeatClickGuard(
   // Closing a dialog or tapping an aria-disabled control can be the first
   // click. Capture it even when no action handler runs.
   onSettled(() => {
+    // Touch can synthesize both mouse events at release, after the repeat
+    // window has closed. Carry the original press decision through click.
+    let repeating = false;
     function record(event: MouseEvent) {
-      if (!event.detail) return; // Keyboard or assistive activation.
+      if (event.button !== 0) return;
+      if (event.type === "pointerdown") {
+        if (!(event instanceof PointerEvent) || !event.isPrimary) return;
+        repeating = false;
+      } else if (!event.detail) return; // Keyboard or assistive activation.
       const { clientX: x, clientY: y, timeStamp: time } = event;
       // The zoomed image and its backdrop both dismiss the dialog.
       const control =
@@ -45,7 +52,7 @@ export function createRepeatClickGuard(
           ? event.target.closest("button, a[href], dialog[open]")
           : null;
       const previous = last?.control?.deref();
-      if (event.detail > 1) repeats.set(event, previous ?? null);
+      if (repeating || event.detail > 1) repeats.set(event, previous ?? null);
       else if (last && time - last.time < 500) {
         // A cached route may move a control, and validation can enable a
         // whole row of previously disabled actions without moving them.
@@ -59,10 +66,11 @@ export function createRepeatClickGuard(
         )
           repeats.set(event, previous ?? null);
       }
+      repeating = event.type !== "click" && repeats.has(event);
+      if (event.type === "pointerdown") return;
       if (repeats.has(event) && control !== previous)
         onReplacement?.(event, previous, control);
-      // Detect repeats before native focus changes, but only a completed
-      // click starts a new repeat window.
+      // Only a completed click starts a new repeat window.
       if (event.type === "mousedown") return;
       last = {
         x,
@@ -79,12 +87,12 @@ export function createRepeatClickGuard(
             : undefined,
       };
     }
-    window.addEventListener("mousedown", record, true);
-    window.addEventListener("click", record, true);
-    return () => {
-      window.removeEventListener("mousedown", record, true);
-      window.removeEventListener("click", record, true);
-    };
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    window.addEventListener("pointerdown", record, options);
+    window.addEventListener("mousedown", record, options);
+    window.addEventListener("click", record, options);
+    return () => controller.abort();
   });
   // A disclosure or media button can legitimately be toggled twice. Only
   // suppress it if it replaced the original control under the pointer.
