@@ -79,7 +79,10 @@ class HomeLinksTest {
 
     @Test
     fun practiceEnglishPhrases() = withHomePage { page ->
-        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("English phrases")).click()
+        assertThat(headerLink(page, "Bookmarks")).hasAttribute("aria-current", "page")
+        val link = headerLink(page, "English phrases")
+        link.click()
+        assertThat(link).hasAttribute("aria-current", "page")
         val reference = page.getByRole(AriaRole.REGION, Page.GetByRoleOptions().setName("Reference text"))
         assertThat(reference).hasText("Good morning!")
         val autoplay = page.getByRole(AriaRole.CHECKBOX, Page.GetByRoleOptions().setName("Autoplay recording"))
@@ -89,17 +92,18 @@ class HomeLinksTest {
         assertThat(autoplay).not().isChecked()
         page.getByRole(AriaRole.BUTTON, Page.GetByRoleOptions().setName("Next phrase")).click()
         assertThat(reference).hasText("Good morning!")
-        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("Bookmarks")).click()
+        headerLink(page, "Bookmarks").click()
         assertThat(page.getByRole(AriaRole.REGION, Page.GetByRoleOptions().setName("Bookmarks"))).isVisible()
     }
 
     @Test
     fun reviewAnkiCard() = withHomePage { page ->
-        val link = page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("Anki").setExact(true))
+        val link = headerLink(page, "Anki")
         assertThat(link).hasAttribute("href", "/anki/")
         link.click()
         assertThat(page).hasURL("$base/anki/")
         assertThat(page).hasTitle("Anki | Abyss")
+        assertThat(link).hasAttribute("aria-current", "page")
 
         val back = page.getByText("Paris")
         val explanation = page.getByText("The city lies on the Seine.")
@@ -175,6 +179,11 @@ class HomeLinksTest {
         }
         assertEquals(200, response.status())
     }
+
+    private fun headerLink(page: Page, label: String) =
+        page.getByRole(AriaRole.BANNER)
+            .getByRole(AriaRole.NAVIGATION, Locator.GetByRoleOptions().setName("Main"))
+            .getByRole(AriaRole.LINK, Locator.GetByRoleOptions().setName(label).setExact(true))
 
     private fun apiLinks(page: Page) =
         page.getByRole(AriaRole.NAVIGATION, Page.GetByRoleOptions().setName("API resources"))
