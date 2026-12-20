@@ -6,8 +6,17 @@ import {
   useContext,
 } from "solid-js";
 
+/** Keep the original press and the first tap across route changes. */
+export const PointerGuards = createContext<{
+  held: Accessor<Node | null>;
+  repeated: (event: MouseEvent, replacement?: Element) => boolean;
+} | null>(null);
+
 /** A second tap can hit a replacement control with a fresh click count. */
 export function createRepeatClickGuard() {
+  const inherited = useContext(PointerGuards);
+  if (inherited) return inherited.repeated;
+
   let last:
     | {
         x: number;
@@ -29,18 +38,19 @@ export function createRepeatClickGuard() {
           ? event.target.closest("button, a[href], dialog[open]")
           : null;
       const previous = last?.control?.deref();
-      // When a control disappears, allow one touch target of drift in
-      // any direction, including just outside the old button's bounds.
-      const drift =
-        last?.control && !previous?.getClientRects().length ? 44 : 16;
-      if (
-        event.detail > 1 ||
-        (last &&
-          time - last.time < 500 &&
-          ((control && control === previous) ||
-            Math.hypot(x - last.x, y - last.y) < drift))
-      )
-        repeats.set(event, previous ?? null);
+      if (event.detail > 1) repeats.set(event, previous ?? null);
+      else if (last && time - last.time < 500) {
+        // A cached view can scroll a persistent link out from under the
+        // pointer. Allow the same drift as when the control was removed.
+        const displaced =
+          last.control &&
+          !previous?.contains(document.elementFromPoint(last.x, last.y));
+        if (
+          (control && control === previous) ||
+          Math.hypot(x - last.x, y - last.y) < (displaced ? 44 : 16)
+        )
+          repeats.set(event, previous ?? null);
+      }
       last = {
         x,
         y,
@@ -57,12 +67,10 @@ export function createRepeatClickGuard() {
     repeats.has(event) && repeats.get(event) !== replacement;
 }
 
-export const PointerHold = createContext<Accessor<Node | null> | null>(null);
-
 /** The original press target through click dispatch. Touch can retarget on release. */
 export function createPointerHold() {
-  const inherited = useContext(PointerHold);
-  if (inherited) return inherited;
+  const inherited = useContext(PointerGuards);
+  if (inherited) return inherited.held;
 
   const [held, setHeld] = createSignal<Node | null>(null);
   onSettled(() => {

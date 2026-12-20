@@ -9,7 +9,11 @@ import {
 } from "solid-js";
 import { Header, pages } from "./components/header/Header";
 import { BookmarkContainer } from "./containers/BookmarkContainer";
-import { createPointerHold, PointerHold } from "./pointer";
+import {
+  createPointerHold,
+  createRepeatClickGuard,
+  PointerGuards,
+} from "./pointer";
 import { CollectionQueries } from "./queries";
 import "@elmethis/core/tokens.css";
 import "./style.css";
@@ -106,8 +110,12 @@ function Layout(props: ParentProps) {
     },
   }));
 
-  // Navigation can be pressed before the practice bundle finishes loading.
-  const held = createPointerHold();
+  // A header tap can precede route setup or scroll a cached write control
+  // under the next tap. Capture both gestures in the persistent layout.
+  const guards = {
+    held: createPointerHold(),
+    repeated: createRepeatClickGuard(),
+  };
   let main!: HTMLElement;
   // Enter should reveal an Anki answer, not reactivate the persistent link.
   createEffect(current, () => main.focus({ preventScroll: true }), {
@@ -119,7 +127,7 @@ function Layout(props: ParentProps) {
       <Header current={current()} />
       <main class="home-content" ref={main} tabindex={-1}>
         <CollectionQueries>
-          <PointerHold value={held}>{props.children}</PointerHold>
+          <PointerGuards value={guards}>{props.children}</PointerGuards>
         </CollectionQueries>
       </main>
     </div>
