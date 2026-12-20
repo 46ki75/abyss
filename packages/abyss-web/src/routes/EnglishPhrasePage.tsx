@@ -1,8 +1,4 @@
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/solid-query";
+import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import {
   createEffect,
   createMemo,
@@ -16,23 +12,24 @@ import { hasKeyboardFocus } from "../focus";
 import { api, loadCollection } from "../openapi/client";
 import type { components } from "../openapi/schema";
 import { createPointerHold } from "../pointer";
+import { collectionLifetime } from "../queries";
 import { webUrl } from "../web-url";
 import styles from "./EnglishPhrasePage.module.css";
 
 type Phrase = components["schemas"]["EnglishPhraseResponse"];
 
-export function EnglishPhrasePage() {
-  const client = new QueryClient();
-  return (
-    <QueryClientProvider client={client}>
-      <EnglishPhrases />
-    </QueryClientProvider>
-  );
-}
+const queryKey = ["english-phrase"];
 
-function EnglishPhrases() {
+export function EnglishPhrasePage() {
+  // A stale mount would select an old first phrase and preserve that ID
+  // during revalidation. Only refreshes within practice should do that.
+  useQueryClient().removeQueries({
+    queryKey,
+    type: "inactive",
+    predicate: (query) => query.isStaleByTime(collectionLifetime),
+  });
   const query = useQuery(() => ({
-    queryKey: ["english-phrase"],
+    queryKey,
     queryFn: async ({ signal }) => {
       const { data } = await loadCollection(signal, (options) =>
         api.GET("/api/rust/english-phrase", options),
@@ -41,10 +38,6 @@ function EnglishPhrases() {
       return data;
     },
     select: (data) => markRaw(data),
-    retry: false,
-    networkMode: "always",
-    staleTime: Infinity,
-    gcTime: 0,
   }));
 
   const held = createPointerHold();

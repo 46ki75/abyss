@@ -9,7 +9,12 @@ import {
 } from "solid-js";
 import { Header, pages } from "./components/header/Header";
 import { BookmarkContainer } from "./containers/BookmarkContainer";
-import { createPointerHold, PointerHold } from "./pointer";
+import {
+  createPointerHold,
+  createRepeatClickGuard,
+  PointerGuards,
+} from "./pointer";
+import { CollectionQueries } from "./queries";
 import "@elmethis/core/tokens.css";
 import "./style.css";
 
@@ -105,9 +110,29 @@ function Layout(props: ParentProps) {
     },
   }));
 
-  // Navigation can be pressed before the practice bundle finishes loading.
-  const held = createPointerHold();
+  // A header tap can precede route setup or scroll a cached write control
+  // under the next tap. Capture both gestures in the persistent layout.
   let main!: HTMLElement;
+  const guards = {
+    held: createPointerHold(),
+    repeated: createRepeatClickGuard((event, previous, control) => {
+      // Intercept the displaced tap before the router, a button handler,
+      // or a label's native checkbox activation. Keep same-target retries.
+      const navigation = previous?.matches("header nav a[href]");
+      if (
+        !navigation &&
+        !control?.matches(
+          event.type === "mousedown" ? "button, a[href]" : "a[href]",
+        )
+      )
+        return;
+      event.preventDefault();
+      if (event.type === "click") event.stopPropagation();
+      if (document.activeElement?.matches("button, a[href], input"))
+        main.focus({ preventScroll: true });
+    }),
+  };
+
   // Enter should reveal an Anki answer, not reactivate the persistent link.
   createEffect(current, () => main.focus({ preventScroll: true }), {
     defer: true,
@@ -117,7 +142,9 @@ function Layout(props: ParentProps) {
     <div class="home">
       <Header current={current()} />
       <main class="home-content" ref={main} tabindex={-1}>
-        <PointerHold value={held}>{props.children}</PointerHold>
+        <CollectionQueries>
+          <PointerGuards value={guards}>{props.children}</PointerGuards>
+        </CollectionQueries>
       </main>
     </div>
   );

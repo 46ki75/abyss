@@ -1,7 +1,7 @@
 import { ElmButton, ElmMdiIcon } from "@elmethis/solid";
 import { mdiMicrophone, mdiStop } from "@mdi/js";
 import { createSignal, onCleanup, Show } from "solid-js";
-import { createPointerHold } from "../../pointer";
+import { createPointerHold, createRepeatClickGuard } from "../../pointer";
 import styles from "./VoiceRecorder.module.css";
 
 const statuses = {
@@ -97,6 +97,7 @@ export function VoiceRecorder() {
   // Release tracks immediately, but don't move Start under a pending tap
   // when playback or an error appears. Never defer showing active capture.
   const held = createPointerHold();
+  const repeated = createRepeatClickGuard();
   const snapshot = () => ({
     phase: phase(),
     recording: recording(),
@@ -139,6 +140,12 @@ export function VoiceRecorder() {
     if (intended && intended !== phase()) return;
     if (display().phase !== phase()) return;
     if (phase() === "idle") {
+      // On a cached route the recorder can replace a tapped header link.
+      // Never suppress Stop or a deliberate retry on the same button.
+      if (repeated(event, button)) {
+        if (document.activeElement === button) button.blur();
+        return;
+      }
       void start();
     } else if (phase() === "recording" && recorder?.state === "recording") {
       setPhase("stopping");

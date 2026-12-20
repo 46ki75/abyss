@@ -1,24 +1,9 @@
-import { render } from "@solidjs/testing-library";
-import { api } from "../src/openapi/client";
 import type { components } from "../src/openapi/schema";
 import { EnglishPhrasePage } from "../src/routes/EnglishPhrasePage";
+import { renderCollection } from "./collection";
 
 export function renderPage(...responses: (Response | Promise<Response>)[]) {
-  const requests: Request[] = [];
-  const stub = {
-    onRequest({ request }: { request: Request }) {
-      requests.push(request);
-      const response = responses.shift();
-      if (!response) throw new Error("Unexpected English phrase request");
-      return response;
-    },
-  };
-  api.use(stub);
-  return {
-    ...render(() => <EnglishPhrasePage />),
-    requests,
-    [Symbol.dispose]: () => api.eject(stub),
-  };
+  return renderCollection(EnglishPhrasePage, responses);
 }
 
 export function phrase(

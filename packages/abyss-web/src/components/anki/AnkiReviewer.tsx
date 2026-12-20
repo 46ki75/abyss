@@ -47,7 +47,10 @@ function Section(props: { label: string; icon: string; spec: Spec }) {
 export function AnkiReviewer(props: {
   blocks: { front: Spec; back: Spec; explanation: Spec };
   disabled?: boolean;
+  /** Allow revealing a provisional question but never grade an incomplete queue. */
+  gradingDisabled?: boolean;
   summary?: HTMLElement;
+  dueWarning?: HTMLElement;
   /** Share across keyed reviewers so a second tap cannot reveal the next card. */
   isRepeatClick?: ReturnType<typeof createRepeatClickGuard>;
   onRate: (rating: Rating) => void;
@@ -94,7 +97,8 @@ export function AnkiReviewer(props: {
     }
     // The answer receives focus on reveal. Single-letter commands must not
     // write a grade once the user has left the reviewer.
-    if (!review.contains(document.activeElement)) return;
+    if (props.gradingDisabled || !review.contains(document.activeElement))
+      return;
     const grade = grades.find(({ key }) => key === event.key.toLowerCase());
     if (!grade) return;
     event.preventDefault();
@@ -164,31 +168,69 @@ export function AnkiReviewer(props: {
       });
   }
 
-  onSettled(() => {
-    measure();
+  function positionQuestion() {
     // On short screens the dock can cover the entire first question. Don't
     // move a keyboard user away from navigation while the card loads.
     const front = review.firstElementChild;
     const summary = props.summary;
+    // The router focuses main on navigation, not an interactive control.
+    const focused = document.activeElement;
     if (
-      front &&
-      (document.activeElement === summary ||
-        !hasKeyboardFocus(document.activeElement))
-    ) {
-      front.scrollIntoView({ block: "nearest" });
-      // A tall question aligns with the top of the viewport. Keep the due
-      // warning above it when the dock leaves room for the first line too.
-      const top = summary?.getBoundingClientRect().top;
-      if (
-        summary &&
-        top !== undefined &&
-        top < 0 &&
-        front.getBoundingClientRect().top - top <
-          dock.getBoundingClientRect().top / 2
-      ) {
-        summary.scrollIntoView({ block: "nearest" });
-      }
+      !front ||
+      (hasKeyboardFocus(focused) &&
+        focused !== summary &&
+        focused !== review.closest("main"))
+    )
+      return;
+    front.scrollIntoView({ block: "nearest" });
+    // A wrapped loading message can make the whole summary too tall.
+    // Prefer the summary, then just the warning, with room for the question.
+    const top = front.getBoundingClientRect().top;
+    const available = dock.getBoundingClientRect().top / 2;
+    const context = [summary, props.dueWarning].find(
+      (element) =>
+        element?.isConnected &&
+        top - element.getBoundingClientRect().top < available,
+    );
+    if (context && context.getBoundingClientRect().top < 0)
+      context.scrollIntoView({ block: "nearest" });
+  }
+
+  onSettled(() => {
+    measure();
+    positionQuestion();
+    // A Space scroll on a displaced preview can outlive scrollIntoView
+    // and even its scrollend event. Correct once after motion settles,
+    // but never override input directed at the new card.
+    const initial = window.scrollY;
+    let previous: number | undefined;
+    const motion = new AbortController();
+    function cancel() {
+      cancelAnimationFrame(frame);
+      motion.abort();
     }
+    function settle() {
+      if (window.scrollY !== previous) {
+        previous = window.scrollY;
+        frame = requestAnimationFrame(settle);
+        return;
+      }
+      cancel();
+      if (previous !== initial) positionQuestion();
+    }
+    let frame = requestAnimationFrame(settle);
+    for (const type of [
+      "keydown",
+      "pointerdown",
+      "wheel",
+      "touchstart",
+      "click",
+    ])
+      window.addEventListener(type, cancel, {
+        capture: true,
+        passive: true,
+        signal: motion.signal,
+      });
     const observer = new ResizeObserver(reflow);
     observer.observe(dock, { box: "border-box" });
     observer.observe(review);
@@ -196,6 +238,7 @@ export function AnkiReviewer(props: {
     document.addEventListener("keydown", shortcut);
     window.addEventListener("resize", measure);
     return () => {
+      cancel();
       window.removeEventListener("resize", measure);
       document.removeEventListener("keydown", shortcut);
       review.removeEventListener("click", guardReplacement, true);
@@ -247,7 +290,9 @@ export function AnkiReviewer(props: {
         aria-label="Review actions"
         onKeyDown={(event) => {
           if (
-            (event.repeat || props.disabled) &&
+            (event.repeat ||
+              props.disabled ||
+              (revealed() && props.gradingDisabled)) &&
             (event.key === "Enter" || event.key === " ")
           )
             event.preventDefault();
@@ -277,13 +322,21 @@ export function AnkiReviewer(props: {
                   block
                   primary={rating >= 3}
                   class={rating >= 3 ? styles.primary : undefined}
+                  data-anki-write=""
                   aria-keyshortcuts={key}
-                  aria-disabled={props.disabled ? "true" : undefined}
+                  aria-disabled={
+                    props.disabled || props.gradingDisabled ? "true" : undefined
+                  }
                   onClick={(event) => {
                     if (props.disabled) return;
-                    // A double click on Show answer lands on a grade button.
-                    if (repeated(event)) answer.focus({ preventScroll: true });
-                    else props.onRate(rating);
+                    // A second click on Show answer can land on a grade. A
+                    // disabled preview grade must not stay armed for Space.
+                    if (
+                      repeated(event) ||
+                      (props.gradingDisabled && event.detail)
+                    )
+                      answer.focus({ preventScroll: true });
+                    else if (!props.gradingDisabled) props.onRate(rating);
                   }}
                 >
                   <kbd aria-hidden="true">{key.toUpperCase()}</kbd>

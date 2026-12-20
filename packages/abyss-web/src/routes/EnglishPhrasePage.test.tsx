@@ -74,6 +74,27 @@ test("recovers from load errors and empty lists, keeps stale data on refresh fai
   expect(view.requests).toHaveLength(4);
 });
 
+test("a return visit uses fresh phrases but starts from the new first phrase after expiry", async () => {
+  const now = Date.now();
+  using clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const fresh = Promise.withResolvers<Response>();
+  using view = renderPage(Response.json([first]), fresh.promise);
+  await view.findByText(first.text);
+  clock.mockReturnValue(now + 29 * 60_000);
+  view.revisit();
+  await view.findByText(first.text);
+  expect(view.requests).toHaveLength(1);
+  clock.mockReturnValue(now + 31 * 60_000);
+  view.revisit();
+  await waitFor(() => expect(view.requests).toHaveLength(2));
+  expect(view.queryByText(first.text)).toBeNull();
+  expect(view.getByText("Loading English phrases…")).toBeTruthy();
+  fresh.resolve(Response.json([second, first]));
+  await view.findByText(/of 2/);
+  expect(view.getByText("Phrase 1 of 2")).toBeTruthy();
+  expect(view.getByText(second.text)).toBeTruthy();
+});
+
 test("refresh follows the current page ID and picks the first phrase if it disappears", async () => {
   using view = renderPage(
     Response.json([first, second]),

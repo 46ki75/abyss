@@ -14,10 +14,28 @@ const second = card(2);
 const graded = () => Response.json({ ...first, is_due: false });
 
 function review(...responses: (Response | Promise<Response>)[]) {
-  const view = renderAnki(queue([first, second]), ...responses);
+  return renderReview(queue([first]), ...responses);
+}
+
+function pair(...responses: (Response | Promise<Response>)[]) {
+  return renderReview(queue([first, second]), ...responses);
+}
+
+function renderReview(...responses: (Response | Promise<Response>)[]) {
+  const view = renderAnki(...responses);
   view.container.className = "home home-content";
   view.container.style.paddingTop = "10rem";
   return view;
+}
+
+// Programmatic scrolling can send scrollend while a native key scroll is
+// still moving. Let it settle before checking layout or unmounting the page.
+async function settleScroll(scroller = document.scrollingElement!) {
+  for (let stable = 0; stable < 3;) {
+    const y = scroller.scrollTop;
+    await new Promise(requestAnimationFrame);
+    stable = scroller.scrollTop === y ? stable + 1 : 0;
+  }
 }
 
 // A browser can reset its click count before our 500 ms repeat window
@@ -268,12 +286,511 @@ test.each(["link", "answer", "touch", "scrolled"])(
   },
 );
 
+test.each(["double click", "disabled grade"])(
+  "a %s during preview cannot arm a grade for Space when the queue finishes",
+  async (pointer) => {
+    await page.viewport(375, 667);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Question", "Long answer.\n".repeat(50))),
+      last.promise,
+      graded(),
+    );
+    const show = await view.findByRole("button", { name: "Show answer" });
+    if (pointer === "double click") await userEvent.dblClick(show);
+    else {
+      await userEvent.keyboard("{Enter}");
+      await tap(view.button("Correct"));
+    }
+    const answer = view.getByRole("group", { name: "Answer" });
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    const y = window.scrollY;
+    await userEvent.keyboard(" ");
+    expect(view.requests.map((request) => request.method)).toEqual([
+      "GET",
+      "GET",
+      "GET",
+    ]);
+    expect(document.activeElement === answer).toBe(true);
+    await expect.poll(() => window.scrollY).toBeGreaterThan(y);
+    await settleScroll();
+  },
+);
+
+test.each(["Correct", "New", "Toggle review required"])(
+  "dragging off disabled %s cannot arm a write after pagination",
+  async (name) => {
+    await page.viewport(390, 844);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    const replaced = name === "Toggle review required";
+    using view = renderReview(
+      queue(replaced ? [first, second] : [first], "next"),
+      Response.json(blocks()),
+      last.promise,
+      ...(replaced
+        ? [Response.json(blocks("Second")), Response.json(blocks())]
+        : []),
+      Response.json(name === "New" ? second : first),
+    );
+    await view.findByText("Question");
+    if (name === "Correct") await userEvent.keyboard("{Enter}");
+    const target = view.button(name);
+    expect(target.getAttribute("aria-disabled")).toBe("true");
+    expect(isCenterVisible(target)).toBe(true);
+    await userEvent.pointer({ target, keys: "[MouseLeft>]" });
+    await userEvent.pointer({
+      target: view.getByText("Question"),
+      keys: "[/MouseLeft]",
+    });
+    last.resolve(queue(replaced ? [first] : []));
+    await view.findByText(replaced ? "Second" : "Queue: 1");
+    expect(view.button(name).hasAttribute("aria-disabled")).toBe(false);
+    await userEvent.keyboard(" ");
+    expect(view.requests.every((r) => r.method === "GET")).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  ["New", "click"],
+  ["New", "drag"],
+  ["Edit", "click"],
+])(
+  "keyboard focus on %s is disarmed by a disabled flag %s during preview",
+  async (previous, gesture) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Question\n".repeat(60))),
+      last.promise,
+      Response.json(second),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    const edit = view.getByRole("link", { name: "Edit in Notion" });
+    edit.focus();
+    if (previous === "New") await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    const focused = previous === "New" ? view.button("New") : edit;
+    expect(document.activeElement === focused).toBe(true);
+    const flag = view.button("Toggle review required");
+    if (gesture === "click") await tap(flag);
+    else {
+      await userEvent.pointer({ target: flag, keys: "[MouseLeft>]" });
+      await userEvent.pointer({
+        target: view.getByRole("heading", { name: "Front" }),
+        keys: "[/MouseLeft]",
+      });
+    }
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    expect(isCenterVisible(focused)).toBe(false);
+    expect(document.activeElement === focused).toBe(false);
+    await userEvent.keyboard(previous === "New" ? " " : "{Enter}");
+    expect(view.requests.every((r) => r.method === "GET")).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
+test.each(["New", "Toggle review required", "Refresh card"])(
+  "pressing disabled %s disarms grade shortcuts on the scrolled-away preview answer",
+  async (name) => {
+    await page.viewport(390, 740);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Question\n".repeat(60))),
+      last.promise,
+      graded(),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    await userEvent.keyboard("{Enter}");
+    const answer = view.getByRole("group", { name: "Answer" });
+    expect(document.activeElement === answer).toBe(true);
+    window.scrollTo(0, 0);
+    const button = view.button(name);
+    expect(isCenterVisible(button)).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await tap(button);
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    expect(isCenterVisible(answer)).toBe(false);
+    await userEvent.keyboard("s");
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(document.activeElement === answer).toBe(false);
+  },
+);
+
+test.each(["New", "Toggle review required", "Refresh card"])(
+  "confirming the same preview cannot arm an offscreen %s button for Enter",
+  async (name) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Tall question.\n".repeat(70))),
+      last.promise,
+      Response.json(name === "Refresh card" ? blocks("Refreshed") : first),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    view.getByRole("link", { name: "Edit in Notion" }).focus();
+    await userEvent.tab({ shift: name === "New" });
+    if (name === "Refresh card") await userEvent.tab();
+    const button = view.button(name);
+    expect(document.activeElement === button).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    const end = new Promise<void>((resolve) =>
+      window.addEventListener("scrollend", () => resolve(), { once: true }),
+    );
+    await userEvent.keyboard("{PageDown}");
+    await end;
+    expect(isCenterVisible(button)).toBe(false);
+    const front = view.getByRole("heading", { name: "Front" });
+    const y = front.getBoundingClientRect().top;
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    expect(front.getBoundingClientRect().top).toBeCloseTo(y, 0);
+    await userEvent.keyboard("{Enter}");
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(open).not.toHaveBeenCalled();
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
+test.each([" ", "{Enter}", "s"])(
+  "confirming a preview cannot arm a grade scrolled out of its dock for %j",
+  async (key) => {
+    await page.viewport(568, 320);
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    using restore = {
+      [Symbol.dispose]() {
+        root.style.fontSize = previous;
+      },
+    };
+    root.style.fontSize = "32px";
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks()),
+      last.promise,
+      graded(),
+    );
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}");
+    const dock = view.getByRole("group", { name: "Review actions" });
+    const grade = view.button("Correct");
+    view.button("Lucky").focus();
+    await userEvent.tab();
+    expect(document.activeElement === grade).toBe(true);
+    expect(grade.getAttribute("aria-disabled")).toBe("true");
+    dock.scrollTop = 0;
+    expect(isCenterVisible(grade)).toBe(false);
+    last.resolve(queue([]));
+    await view.findByText("Queue: 1");
+    expect(grade.hasAttribute("aria-disabled")).toBe(false);
+    await userEvent.keyboard(key);
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(document.activeElement === grade).toBe(false);
+  },
+);
+
+test("confirming a preview keeps a visible grade available to the keyboard", async () => {
+  await page.viewport(390, 740);
+  const last = Promise.withResolvers<Response>();
+  using view = renderReview(
+    queue([first], "next"),
+    Response.json(blocks()),
+    last.promise,
+    graded(),
+  );
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  view.button("Lucky").focus();
+  await userEvent.tab();
+  const grade = view.button("Correct");
+  expect(grade.getAttribute("aria-disabled")).toBe("true");
+  last.resolve(queue([]));
+  await view.findByText("Queue: 1");
+  expect(document.activeElement === grade).toBe(true);
+  expect(isCenterVisible(grade)).toBe(true);
+  await userEvent.keyboard(" ");
+  await view.findByText("Review complete.");
+  expect(await view.requests[3].json()).toEqual({ rating: 4 });
+});
+
+test.each(["New", "Toggle review required", "Correct"])(
+  "finishing validation mid-scroll cannot arm a hidden %s for Space",
+  async (name) => {
+    const grade = name === "Correct";
+    if (grade) await page.viewport(568, 320);
+    else await page.viewport(390, 740);
+    const root = document.documentElement;
+    const size = root.style.fontSize;
+    using restore = {
+      [Symbol.dispose]() {
+        root.style.fontSize = size;
+      },
+    };
+    if (grade) root.style.fontSize = "32px";
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first], "next"),
+      Response.json(blocks("Question\n".repeat(60))),
+      last.promise,
+      grade ? graded() : Response.json(first),
+    );
+    await view.findByRole("button", { name: "Show answer" });
+    if (grade) {
+      await userEvent.keyboard("{Enter}");
+      view.button("Lucky").focus();
+    } else {
+      view.getByRole("link", { name: "Edit in Notion" }).focus();
+    }
+    await userEvent.tab({ shift: name === "New" });
+    const button = view.button(name);
+    expect(document.activeElement === button).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    const dock = view.getByRole("group", { name: "Review actions" });
+    if (grade) dock.scrollTop = dock.scrollHeight;
+    else window.scrollTo(0, 0);
+    await new Promise(requestAnimationFrame);
+    expect(isCenterVisible(button)).toBe(true);
+    const target = grade ? dock : window;
+    target.addEventListener("scroll", () => last.resolve(queue([])), {
+      once: true,
+    });
+    await userEvent.keyboard(grade ? "{PageUp}" : "{PageDown}");
+    await view.findByText("Queue: 1");
+    await settleScroll(grade ? dock : undefined);
+    expect(isCenterVisible(button)).toBe(false);
+    await userEvent.keyboard(" ");
+    await settleScroll();
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement === button).toBe(false);
+  },
+);
+
+test.each(["moved", "revised"])(
+  "a %s preview cannot leave keyboard focus on the replacement card's flag",
+  async (change) => {
+    await page.viewport(390, 740);
+    const last = Promise.withResolvers<Response>();
+    const moved = change === "moved";
+    const long = "Tall question.\n".repeat(70);
+    using view = renderReview(
+      queue(moved ? [first, card(2, false)] : [first], "next"),
+      Response.json(blocks(`Preview\n${long}`)),
+      last.promise,
+      Response.json(blocks(`Replacement\n${long}`)),
+      Response.json({ ...(moved ? second : first), is_review_required: true }),
+    );
+    await view.findByText(/Preview/);
+    view.getByRole("link", { name: "Edit in Notion" }).focus();
+    await userEvent.tab();
+    const flag = view.button("Toggle review required");
+    expect(document.activeElement === flag).toBe(true);
+    const scrolled = new Promise<void>((resolve) => {
+      window.addEventListener("scrollend", () => resolve(), { once: true });
+    });
+    await userEvent.keyboard("{PageDown}");
+    await scrolled;
+    expect(isCenterVisible(flag)).toBe(false);
+    last.resolve(
+      queue([
+        moved
+          ? first
+          : { ...card(1, false), updated_at: "2026-01-02T00:00:00Z" },
+      ]),
+    );
+    await view.findByText(/Replacement/);
+    const warningVisible = isCenterVisible(view.getByText("Not due yet"));
+    const frontVisible = isCenterVisible(
+      view.getByRole("heading", { name: "Front" }),
+    );
+    await userEvent.keyboard(" ");
+    expect(view.requests.map((r) => r.method)).toEqual([
+      "GET",
+      "GET",
+      "GET",
+      "GET",
+    ]);
+    expect(warningVisible).toBe(true);
+    expect(frontVisible).toBe(true);
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
+test.each(["New", "Toggle review required"])(
+  "a double tap on displaced preview text cannot activate %s on the replacement",
+  async (name) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    using view = renderReview(
+      queue([first, second], "next"),
+      Response.json(
+        blocks(
+          "Question",
+          "A long preview answer fills the screen.\n".repeat(60),
+        ),
+      ),
+      last.promise,
+      Response.json(blocks("Replacement")),
+      Response.json(
+        name === "New" ? card(3) : { ...second, is_review_required: true },
+      ),
+    );
+    await view.findByText("Question");
+    const button = view.button(name);
+    const { left, width, top, height } = button.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + height / 2;
+    await userEvent.keyboard("{Enter}");
+    const text = view.getByText(/A long preview/);
+    expect(text.contains(document.elementFromPoint(x - 24, y))).toBe(true);
+    const start = Date.now() / 1000;
+    await tapAt(x - 24, y, undefined, start);
+    last.resolve(queue([first]));
+    await view.findByText("Replacement");
+    expect(text.isConnected).toBe(false);
+    expect(button.contains(document.elementFromPoint(x, y))).toBe(true);
+    await tapAt(x, y, undefined, start + 0.165);
+    expect(view.requests.map((request) => request.method)).toEqual([
+      "GET",
+      "GET",
+      "GET",
+      "GET",
+    ]);
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement === button).toBe(false);
+    await tapAt(x, y, undefined, start + 0.8);
+    expect(view.requests.at(-1)?.method).toBe(
+      name === "New" ? "POST" : "PATCH",
+    );
+  },
+);
+
+test("a second tap drifting from disabled Incorrect cannot grade Correct after validation", async () => {
+  await page.viewport(390, 740);
+  const last = Promise.withResolvers<Response>();
+  using view = renderReview(
+    queue([first], "next"),
+    Response.json(blocks()),
+    last.promise,
+    graded(),
+  );
+  await view.findByText("Question");
+  await userEvent.keyboard("{Enter}");
+  const wrong = view.button("Incorrect");
+  const { left, width, bottom } = wrong.getBoundingClientRect();
+  const x = left + width / 2;
+  const y = bottom - 8;
+  expect(wrong.getAttribute("aria-disabled")).toBe("true");
+  expect(wrong.contains(document.elementFromPoint(x, y))).toBe(true);
+  const start = Date.now() / 1000;
+  await tapAt(x, y, undefined, start);
+  last.resolve(queue([]));
+  await view.findByText("Queue: 1");
+  expect(wrong.hasAttribute("aria-disabled")).toBe(false);
+  expect(
+    view.button("Correct").contains(document.elementFromPoint(x, y + 24)),
+  ).toBe(true);
+  await tapAt(x, y + 24, undefined, start + 0.165);
+  expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+  await tapAt(x, y + 24, undefined, start + 0.8);
+  expect(await view.requests[3].json()).toEqual({ rating: 4 });
+});
+
+test.each(["Toggle review required", "New", "Correct"])(
+  "dragging off a repeated press on newly enabled %s cannot arm a write",
+  async (name) => {
+    await page.viewport(390, 740);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    const grade = name === "Correct";
+    using view = renderReview(
+      queue(grade ? [first] : [first, second], "next"),
+      Response.json(blocks()),
+      last.promise,
+      ...(grade ? [] : [Response.json(blocks("Second"))]),
+      grade ? graded() : Response.json(second),
+    );
+    await view.findByText("Question");
+    if (grade) await userEvent.keyboard("{Enter}");
+    const target = view.button(name);
+    expect(target.getAttribute("aria-disabled")).toBe("true");
+    expect(isCenterVisible(target)).toBe(true);
+    await tap(target);
+    last.resolve(queue(grade ? [] : [first]));
+    await view.findByText(grade ? "Queue: 1" : "Second");
+    expect(target.hasAttribute("aria-disabled")).toBe(false);
+    await userEvent.pointer({ target, keys: "[MouseLeft>]" });
+    await userEvent.pointer({
+      target: view.getByRole("heading", { name: "Front" }),
+      keys: "[/MouseLeft]",
+    });
+    await userEvent.keyboard("{Enter}");
+    expect(view.requests.every((request) => request.method === "GET")).toBe(
+      true,
+    );
+    expect(open).not.toHaveBeenCalled();
+    expect(view.getByText("Answer text")).toBeTruthy();
+  },
+);
+
+test("finishing the queue during a held tap never submits a preview grade", async () => {
+  await page.viewport(390, 740);
+  const last = Promise.withResolvers<Response>();
+  using view = renderReview(
+    queue([first], "next"),
+    Response.json(blocks()),
+    last.promise,
+    Response.json(blocks("Second")),
+    graded(),
+  );
+  const reveal = await view.findByRole<HTMLButtonElement>("button", {
+    name: "Show answer",
+  });
+  expect(isCenterVisible(reveal)).toBe(true);
+  await userEvent.keyboard("{Enter}");
+  const answer = view.getByText("Answer text");
+  const grade = view.button("Correct");
+  await tap(grade, async () => {
+    last.resolve(queue([second]));
+    await expect.poll(() => view.requests.length).toBe(4);
+    expect(grade.getAttribute("aria-disabled")).toBe("true");
+  });
+  await view.findByText("Queue: 2");
+  expect(view.getByText("Answer text")).toBe(answer);
+  expect(view.requests.every((r) => r.method === "GET")).toBe(true);
+  expect(grade.hasAttribute("aria-disabled")).toBe(false);
+  grade.focus();
+  await userEvent.keyboard("{Enter}");
+  await view.findByText("Second");
+  expect(view.requests.map((r) => r.method)).toEqual([
+    "GET",
+    "GET",
+    "GET",
+    "GET",
+    "POST",
+  ]);
+});
+
 test("a quick tap far from the reveal point can intentionally grade Confident", async () => {
   await page.viewport(390, 740);
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
-    graded(),
     Response.json(blocks("Second")),
+    graded(),
   );
   const show = await view.findByRole("button", { name: "Show answer" });
   const rect = show.getBoundingClientRect();
@@ -286,7 +803,7 @@ test("a quick tap far from the reveal point can intentionally grade Confident", 
   ).toBe(true);
   await tapAt(x, y, undefined, start + 0.41);
   expect(view.requests).toHaveLength(4);
-  expect(await view.requests[2].json()).toEqual({ rating: 5 });
+  expect(await view.requests[3].json()).toEqual({ rating: 5 });
   await view.findByText("Second");
 });
 
@@ -334,7 +851,7 @@ test("a second tap on a grade cannot copy code from the next card", async () => 
     };
     return id;
   });
-  using view = review(Response.json(blocks()), graded(), Response.json(sample));
+  using view = pair(Response.json(blocks()), Response.json(sample), graded());
   await view.findByText("Question");
   await userEvent.keyboard("{Enter}");
   const grade = view.button("Almost").getBoundingClientRect();
@@ -405,10 +922,10 @@ test.each(["editor", "attachment"])(
       sample.front.elements[key] = sample.front.elements.line;
       return key;
     });
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      graded(),
       loading ? response.promise : Response.json(sample),
+      graded(),
     );
     await view.findByText("Question");
     await userEvent.keyboard("{Enter}");
@@ -499,6 +1016,48 @@ test.each(["Refresh Anki queue", "Refresh card", "Bookmarks"])(
     await userEvent.keyboard("{Enter}");
     if (target === nav) expect(navigate).toHaveBeenCalledOnce();
     else await view.findByText("Refreshed");
+  },
+);
+
+test.each([0, 28])(
+  "rapidly opening and dismissing a zoom protects the next tap with %ipx drift",
+  async (drift) => {
+    await page.viewport(390, 740);
+    const sample = blocks();
+    sample.back.elements.line = {
+      type: "BlockImage",
+      props: { src: "/tests/anki-portrait.svg", alt: "Diagram" },
+    };
+    using view = review(Response.json(sample), graded());
+    await view.findByText("Question");
+    await userEvent.keyboard("{Enter}");
+    const preview = view.getByRole<HTMLImageElement>("img", {
+      name: "Diagram",
+    });
+    await preview.decode();
+    preview.scrollIntoView({ block: "center" });
+    const dock = view.getByRole("group", { name: "Review actions" });
+    const grade = view.button("Incorrect");
+    const x = 195;
+    const y = dock.getBoundingClientRect().top - 6;
+    expect(document.elementFromPoint(x, y) === preview).toBe(true);
+    const start = Date.now() / 1000;
+    await tapAt(x, y, undefined, start);
+    const dialog = view.getByRole<HTMLDialogElement>("dialog");
+    const image = dialog.querySelector("img")!;
+    await image.decode();
+    expect(document.elementFromPoint(x, y) === image).toBe(true);
+    await tapAt(x, y, undefined, start + 0.16);
+    expect(dialog.open).toBe(false);
+    expect(
+      (drift ? grade : preview).contains(
+        document.elementFromPoint(x, y + drift),
+      ),
+    ).toBe(true);
+    await tapAt(x, y + drift, undefined, start + 0.325);
+    expect(view.requests.map((r) => r.method)).toEqual(["GET", "GET"]);
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement === grade).toBe(false);
   },
 );
 
@@ -609,8 +1168,9 @@ test("tapping New while it is disabled shields the completed request from a seco
 
 test("a repeat click on Incorrect cannot flag a card whose content failed to load", async () => {
   await page.viewport(480, 320);
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
+    new Response(null, { status: 500 }),
     graded(),
     new Response(null, { status: 500 }),
     Response.json({ ...second, is_review_required: true }),
@@ -637,6 +1197,7 @@ test("a repeat click on Incorrect cannot flag a card whose content failed to loa
   });
   expect(document.activeElement === flag).toBe(false);
   expect(view.requests.map((r) => r.method)).toEqual([
+    "GET",
     "GET",
     "GET",
     "POST",
@@ -920,10 +1481,10 @@ test.each(["New", "Toggle review required"])(
 );
 
 test("single-letter grades only apply while the reviewer has focus", async () => {
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
-    graded(),
     Response.json(blocks("Next")),
+    graded(),
   );
   const outside = document.createElement("h1");
   outside.textContent = "Abyss";
@@ -932,11 +1493,11 @@ test("single-letter grades only apply while the reviewer has focus", async () =>
   await userEvent.keyboard("{Enter}");
   await userEvent.click(outside);
   await userEvent.keyboard("s");
-  expect(view.requests).toHaveLength(2);
+  expect(view.requests).toHaveLength(3);
   view.getByRole("group", { name: "Answer" }).focus();
   await userEvent.keyboard("s");
   await view.findByText("Next");
-  expect(await view.requests[2].json()).toEqual({ rating: 4 });
+  expect(await view.requests[3].json()).toEqual({ rating: 4 });
 });
 
 test.each(["Refresh card", "Toggle review required", "New"])(
@@ -945,10 +1506,10 @@ test.each(["Refresh card", "Toggle review required", "New"])(
     await page.viewport(390, 740);
     using open = vi.spyOn(window, "open").mockReturnValue(null);
     const long = "Long question.\n".repeat(60);
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      graded(),
       Response.json(blocks(`Second\n${long}`)),
+      graded(),
       name === "Refresh card"
         ? Response.json(blocks(`Refreshed\n${long}`))
         : name === "New"
@@ -976,10 +1537,10 @@ test.each(["Refresh card", "Toggle review required", "New"])(
 );
 
 test("grading letters remain active when Tab moves focus onto a grade", async () => {
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
-    graded(),
     Response.json(blocks("Second")),
+    graded(),
   );
   await view.findByText("Question");
   await userEvent.keyboard("{Enter}{Tab}{Tab}{Tab}{Tab}{Tab}");
@@ -987,7 +1548,7 @@ test("grading letters remain active when Tab moves focus onto a grade", async ()
   await userEvent.keyboard("s");
   await view.findByText("Second");
   expect(view.requests).toHaveLength(4);
-  expect(await view.requests[2].json()).toEqual({ rating: 4 });
+  expect(await view.requests[3].json()).toEqual({ rating: 4 });
 });
 
 test("a failed grade focuses its warning after dismissing a zoomed image", async () => {
@@ -1019,10 +1580,10 @@ test("a failed grade focuses its warning after dismissing a zoomed image", async
 test("a pending grade on a subsequent card does not scroll the answer away", async () => {
   await page.viewport(390, 740);
   const saved = Promise.withResolvers<Response>();
-  using view = review(
+  using view = pair(
     Response.json(blocks()),
-    graded(),
     Response.json(blocks("Second\n".repeat(50), "Answer\n".repeat(55))),
+    graded(),
     saved.promise,
   );
   await view.findByText("Question");
@@ -1059,7 +1620,7 @@ test.each(["Refresh card", "Refresh Anki queue"])(
   async (name) => {
     await page.viewport(375, 640);
     const load = (text: string) => [
-      ...(name === "Refresh Anki queue" ? [queue([first, second])] : []),
+      ...(name === "Refresh Anki queue" ? [queue([first])] : []),
       Response.json(blocks(`${text}\n${"Long question.\n".repeat(60)}`)),
     ];
     using view = review(
@@ -1133,7 +1694,7 @@ test.each(["renamed", "added"])(
     const expected =
       change === "added"
         ? view.button("Hint")
-        : view.getByText("Queue: 2").parentElement!;
+        : view.getByText("Queue: 1").parentElement!;
     expect(document.activeElement === expected).toBe(true);
   },
 );
@@ -1155,26 +1716,37 @@ test.each(["unchanged", "removed"])(
     const expected =
       change === "unchanged"
         ? view.getByRole("link", { name: "Details" })
-        : view.getByText("Queue: 2").parentElement!;
+        : view.getByText("Queue: 1").parentElement!;
     expect(document.activeElement === expected).toBe(true);
     expect(isCenterVisible(expected)).toBe(true);
   },
 );
 
 test.each([
-  [390, 700],
-  [844, 300],
-  [1024, 768],
+  [390, 700, 16],
+  [844, 300, 16],
+  [1024, 768, 16],
+  [568, 320, 24],
 ])(
-  "the future warning and the start of a long question stay visible at %i × %i",
-  async (width, height) => {
+  "the future warning and the start of a long question stay visible at %i × %i with %ipx text",
+  async (width, height, size) => {
     await page.viewport(width, height);
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    using restore = {
+      [Symbol.dispose]() {
+        root.style.fontSize = previous;
+      },
+    };
+    root.style.fontSize = `${size}px`;
     const long = "Long question.\n".repeat(55);
+    const last = Promise.withResolvers<Response>();
     using view = renderAnki(
-      queue([card(1, false), card(2, false)]),
+      queue([card(1, false)], "next"),
       Response.json(blocks(long)),
-      graded(),
+      last.promise,
       Response.json(blocks("Next\n" + long)),
+      graded(),
     );
     view.container.className = "home home-content";
     view.container.style.paddingTop = "10rem";
@@ -1189,6 +1761,9 @@ test.each([
     }
     await view.findByRole("button", { name: "Show answer" });
     check();
+    last.resolve(queue([card(2, false)]));
+    await view.findByText("Queue: 2");
+    check();
     await userEvent.keyboard("{Enter}");
     await userEvent.click(view.button("Correct"));
     await view.findByText(/Next/);
@@ -1196,10 +1771,44 @@ test.each([
   },
 );
 
+test("a replacement card does not inherit the preview answer's Space scroll", async () => {
+  await page.viewport(390, 700);
+  const last = Promise.withResolvers<Response>();
+  const long = "Long line.\n".repeat(80);
+  using view = renderReview(
+    queue([first, card(2, false)], "next"),
+    Response.json(blocks("Preview", long)),
+    last.promise,
+    Response.json(blocks(`Final\n${long}`)),
+    Response.json(blocks("Rescheduled")),
+  );
+  await view.findByText("Preview");
+  await userEvent.keyboard("{Enter}");
+  await new Promise(requestAnimationFrame);
+  const initial = window.scrollY;
+  function scrolling() {
+    if (window.scrollY <= initial) return;
+    window.removeEventListener("scroll", scrolling);
+    last.resolve(queue([{ ...first, updated_at: "2026-01-02T00:00:00Z" }]));
+  }
+  window.addEventListener("scroll", scrolling);
+  try {
+    await userEvent.keyboard(" ");
+    await view.findByText(/Final/);
+    await settleScroll();
+  } finally {
+    window.removeEventListener("scroll", scrolling);
+  }
+  expect(isCenterVisible(view.getByText("Not due yet"))).toBe(true);
+  expect(isCenterVisible(view.getByRole("heading", { name: "Front" }))).toBe(
+    true,
+  );
+});
+
 test("short viewports start on the question, even when the next card loads slowly", async () => {
   await page.viewport(844, 300);
   const next = Promise.withResolvers<Response>();
-  using view = review(Response.json(blocks()), graded(), next.promise);
+  using view = pair(Response.json(blocks()), next.promise, graded());
   const first = await view.findByText("Question");
   expect(isCenterVisible(first)).toBe(true);
   await userEvent.keyboard("{Enter}s");
@@ -1236,10 +1845,10 @@ test.each(["mouse", "touch"])(
   "a second %s press on Correct cannot reveal the next answer",
   async (pointer) => {
     await page.viewport(375, 667);
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      graded(),
       Response.json(blocks("Second", "Hidden answer")),
+      graded(),
     );
     await view.findByText("Question");
     await userEvent.keyboard("{Enter}");
@@ -1268,10 +1877,10 @@ test.each([
   async (width, height) => {
     await page.viewport(width, height);
     const long = "Long content.\n".repeat(45);
-    using view = review(
+    using view = pair(
       Response.json(blocks(long, `Solution\n${long}`)),
-      graded(),
       Response.json(blocks("Second")),
+      graded(),
     );
     await view.findByRole("button", { name: "Show answer" });
     await userEvent.keyboard("{Enter}");
@@ -1295,7 +1904,7 @@ test.each([
     expect(isCenterVisible(front)).toBe(true);
     expect(document.activeElement?.textContent).toContain("Card 2");
     expect(view.queryByRole("region", { name: "Back" })).toBeNull();
-    expect(await view.requests[2].json()).toEqual({ rating: 4 });
+    expect(await view.requests[3].json()).toEqual({ rating: 4 });
   },
 );
 
@@ -1330,10 +1939,10 @@ test.each(["mouse", "touch"])(
   async (pointer) => {
     await page.viewport(390, 700);
     const saved = Promise.withResolvers<Response>();
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      saved.promise,
       Response.json(blocks("Next question")),
+      saved.promise,
     );
     const show = await view.findByRole("button", { name: "Show answer" });
     await userEvent.click(show);
@@ -1400,10 +2009,10 @@ test.each(["success", "failure"])(
   async (outcome) => {
     await page.viewport(844, 320);
     const saved = Promise.withResolvers<Response>();
-    using view = review(
+    using view = pair(
       Response.json(blocks()),
-      saved.promise,
       Response.json(blocks("Second")),
+      saved.promise,
     );
     const nav = document.createElement("a");
     nav.href = "/";

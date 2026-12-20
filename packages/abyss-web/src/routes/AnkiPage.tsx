@@ -44,12 +44,14 @@ export function AnkiPage() {
     grade,
   } = createAnkiReview();
   const locked = () => busy() || !!view().uncertain;
+  const preview = () => view().pending === "preview";
   const repeated = createRepeatClickGuard();
   let page!: HTMLDivElement;
   let tools!: HTMLDivElement;
   let confirmation!: HTMLParagraphElement;
   let cardError!: HTMLParagraphElement;
   let position!: HTMLDivElement;
+  let future: HTMLSpanElement | undefined;
   let warning!: HTMLParagraphElement;
 
   function writeFromButton(event: MouseEvent, write: () => void) {
@@ -149,14 +151,49 @@ export function AnkiPage() {
   });
 
   createEffect(view, (next, previous) => {
+    if (previous?.pending !== "preview" || !page?.isConnected) return;
+    const focused = document.activeElement;
+    if (
+      !focused ||
+      !page.contains(focused) ||
+      !(tools.contains(focused) || focused.matches("[data-anki-write]"))
+    )
+      return;
+    if (next.blocks !== previous.blocks || !isCenterVisible(focused)) {
+      position.focus({ preventScroll: true });
+      return;
+    }
+
+    // Validation can finish halfway through a page or grade-dock scroll.
+    // Guard only focus inherited from the preview, not a later deliberate Tab.
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    const cancel = () => controller.abort();
+    const check = (event: Event) => {
+      if (isCenterVisible(focused)) return;
+      if (
+        event instanceof KeyboardEvent &&
+        (event.key === "Enter" || event.key === " ")
+      )
+        event.preventDefault();
+      position.focus({ preventScroll: true });
+    };
+    focused.addEventListener("blur", cancel, options);
+    window.addEventListener("scroll", check, options);
+    window.addEventListener("keydown", check, options);
+    window.addEventListener("keyup", check, options);
+    return cancel;
+  });
+
+  createEffect(view, (next, previous) => {
     if (!previous || !page?.isConnected) return;
+    const focused = document.activeElement;
     const created = next.created && next.created !== previous.created;
     const failed =
       next.blockError &&
       (previous.blockError !== next.blockError ||
         previous.pending === "blocks");
     if (!created && !failed && next.queueError === previous.queueError) return;
-    const focused = document.activeElement;
     if (
       (created || failed) &&
       (focused === position ||
@@ -249,6 +286,22 @@ export function AnkiPage() {
           <div
             ref={page}
             class={styles.page}
+            onMouseDown={(event) => {
+              // Dragging away skips click. Neither the pressed button nor a
+              // previously focused control should be armed when loading ends.
+              if (
+                event.target.closest('button[aria-disabled="true"]') ||
+                (event.target.closest("[data-anki-write]") && repeated(event))
+              ) {
+                event.preventDefault();
+                // Toolbar presses also end grading shortcuts on a focused answer.
+                if (
+                  tools.contains(event.target) ||
+                  document.activeElement?.matches("button, a[href]")
+                )
+                  position.focus({ preventScroll: true });
+              }
+            }}
             onFocusIn={rememberFocus}
             onFocusOut={restoreCardFocus}
           >
@@ -266,6 +319,7 @@ export function AnkiPage() {
             >
               <ElmButton
                 type="button"
+                data-anki-write=""
                 onClick={(event) => writeFromButton(event, create)}
                 aria-disabled={locked() ? "true" : undefined}
               >
@@ -298,6 +352,7 @@ export function AnkiPage() {
                         card().is_review_required ? "true" : "false"
                       }
                       aria-disabled={locked() ? "true" : undefined}
+                      data-anki-write=""
                       onClick={(event) => writeFromButton(event, toggle)}
                     >
                       <ElmMdiIcon
@@ -357,14 +412,25 @@ export function AnkiPage() {
               class={styles.summary}
               aria-live="polite"
             >
-              <span>Due: {due()}</span>
-              <span>Queue: {cards().length}</span>
+              <Show
+                when={!preview()}
+                fallback={
+                  <span>
+                    Loading full queue… Grading will be available when ready.
+                  </span>
+                }
+              >
+                <span>Due: {due()}</span>
+                <span>Queue: {cards().length}</span>
+              </Show>
               <Show when={current()}>
                 {(card) => (
                   <span>
                     Card {view().index + 1}{" "}
                     <Show when={!card().is_due}>
-                      <span class={styles.future}>Not due yet</span>
+                      <span ref={future} class={styles.future}>
+                        Not due yet
+                      </span>
                     </Show>
                   </span>
                 )}
@@ -386,7 +452,9 @@ export function AnkiPage() {
                   <AnkiReviewer
                     blocks={blocks}
                     summary={position}
-                    disabled={locked() || !!view().blockError}
+                    dueWarning={future}
+                    disabled={!preview() && (locked() || !!view().blockError)}
+                    gradingDisabled={preview()}
                     isRepeatClick={repeated}
                     onRate={grade}
                   />
