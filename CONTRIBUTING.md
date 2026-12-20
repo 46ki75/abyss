@@ -26,6 +26,8 @@ Run `mise run --silent web:test:browser:install` once and after Playwright updat
 
 Run `mise run --silent storybook` and open <http://127.0.0.1:6006> to explore the [header and theme switcher](packages/abyss-web/src/components/header/Header.stories.ts), [bookmark stories](packages/abyss-web/src/components/bookmark/BookmarkList.stories.ts), controls, and accessibility checks. Use synthetic records in stories, not the container that calls the protected API. Neither Storybook task needs a running API, generated contracts, or Notion credentials.
 
+Use Elmethis components and tokens as the visual reference. Compare rendered colors against the standalone component in both themes, as in the [Anki reviewer tests](packages/abyss-web/src/components/anki/AnkiReviewer.browser.test.tsx). Report contrast concerns separately and get design approval before changing the palette. Keep keyboard access, focus visibility, and other interaction checks independent of palette choices.
+
 `mise run --silent storybook:build` writes the standalone catalog to `packages/abyss-web/storybook-static/`, outside the Vercel deployment. Storybook and the site share [Elmethis's Vite settings](packages/abyss-web/vite.shared.ts), but only the site runs the prerenderer.
 
 ## API contracts

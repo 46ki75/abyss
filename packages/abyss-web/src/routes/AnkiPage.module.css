@@ -9,7 +9,8 @@
     margin: 0;
   }
 
-  a {
+  > p a,
+  .tools a {
     color: var(--home-accent);
   }
 }
@@ -22,7 +23,7 @@
   gap: 0.5rem;
 
   :focus-visible {
-    outline: 2px solid var(--elmethis-color-neutral-strong);
+    outline: 2px solid var(--elmethis-color-primary);
     outline-offset: 0.25rem;
   }
 }
@@ -41,17 +42,14 @@
     gap: 0.5rem;
   }
 
-  button {
-    color: light-dark(white, black);
-  }
+  @supports not (color: contrast-color(black)) {
+    button {
+      color: light-dark(rgb(255 255 255 / 65%), rgb(0 0 0 / 65%));
+    }
 
-  button:not([aria-disabled="true"]) {
-    opacity: 1;
-  }
-
-  button[aria-pressed="true"] {
-    background-color: var(--elmethis-color-primary-weak);
-    color: black;
+    button[aria-pressed="true"] {
+      color: rgb(0 0 0 / 65%);
+    }
   }
 
   button[aria-disabled="true"] {
