@@ -88,6 +88,44 @@ async fn with_api(
     .await
 }
 
+#[test]
+fn anki_uses_the_shared_token_and_its_own_source() -> Result<(), Box<dyn std::error::Error>> {
+    // Exercise from_env without mutating the environment of other tests.
+    let Ok(expected) = std::env::var("ABYSS_TEST_ANKI_ENV") else {
+        let mut child = std::process::Command::new(std::env::current_exe()?);
+        child.env_clear();
+        // Otherwise an instrumented child writes its profile into the source tree.
+        if let Some(path) = std::env::var_os("LLVM_PROFILE_FILE") {
+            child.env("LLVM_PROFILE_FILE", path);
+        }
+        child
+            .arg("anki_uses_the_shared_token_and_its_own_source")
+            .env("ABYSS_TEST_ANKI_ENV", "shared")
+            .env("NOTION_TOKEN", "test-token")
+            .env("NOTION_ANKI_DATA_SOURCE_ID", ID);
+        assert!(child.status()?.success(), "shared token alone");
+
+        // A stale deployment setting must neither override nor replace the shared token.
+        child.env("NOTION_ANKI_TOKEN", "retired-token");
+        assert!(child.status()?.success(), "conflicting tokens");
+        child
+            .env_remove("NOTION_TOKEN")
+            .env("ABYSS_TEST_ANKI_ENV", "missing");
+        assert!(child.status()?.success(), "retired token alone");
+        return Ok(());
+    };
+
+    let repository = NotionAnkiRepository::from_env()?;
+    assert!(repository.source_id()? == Uuid::parse_str(ID)?);
+    let request = repository.0.request(Method::POST, "pages");
+    if expected == "missing" {
+        assert!(matches!(request, Err(NotionError::MissingToken)));
+    } else {
+        assert!(request?.build()?.headers()[header::AUTHORIZATION] == "Bearer test-token");
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn paginates_in_due_order_and_returns_normalized_metadata() -> Result<(), NotionError> {
     let stub = Router::new()
