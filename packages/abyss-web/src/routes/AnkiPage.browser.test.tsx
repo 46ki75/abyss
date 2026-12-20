@@ -312,6 +312,41 @@ test.each(["double click", "disabled grade"])(
   },
 );
 
+test.each(["Correct", "New", "Toggle review required"])(
+  "dragging off disabled %s cannot arm a write after pagination",
+  async (name) => {
+    await page.viewport(390, 844);
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    const last = Promise.withResolvers<Response>();
+    const replaced = name === "Toggle review required";
+    using view = renderReview(
+      queue(replaced ? [first, second] : [first], "next"),
+      Response.json(blocks()),
+      last.promise,
+      ...(replaced
+        ? [Response.json(blocks("Second")), Response.json(blocks())]
+        : []),
+      Response.json(name === "New" ? second : first),
+    );
+    await view.findByText("Question");
+    if (name === "Correct") await userEvent.keyboard("{Enter}");
+    const target = view.button(name);
+    expect(target.getAttribute("aria-disabled")).toBe("true");
+    expect(isCenterVisible(target)).toBe(true);
+    await userEvent.pointer({ target, keys: "[MouseLeft>]" });
+    await userEvent.pointer({
+      target: view.getByText("Question"),
+      keys: "[/MouseLeft]",
+    });
+    last.resolve(queue(replaced ? [first] : []));
+    await view.findByText(replaced ? "Second" : "Queue: 1");
+    expect(view.button(name).hasAttribute("aria-disabled")).toBe(false);
+    await userEvent.keyboard(" ");
+    expect(view.requests.every((r) => r.method === "GET")).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+  },
+);
+
 test("finishing the queue during a held tap never submits a preview grade", async () => {
   await page.viewport(390, 740);
   const last = Promise.withResolvers<Response>();

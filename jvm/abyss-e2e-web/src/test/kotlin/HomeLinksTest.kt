@@ -287,7 +287,10 @@ class HomeLinksTest {
         var previewUrl: String? = null
         var firstUrl: String? = null
         var nextUrl: String? = null
-        val sections = mutableMapOf<String, String?>()
+        class BlocksRead {
+            var body: String? = null
+        }
+        val sections = mutableMapOf<String, BlocksRead>()
         page.context().routeWebSocket("**/*") { it.close() }
         page.context().route("**/*") { route ->
             val request = route.request()
@@ -315,9 +318,14 @@ class HomeLinksTest {
                         previewUrl = "$ankiUrl/${cards.first()}/blocks"
                     }
                 }
-                url == previewUrl || url == firstUrl -> proxyRead(route) { response ->
-                    // A failed provisional read is irrelevant if pagination replaces it.
-                    sections[url] = if (response.status() == 200) response.text() else null
+                url == previewUrl || url == firstUrl -> {
+                    // A newer revision uses the same URL. Select by request order,
+                    // not completion order, and only require the final first card.
+                    val read = BlocksRead()
+                    sections[url] = read
+                    proxyRead(route) { response ->
+                        if (response.status() == 200) read.body = response.text()
+                    }
                 }
                 url == nextUrl -> proxyRead(route)
                 else -> route.abort()
@@ -328,7 +336,7 @@ class HomeLinksTest {
         // Allow for paginated reads and the client's 52-second blocks deadline.
         val options = LocatorAssertions.HasAttributeOptions().setTimeout(120_000.0)
         assertThat(reviewer).hasAttribute("aria-busy", "false", options)
-        val body = checkNotNull(sections[checkNotNull(firstUrl)])
+        val body = checkNotNull(sections[checkNotNull(firstUrl)]?.body)
         return reviewer to JsonParser.parseString(body).asJsonObject
     }
 
