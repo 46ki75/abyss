@@ -168,30 +168,66 @@ export function AnkiReviewer(props: {
       });
   }
 
-  onSettled(() => {
-    measure();
+  function positionQuestion() {
     // On short screens the dock can cover the entire first question. Don't
     // move a keyboard user away from navigation while the card loads.
     const front = review.firstElementChild;
     const summary = props.summary;
     if (
-      front &&
-      (document.activeElement === summary ||
-        !hasKeyboardFocus(document.activeElement))
-    ) {
-      front.scrollIntoView({ block: "nearest" });
-      // A wrapped loading message can make the whole summary too tall.
-      // Prefer the summary, then just the warning, with room for the question.
-      const top = front.getBoundingClientRect().top;
-      const available = dock.getBoundingClientRect().top / 2;
-      const context = [summary, props.dueWarning].find(
-        (element) =>
-          element?.isConnected &&
-          top - element.getBoundingClientRect().top < available,
-      );
-      if (context && context.getBoundingClientRect().top < 0)
-        context.scrollIntoView({ block: "nearest" });
+      !front ||
+      (document.activeElement !== summary &&
+        hasKeyboardFocus(document.activeElement))
+    )
+      return;
+    front.scrollIntoView({ block: "nearest" });
+    // A wrapped loading message can make the whole summary too tall.
+    // Prefer the summary, then just the warning, with room for the question.
+    const top = front.getBoundingClientRect().top;
+    const available = dock.getBoundingClientRect().top / 2;
+    const context = [summary, props.dueWarning].find(
+      (element) =>
+        element?.isConnected &&
+        top - element.getBoundingClientRect().top < available,
+    );
+    if (context && context.getBoundingClientRect().top < 0)
+      context.scrollIntoView({ block: "nearest" });
+  }
+
+  onSettled(() => {
+    measure();
+    positionQuestion();
+    // A Space scroll on a displaced preview can outlive scrollIntoView
+    // and even its scrollend event. Correct once after motion settles,
+    // but never override input directed at the new card.
+    const initial = window.scrollY;
+    let previous: number | undefined;
+    const motion = new AbortController();
+    function cancel() {
+      cancelAnimationFrame(frame);
+      motion.abort();
     }
+    function settle() {
+      if (window.scrollY !== previous) {
+        previous = window.scrollY;
+        frame = requestAnimationFrame(settle);
+        return;
+      }
+      cancel();
+      if (previous !== initial) positionQuestion();
+    }
+    let frame = requestAnimationFrame(settle);
+    for (const type of [
+      "keydown",
+      "pointerdown",
+      "wheel",
+      "touchstart",
+      "click",
+    ])
+      window.addEventListener(type, cancel, {
+        capture: true,
+        passive: true,
+        signal: motion.signal,
+      });
     const observer = new ResizeObserver(reflow);
     observer.observe(dock, { box: "border-box" });
     observer.observe(review);
@@ -199,6 +235,7 @@ export function AnkiReviewer(props: {
     document.addEventListener("keydown", shortcut);
     window.addEventListener("resize", measure);
     return () => {
+      cancel();
       window.removeEventListener("resize", measure);
       document.removeEventListener("keydown", shortcut);
       review.removeEventListener("click", guardReplacement, true);

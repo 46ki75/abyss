@@ -1372,6 +1372,45 @@ test.each([
   },
 );
 
+test("a replacement card does not inherit the preview answer's Space scroll", async () => {
+  await page.viewport(390, 700);
+  const last = Promise.withResolvers<Response>();
+  const long = "Long line.\n".repeat(80);
+  using view = renderReview(
+    queue([first, card(2, false)], "next"),
+    Response.json(blocks("Preview", long)),
+    last.promise,
+    Response.json(blocks(`Final\n${long}`)),
+    Response.json(blocks("Rescheduled")),
+  );
+  await view.findByText("Preview");
+  await userEvent.keyboard("{Enter}");
+  await new Promise(requestAnimationFrame);
+  const initial = window.scrollY;
+  function scrolling() {
+    if (window.scrollY <= initial) return;
+    window.removeEventListener("scroll", scrolling);
+    last.resolve(queue([{ ...first, updated_at: "2026-01-02T00:00:00Z" }]));
+  }
+  window.addEventListener("scroll", scrolling);
+  try {
+    await userEvent.keyboard(" ");
+    await view.findByText(/Final/);
+    // The programmatic scroll can fire scrollend before the native one ends.
+    for (let stable = 0; stable < 3;) {
+      const y = window.scrollY;
+      await new Promise(requestAnimationFrame);
+      stable = window.scrollY === y ? stable + 1 : 0;
+    }
+  } finally {
+    window.removeEventListener("scroll", scrolling);
+  }
+  expect(isCenterVisible(view.getByText("Not due yet"))).toBe(true);
+  expect(isCenterVisible(view.getByRole("heading", { name: "Front" }))).toBe(
+    true,
+  );
+});
+
 test("short viewports start on the question, even when the next card loads slowly", async () => {
   await page.viewport(844, 300);
   const next = Promise.withResolvers<Response>();
