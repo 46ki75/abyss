@@ -72,22 +72,8 @@ export default function App() {
 
   return (
     <div class="home">
-      <Header />
+      <Header current={title ?? "Bookmarks"} />
       <main class="home-content">
-        <nav class="page-links" aria-label="Main">
-          <a href="/" aria-current={title ? undefined : "page"}>
-            Bookmarks
-          </a>
-          <a
-            href="/english-phrase/"
-            aria-current={practice ? "page" : undefined}
-          >
-            English phrases
-          </a>
-          <a href="/anki/" aria-current={anki ? "page" : undefined}>
-            Anki
-          </a>
-        </nav>
         <PointerHold value={held}>
           {practice ? (
             <EnglishPhrasePage

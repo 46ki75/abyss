@@ -6,6 +6,7 @@ const meta = {
   component: Header,
   tags: ["autodocs"],
   parameters: { fullWidth: true },
+  args: { current: "Bookmarks" },
 } satisfies Meta<typeof Header>;
 
 export default meta;

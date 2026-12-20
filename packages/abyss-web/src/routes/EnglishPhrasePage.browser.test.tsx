@@ -13,6 +13,13 @@ const sevenLines = phrase(
   "One.\nTwo.\nThree.\nFour.\nFive.\nSix.\nSeven.",
 );
 
+function renderHeader() {
+  const view = render(() => <Header current="English phrases" />);
+  view.container.className = "home";
+  view.container.style.minHeight = "auto";
+  return view;
+}
+
 function renderPractice(...responses: (Response | Promise<Response>)[]) {
   const view = renderPage(...responses);
   // Account for the header and navigation above the route in App.
@@ -39,13 +46,9 @@ test.each([
     if (bottom) await page.viewport(844, 280);
     else await page.viewport(568, 260);
     const activate = vi.fn((event: MouseEvent) => event.preventDefault());
-    const nav = render(() => (
-      <nav class="page-links">
-        <a href="/" onClick={activate}>
-          Bookmarks
-        </a>
-      </nav>
-    ));
+    const nav = renderHeader();
+    const link = nav.getByRole("link", { name: "Bookmarks" });
+    link.addEventListener("click", activate);
     const pending = Promise.withResolvers<Response>();
     using view =
       phase === "refresh"
@@ -64,7 +67,6 @@ test.each([
       );
       window.scrollTo(0, 0);
     }
-    const link = nav.getByRole("link", { name: "Bookmarks" });
     const collection = view.getByRole("region", { name: "English phrases" });
     const press = pointer === "touch" ? tap : clickThroughUpdate;
     await press(link, async () => {
@@ -294,12 +296,7 @@ test.each(["initial load", "refresh", "empty refresh"])(
   "a delayed %s leaves keyboard navigation outside practice alone",
   async (phase) => {
     await page.viewport(568, 260);
-    const nav = render(() => (
-      <nav class="page-links">
-        <a href="/">Bookmarks</a>
-        <a href="/english-phrase/">English phrases</a>
-      </nav>
-    ));
+    const nav = renderHeader();
     const pending = Promise.withResolvers<Response>();
     using view =
       phase === "initial load"
@@ -856,7 +853,7 @@ test.each([
 
 test("a global shortcut moves focus to the phrase if it scrolls the header out of view", async () => {
   await page.viewport(568, 320);
-  const header = render(() => <Header />);
+  const header = renderHeader();
   using view = renderPractice(Response.json([first, second]));
   await view.findByText(first.text);
   view.getByRole("button", { name: "Refresh English phrases" }).focus();
@@ -1199,11 +1196,7 @@ test("a delayed replay error does not interrupt later keyboard navigation", asyn
 
 test("a replay failure cannot leave focus on just the padding of a navigation link", async () => {
   await page.viewport(640, 350);
-  const nav = render(() => (
-    <nav class="home page-links" style={{ "min-height": "auto" }}>
-      <a href="/">Bookmarks</a>
-    </nav>
-  ));
+  const nav = renderHeader();
   using view = renderPractice(
     Response.json([
       { ...first, tts: new URL("/invalid-audio", location.href).href },
@@ -1212,7 +1205,7 @@ test("a replay failure cannot leave focus on just the padding of a navigation li
   view.container.classList.add("home");
   view.container.style.paddingTop = "0";
   await view.findByText(first.text);
-  view.getByRole("button", { name: "Refresh English phrases" }).focus();
+  nav.getByRole("link", { name: "English phrases" }).focus();
   await userEvent.tab({ shift: true });
   const link = nav.getByRole("link", { name: "Bookmarks" });
   expect(document.activeElement).toBe(link);
