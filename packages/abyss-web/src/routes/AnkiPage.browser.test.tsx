@@ -1324,13 +1324,22 @@ test.each(["unchanged", "removed"])(
 );
 
 test.each([
-  [390, 700],
-  [844, 300],
-  [1024, 768],
+  [390, 700, 16],
+  [844, 300, 16],
+  [1024, 768, 16],
+  [568, 320, 24],
 ])(
-  "the future warning and the start of a long question stay visible at %i × %i",
-  async (width, height) => {
+  "the future warning and the start of a long question stay visible at %i × %i with %ipx text",
+  async (width, height, size) => {
     await page.viewport(width, height);
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    using restore = {
+      [Symbol.dispose]() {
+        root.style.fontSize = previous;
+      },
+    };
+    root.style.fontSize = `${size}px`;
     const long = "Long question.\n".repeat(55);
     const last = Promise.withResolvers<Response>();
     using view = renderAnki(

@@ -51,6 +51,7 @@ export function AnkiPage() {
   let confirmation!: HTMLParagraphElement;
   let cardError!: HTMLParagraphElement;
   let position!: HTMLDivElement;
+  let future: HTMLSpanElement | undefined;
   let warning!: HTMLParagraphElement;
 
   function writeFromButton(event: MouseEvent, write: () => void) {
@@ -383,7 +384,9 @@ export function AnkiPage() {
                   <span>
                     Card {view().index + 1}{" "}
                     <Show when={!card().is_due}>
-                      <span class={styles.future}>Not due yet</span>
+                      <span ref={future} class={styles.future}>
+                        Not due yet
+                      </span>
                     </Show>
                   </span>
                 )}
@@ -405,6 +408,7 @@ export function AnkiPage() {
                   <AnkiReviewer
                     blocks={blocks}
                     summary={position}
+                    dueWarning={future}
                     disabled={!preview() && (locked() || !!view().blockError)}
                     gradingDisabled={preview()}
                     isRepeatClick={repeated}

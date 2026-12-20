@@ -50,6 +50,7 @@ export function AnkiReviewer(props: {
   /** Allow revealing a provisional question but never grade an incomplete queue. */
   gradingDisabled?: boolean;
   summary?: HTMLElement;
+  dueWarning?: HTMLElement;
   /** Share across keyed reviewers so a second tap cannot reveal the next card. */
   isRepeatClick?: ReturnType<typeof createRepeatClickGuard>;
   onRate: (rating: Rating) => void;
@@ -179,18 +180,17 @@ export function AnkiReviewer(props: {
         !hasKeyboardFocus(document.activeElement))
     ) {
       front.scrollIntoView({ block: "nearest" });
-      // A tall question aligns with the top of the viewport. Keep the due
-      // warning above it when the dock leaves room for the first line too.
-      const top = summary?.getBoundingClientRect().top;
-      if (
-        summary &&
-        top !== undefined &&
-        top < 0 &&
-        front.getBoundingClientRect().top - top <
-          dock.getBoundingClientRect().top / 2
-      ) {
-        summary.scrollIntoView({ block: "nearest" });
-      }
+      // A wrapped loading message can make the whole summary too tall.
+      // Prefer the summary, then just the warning, with room for the question.
+      const top = front.getBoundingClientRect().top;
+      const available = dock.getBoundingClientRect().top / 2;
+      const context = [summary, props.dueWarning].find(
+        (element) =>
+          element?.isConnected &&
+          top - element.getBoundingClientRect().top < available,
+      );
+      if (context && context.getBoundingClientRect().top < 0)
+        context.scrollIntoView({ block: "nearest" });
     }
     const observer = new ResizeObserver(reflow);
     observer.observe(dock, { box: "border-box" });
