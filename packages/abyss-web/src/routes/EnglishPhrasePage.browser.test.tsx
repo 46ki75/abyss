@@ -47,7 +47,7 @@ test.each([
     else await page.viewport(568, 260);
     const activate = vi.fn((event: MouseEvent) => event.preventDefault());
     const nav = renderHeader();
-    const link = nav.getByRole("link", { name: "Bookmarks" });
+    const link = nav.getByRole("link", { name: "Home" });
     link.addEventListener("click", activate);
     const pending = Promise.withResolvers<Response>();
     using view =
@@ -310,15 +310,15 @@ test.each(["initial load", "refresh", "empty refresh"])(
     }
     nav.getByRole("link", { name: "English phrases" }).focus();
     await userEvent.tab({ shift: true });
-    const bookmarks = nav.getByRole("link", { name: "Bookmarks" });
-    expect(document.activeElement).toBe(bookmarks);
+    const home = nav.getByRole("link", { name: "Home" });
+    expect(document.activeElement).toBe(home);
     const before = window.scrollY;
     const empty = phase === "empty refresh";
     pending.resolve(Response.json(empty ? [] : [second]));
     await view.findByText(empty ? "No English phrases yet." : second.text);
-    expect(document.activeElement).toBe(bookmarks);
+    expect(document.activeElement).toBe(home);
     expect(window.scrollY).toBe(before);
-    expect(bookmarks.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    expect(home.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
   },
 );
 
@@ -1207,7 +1207,7 @@ test("a replay failure cannot leave focus on just the padding of a navigation li
   await view.findByText(first.text);
   nav.getByRole("link", { name: "English phrases" }).focus();
   await userEvent.tab({ shift: true });
-  const link = nav.getByRole("link", { name: "Bookmarks" });
+  const link = nav.getByRole("link", { name: "Home" });
   expect(document.activeElement).toBe(link);
   await userEvent.keyboard("{ArrowUp}");
   const alert = await view.findByRole("alert");

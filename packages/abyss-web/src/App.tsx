@@ -61,7 +61,7 @@ function ApiReference() {
 }
 
 const content = {
-  Bookmarks: Home,
+  Home,
   "English phrases": () => (
     <EnglishPhrasePage
       fallback={<p role="status">Loading English phrases…</p>}
@@ -101,12 +101,12 @@ function Layout(props: ParentProps) {
   const matches = useRouteMatches();
   const current = createMemo(() => {
     const path = matches().at(-1)?.route.originalPath;
-    return pages.find((page) => page.href === path)?.label ?? "Bookmarks";
+    return pages.find((page) => page.href === path)?.label ?? "Home";
   });
   useHead(() => ({
     tag: "title",
     props: {
-      children: current() === "Bookmarks" ? "Abyss" : `${current()} | Abyss`,
+      children: current() === "Home" ? "Abyss" : `${current()} | Abyss`,
     },
   }));
 

@@ -111,15 +111,15 @@ class HomeLinksTest {
         checkPage("Anki", "/anki/", "Anki | Abyss")
         assertThat(referrer).hasAttribute("content", "no-referrer")
         assertThat(question).isVisible()
-        headerLink(page, "Bookmarks").click()
-        checkPage("Bookmarks", "/", "Abyss")
+        headerLink(page, "Home").click()
+        checkPage("Home", "/", "Abyss")
         assertThat(page.getByRole(AriaRole.SEARCHBOX)).isVisible()
         assertEquals(0, repeatReads)
     }
 
     @Test
     fun practiceEnglishPhrases() = withHomePage { page ->
-        assertThat(headerLink(page, "Bookmarks")).hasAttribute("aria-current", "page")
+        assertThat(headerLink(page, "Home")).hasAttribute("aria-current", "page")
         val link = headerLink(page, "English phrases")
         link.click()
         assertThat(link).hasAttribute("aria-current", "page")
@@ -132,7 +132,7 @@ class HomeLinksTest {
         assertThat(autoplay).not().isChecked()
         page.getByRole(AriaRole.BUTTON, Page.GetByRoleOptions().setName("Next phrase")).click()
         assertThat(reference).hasText("Good morning!")
-        headerLink(page, "Bookmarks").click()
+        headerLink(page, "Home").click()
         assertThat(page.getByRole(AriaRole.REGION, Page.GetByRoleOptions().setName("Bookmarks"))).isVisible()
     }
 
