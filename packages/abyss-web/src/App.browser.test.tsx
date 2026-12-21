@@ -43,8 +43,8 @@ function renderRoute(
       await view.findByText("No bookmarks yet.");
       // Stack the links to reproduce a reflow that puts the destination's
       // controls under the first tap, independent of the compact icon row.
-      view.getByRole("navigation", { name: "Main" }).style.flexDirection =
-        "column";
+      view.getByRole("navigation", { name: "Main" }).style.cssText =
+        "grid-row: 2; grid-column: 1 / -1; flex-direction: column";
       const link = view.getByRole("link", { name });
       expect(link.contains(document.elementFromPoint(x, y))).toBe(true);
       const start = Date.now() / 1000;

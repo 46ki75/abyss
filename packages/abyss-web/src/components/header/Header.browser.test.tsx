@@ -33,7 +33,7 @@ test.each(links)(
     const active = within(nav).getByRole("link", { current: "page" });
     expect(active.getAttribute("href")).toBe(href);
     expect(active.getAttribute("aria-label")).toBe(current);
-    expect(nav.textContent?.trim()).toBe("");
+    expect(banner.textContent?.trim()).toBe("");
     if (current === "Home") {
       expect(active.querySelector("path")?.getAttribute("d")).toBe(
         mdiHomeOutline,
@@ -79,12 +79,15 @@ test.each([
         expect(isCenterVisible(control)).toBe(true);
       }
       expect(root.scrollWidth).toBeLessThanOrEqual(width);
+      const theme = toggle.getBoundingClientRect();
+      for (const link of controls) {
+        const rect = link.getBoundingClientRect();
+        expect(rect.top).toBeLessThan(theme.bottom);
+        expect(rect.right).toBeLessThanOrEqual(theme.left);
+      }
       if (size === 100) {
-        for (const link of controls) {
-          expect(link.getBoundingClientRect().top).toBeLessThan(
-            toggle.getBoundingClientRect().bottom,
-          );
-        }
+        const middle = controls[1].getBoundingClientRect();
+        expect(middle.left + middle.width / 2).toBeCloseTo(width / 2, 0);
       }
     } finally {
       root.style.fontSize = previous;

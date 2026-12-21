@@ -22,7 +22,6 @@ export function Header(props: { current: (typeof pages)[number]["label"] }) {
 
   return (
     <header class={styles.header}>
-      <h1>Abyss</h1>
       <nav aria-label="Main">
         <For each={pages}>
           {(page) => (
