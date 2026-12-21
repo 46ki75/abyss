@@ -252,8 +252,9 @@ class HomeLinksTest {
         }
         mockAnki(page)
         assertEquals(200, page.navigate("$base/")?.status())
-        val heading = Page.GetByRoleOptions().setName("Abyss").setLevel(1)
-        assertThat(page.getByRole(AriaRole.HEADING, heading)).isVisible()
+        assertThat(page).hasTitle("Abyss")
+        assertThat(headerLink(page, "Home")).isVisible()
+        assertThat(page.getByRole(AriaRole.BANNER)).hasText("")
         test(page)
     }
 
