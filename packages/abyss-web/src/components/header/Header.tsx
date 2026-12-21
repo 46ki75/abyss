@@ -1,14 +1,14 @@
 import { ElmMdiIcon, ElmToggleTheme } from "@elmethis/solid";
 import {
-  mdiBookmarkMultipleOutline,
   mdiCardMultipleOutline,
   mdiCommentQuoteOutline,
+  mdiHomeOutline,
 } from "@mdi/js";
 import { For } from "solid-js";
 import styles from "./Header.module.css";
 
 export const pages = [
-  { label: "Bookmarks", href: "/", icon: mdiBookmarkMultipleOutline },
+  { label: "Home", href: "/", icon: mdiHomeOutline },
   {
     label: "English phrases",
     href: "/english-phrase/",
@@ -22,17 +22,17 @@ export function Header(props: { current: (typeof pages)[number]["label"] }) {
 
   return (
     <header class={styles.header}>
-      <h1>Abyss</h1>
       <nav aria-label="Main">
         <For each={pages}>
           {(page) => (
             <a
               link
               href={page.href}
+              aria-label={page.label}
+              title={page.label}
               aria-current={props.current === page.label ? "page" : undefined}
             >
               <ElmMdiIcon path={page.icon} size="1.25rem" />
-              <span>{page.label}</span>
             </a>
           )}
         </For>

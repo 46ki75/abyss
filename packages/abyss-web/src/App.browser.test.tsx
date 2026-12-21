@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { blocks, card } from "../tests/anki";
 import { queue } from "../tests/anki-page";
 import { phrase } from "../tests/english-phrase";
-import { tapAt } from "../tests/pointer";
+import { tap, tapAt } from "../tests/pointer";
 import App from "./App";
 import { isCenterVisible } from "./focus";
 import { api } from "./openapi/client";
@@ -39,8 +39,12 @@ function renderRoute(
     ...view,
     requests,
     async revisit(name: string, x: number, y: number) {
-      view.getByRole("link", { name: "Bookmarks" }).click();
+      view.getByRole("link", { name: "Home" }).click();
       await view.findByText("No bookmarks yet.");
+      // Stack the links to reproduce a reflow that puts the destination's
+      // controls under the first tap, independent of the compact icon row.
+      view.getByRole("navigation", { name: "Main" }).style.cssText =
+        "grid-row: 2; grid-column: 1 / -1; flex-direction: column";
       const link = view.getByRole("link", { name });
       expect(link.contains(document.elementFromPoint(x, y))).toBe(true);
       const start = Date.now() / 1000;
@@ -55,6 +59,20 @@ function renderRoute(
     },
   };
 }
+
+test("tapping adjacent header icons switches routes without replacing the header", async () => {
+  await page.viewport(480, 844);
+  using view = renderRoute("/");
+  await view.findByText("No bookmarks yet.");
+  const header = view.getByRole("banner");
+  for (const name of ["English phrases", "Anki", "Home"]) {
+    const link = view.getByRole("link", { name });
+    await tap(link);
+    await expect.poll(() => link.getAttribute("aria-current")).toBe("page");
+    expect(view.getByRole("banner") === header).toBe(true);
+  }
+  await view.findByText("No bookmarks yet.");
+});
 
 test("keyboard route focus does not hide the start of a replacement Anki card", async () => {
   await page.viewport(390, 740);

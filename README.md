@@ -28,7 +28,7 @@ To preview components without starting the services, run `mise run --silent stor
 
 For Vercel, use the repository root as the project root. Only `packages/abyss-web/dist/client` is served for the frontend. The Solid server bundle is used during prerendering, not deployed as a function.
 
-Each page has a static HTML entry point for direct visits and reloads. After hydration, Solid Router switches between Bookmarks, English phrases, and Anki without reloading the document. API resources and the Scalar reference use native browser navigation.
+Each page has a static HTML entry point for direct visits and reloads. After hydration, Solid Router switches between Home, English phrases, and Anki without reloading the document. API resources and the Scalar reference use native browser navigation.
 
 TanStack Query keeps collection data in memory across tab switches, not in persistent browser storage. Bookmarks and English phrases can reuse results for 30 minutes. Anki can resume a complete review pass for up to five minutes, unless a future card reaches its review time. The server determines which cards are due. Manual refresh bypasses the cache, and reloading the document clears it.
 

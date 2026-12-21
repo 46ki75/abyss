@@ -1,3 +1,4 @@
+import { mdiHomeOutline } from "@mdi/js";
 import { render, within } from "@solidjs/testing-library";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -11,7 +12,7 @@ afterEach(() => {
 });
 
 const links = [
-  ["Bookmarks", "/"],
+  ["Home", "/"],
   ["English phrases", "/english-phrase/"],
   ["Anki", "/anki/"],
 ] as const;
@@ -31,6 +32,13 @@ test.each(links)(
     const nav = within(banner).getByRole("navigation", { name: "Main" });
     const active = within(nav).getByRole("link", { current: "page" });
     expect(active.getAttribute("href")).toBe(href);
+    expect(active.getAttribute("aria-label")).toBe(current);
+    expect(banner.textContent?.trim()).toBe("");
+    if (current === "Home") {
+      expect(active.querySelector("path")?.getAttribute("d")).toBe(
+        mdiHomeOutline,
+      );
+    }
     expect(getComputedStyle(active).boxShadow).not.toBe("none");
     expect(
       within(nav)
@@ -47,7 +55,7 @@ test.each([
   [1024, 100],
   [320, 200],
 ])(
-  "header icons, labels and theme switch fit at %i px and %i percent text size",
+  "header icons and theme switch fit at %i px and %i percent text size",
   async (width, size) => {
     await page.viewport(width, 740);
     const root = document.documentElement;
@@ -61,9 +69,9 @@ test.each([
         const icon = link.querySelector('svg[aria-hidden="true"]')!;
         expect(icon.getBoundingClientRect().width).toBeGreaterThan(0);
         paths.add(icon.querySelector("path")!.getAttribute("d")!);
-        expect(
-          link.querySelector("span")!.getBoundingClientRect().width,
-        ).toBeGreaterThan(0);
+        expect(link.title).toBe(link.getAttribute("aria-label"));
+        expect(link.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+        expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
       }
       expect(paths.size).toBe(3);
       const toggle = view.getByRole("button", { name: /Switch to/ });
@@ -71,10 +79,15 @@ test.each([
         expect(isCenterVisible(control)).toBe(true);
       }
       expect(root.scrollWidth).toBeLessThanOrEqual(width);
-      if (width === 1024) {
-        expect(controls[0].getBoundingClientRect().top).toBeLessThan(
-          toggle.getBoundingClientRect().bottom,
-        );
+      const theme = toggle.getBoundingClientRect();
+      for (const link of controls) {
+        const rect = link.getBoundingClientRect();
+        expect(rect.top).toBeLessThan(theme.bottom);
+        expect(rect.right).toBeLessThanOrEqual(theme.left);
+      }
+      if (size === 100) {
+        const middle = controls[1].getBoundingClientRect();
+        expect(middle.left + middle.width / 2).toBeCloseTo(width / 2, 0);
       }
     } finally {
       root.style.fontSize = previous;
@@ -83,7 +96,7 @@ test.each([
 );
 
 test("Space changes both surfaces and keeps focus on the replacement icon", async () => {
-  const view = renderHeader("Bookmarks");
+  const view = renderHeader("Home");
   const header = view.getByRole("banner");
   const home = header.parentElement!;
   const background = (element: HTMLElement) =>
