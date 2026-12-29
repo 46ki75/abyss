@@ -8,6 +8,6 @@
     "lefthook": "2.3.3",
     "prettier": "3.10.3",
     "typescript": "7.0.2",
-    "vercel": "69.5.0"
+    "vercel": "69.10.0"
   }
 }
